@@ -333,13 +333,13 @@ a name over 50 characters or with a summary over 250 bytes (UTF-8; Japanese
 is 3 bytes a character) in `_metadata/modinfo.json` (mod.io's limits).
 
 `python3 tools/stage.py` copies the mod into the game's staging area
-(`local/staging_area/road_tunnel_ramp_1`) for the in-game upload. Run it from
-the copy in `local/mods/` (it finds the staging area next to that folder),
-while the game is stopped. It refuses uncommitted changes, a missing cover
-and, after the first upload, an unraised `revision`, and keeps the
-`_metadata/mod.io_fileid.txt` the game writes at the first upload, which is
-what makes later uploads update the same mod.io page. Use `--first-upload`
-for the first one.
+(`local/staging_area/road_tunnel_ramp_1`) for the in-game upload. Run it
+(from the copy in `local/mods/` or a development clone; it finds the staging
+area itself, or takes `--staging-area DIR`) while the game is stopped. It
+refuses uncommitted changes, a missing cover and, after the first upload, an
+unraised `revision`, and keeps the `_metadata/mod.io_fileid.txt` the game
+writes at the first upload, which is what makes later uploads update the same
+mod.io page. Use `--first-upload` for the first one.
 
 `python3 tools/release.py patch|minor|major|X.Y.Z` (`--dry-run` first). It
 writes `VERSION`, the revision and the changelog section, runs the tests,
