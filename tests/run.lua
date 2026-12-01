@@ -2689,8 +2689,10 @@ test("median: median_side_r is in the street menu with the base one-way small st
 	eq(t.roadType, "STREET", "a street")
 	eq(t.description.name, "rtr_median_side_name", "name key")
 	eq(t.description.description, "rtr_median_side_desc", "description key")
-	eq(t.description.icon, "::/infrastructure/street/town/town_new_one_way_small.tga", "the base one-way icon")
-	eq(t.description.previewIcon, "::/infrastructure/street/town/town_new_one_way_small_preview.tga", "the base one-way preview")
+	-- one lane and no second sidewalk: the base one-way small icon shows two lanes and two
+	-- sidewalks, the base small highway one lane with an arrow (user 2026-12-01)
+	eq(t.description.icon, "::/infrastructure/street/highway/highway_new_small.tga", "the base small highway icon")
+	eq(t.description.previewIcon, "::/infrastructure/street/highway/highway_new_small_preview.tga", "the base small highway preview")
 	-- the trench side's parcel stop stays, so built from the menu it takes no
 	-- houses on its left either
 	eq(t.defaultEdgeDecorations[1][1], STREETS .. "median_inner.edge", "decoration kept")
@@ -2698,6 +2700,10 @@ test("median: median_side_r is in the street menu with the base one-way small st
 	for _, stem in ipairs({ "median_side_l", "median_c_side_r", "median_c_side_l" }) do
 		eq(templateOf(STREETS .. stem .. ".street_template").menuCategory, nil, stem .. " hidden")
 	end
+	-- the left-hand twin keeps the same icon and preview, out of the menu or not
+	local twin = templateOf(STREETS .. "median_side_l.street_template").description
+	eq(twin.icon, t.description.icon, "median_side_l icon as r")
+	eq(twin.previewIcon, t.description.previewIcon, "median_side_l preview as r")
 	-- the order is not a base small street's
 	local zip = os.getenv("HOME") .. "/.local/share/Steam/steamapps/common/Transport Fever 3/base/content/infrastructure/street.zip"
 	local fh = io.open(zip, "rb")

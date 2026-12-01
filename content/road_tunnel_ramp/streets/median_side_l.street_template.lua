@@ -22,9 +22,9 @@ return {
 		},
 		description = {
 			description = _("rtr_median_side_desc"),
-			icon = "::/infrastructure/street/town/town_new_one_way_small.tga",
+			icon = "::/infrastructure/street/highway/highway_new_small.tga",
 			name = _("rtr_median_side_name"),
-			previewIcon = "::/infrastructure/street/town/town_new_one_way_small.tga",
+			previewIcon = "::/infrastructure/street/highway/highway_new_small_preview.tga",
 		},
 		emissions = { noise = 0, pollution = 0, pollutionRadius = 0, radius = 0, },
 		fillGroundTex = "::/infrastructure/street/shared/town_street_fill.gtex",

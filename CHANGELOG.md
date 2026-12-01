@@ -9,6 +9,12 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+### Fixed
+
+- The menu's Side street (one-way, one sidewalk) shows the base small
+  highway icon (one lane, an arrow) and preview instead of the one-way small town
+  street's, which drew two lanes and two sidewalks.
+
 ## [1.2.0] - 2026-11-26
 
 ### Added
