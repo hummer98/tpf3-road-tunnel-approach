@@ -9,6 +9,8 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-01
+
 ### Fixed
 
 - The menu's Side street (one-way, one sidewalk) shows the base small
