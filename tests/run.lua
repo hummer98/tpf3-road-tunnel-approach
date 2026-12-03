@@ -1597,7 +1597,7 @@ end)
 test("regression: no global is assigned loading the script, installing or drawing", function()
 	local m = loadProposal()
 	eq(#m.getProposalStrings(rampProposal(), {}), 3)
-	eq(#m.getProposalStringsAfterCht(rampProposal(), {}), 2) -- Cht does not load: its lines are missing, ours are not
+	eq(#m.getProposalStringsAfterCht(rampProposal(), {}), 3) -- Cht does not load: its lines are missing, base's and ours are not
 	local hook = gradeHookFor()
 	local action = hook(rampAction(VANILLA))
 	hook(action)
@@ -1718,15 +1718,15 @@ end)
 test("40456 failures: a previous script that throws, returns no table or does not load; a terrain that throws", function()
 	local m, logs = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStringsAfterHps = function() error("boom") end } } })
 	local out = m.getProposalStringsAfterHpsCht(rampProposal(), {})
-	eq(#out, 2); eq(out[1], "最大勾配: 60.0%")
-	eq(#m.getProposalStringsAfterHpsCht(rampProposal(), {}), 2)
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
+	eq(#m.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
 	eq(#logs, 1, "said once")
 	assert(logs[1]:find("previous lines failed", 1, true), logs[1])
 	local m2 = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStringsAfterHps = function() return "x" end } } })
-	eq(#m2.getProposalStringsAfterHpsCht(rampProposal(), {}), 2)
+	eq(#m2.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
 	local m3, logs3 = loadProposal()
-	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 2)
-	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 2)
+	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
+	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
 	local said = 0
 	for _, l in ipairs(logs3) do
 		if l:find("cannot load " .. CHT .. ".lua", 1, true) then said = said + 1 end
@@ -1763,10 +1763,10 @@ test("40456 no output: neither debugPrint nor print, the lines are still made", 
 	local m = loadProposal({ silent = true })
 	local ok, out = pcall(m.getProposalStringsAfterCht, rampProposal(nil, {}), {})
 	assert(ok, tostring(out))
-	eq(#out, 0)
+	eq(#out, 1); eq(out[1], REP)
 	ok, out = pcall(m.getProposalStringsAfterCht, rampProposal(), {})
 	assert(ok, tostring(out))
-	eq(#out, 2); eq(out[1], "最大勾配: 60.0%")
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
 end)
 
 ------------------------------------------------------------------------

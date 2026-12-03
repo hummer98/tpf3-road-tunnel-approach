@@ -312,17 +312,26 @@ end
 local function chained(tags, line)
 	local name = fnName(tags)
 	return function(proposal, proposalData)
-		local base = {}
+		local base, got = {}, false
 		local okP, prev = pcall(previous, tags)
 		if okP and type(prev) == "function" then
 			local ok, r = pcall(prev, proposal, proposalData)
 			if ok and type(r) == "table" then
-				base = r
+				base, got = r, true
 			else
 				report("preverr:" .. name, function() return "script: the previous lines failed in " .. name .. ": " .. tostring(r) end)
 			end
 		else
 			report("prevres:" .. name, function() return "script: no previous script for " .. name .. ": " .. tostring(prev) end)
+		end
+		-- A mod before us that does not load or fails would take base's lines
+		-- (Reputation) with it: base's alone are still better than none.
+		if not got and #tags > 0 then
+			local okB, b = pcall(previous, {})
+			if okB and type(b) == "function" then
+				local ok, r = pcall(b, proposal, proposalData)
+				if ok and type(r) == "table" then base = r end
+			end
 		end
 		local ok, l = pcall(line, proposal)
 		if not ok then
