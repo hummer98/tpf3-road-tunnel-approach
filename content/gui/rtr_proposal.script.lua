@@ -2,9 +2,10 @@
 -- names a script in the action (getProposalStringsScript, "file.script@fn")
 -- that the engine calls with only (proposal, proposalData), in a Lua state
 -- of its own (pier spike e2e 2026-12-04: nothing the GUI set was seen
--- there). base's init.lua treats a global assignment as an error, so this
--- file assigns no global (no data()) and only returns its table, as base's
--- .script.tl files do. rtr_grade.script.lua (the GUI side) loads it for the
+-- there), and reads its global data(), as for every .script.lua. base's
+-- init.lua treats a global assignment as an error, so data() is the only
+-- global, set without tripping that check (the end of this file); the table
+-- is returned too. rtr_grade.script.lua (the GUI side) loads it for the
 -- same lines on 40444 and for the name to put in the action.
 local M = {}
 
@@ -283,7 +284,13 @@ local loaded = {}
 local function loadModule(path)
 	if loaded[path] == nil then
 		local ok, m = false, "no ug_require"
+		-- A file of FAMILY sets the global data(), as this one does (see
+		-- the end): the one there before is put back, as the engine may
+		-- read it again. The key exists after that load, so putting it
+		-- back creates no global.
+		local saved = data
 		if type(ug_require) == "function" then ok, m = pcall(ug_require, path) end
+		if data ~= saved then pcall(function() data = saved end) end
 		loaded[path] = ok and type(m) == "table" and m or false
 		if not loaded[path] then
 			report("load:" .. path, function() return "cannot load " .. path .. ": " .. tostring(m) end)
@@ -361,5 +368,17 @@ end
 addChains({}, proposalLines)
 
 M.chain = { chainOf = chainOf, fnName = fnName, FAMILY = FAMILY, BASE = BASE, FN = FN, SELF = SELF }
+
+-- The engine reads a .script.lua through its global data() and nothing
+-- else (40456 e2e 2026-12-04: a file that only returned M gave "function
+-- data() not defined"); ug_require, as the GU	side and the next mod of
+-- FAMILY load this file, reads the return value. base's init.lua logs (in
+-- the GU	state: raises) an assignment that creates a global, and data may
+-- be unset there, so the key is made with rawset first: data() then only
+-- replaces a value, which init.lua does not see.
+if data == nil and type(rawset) == "function" then pcall(rawset, _ENV or _G, "data", false) end
+function data()
+	return M
+end
 
 return M
