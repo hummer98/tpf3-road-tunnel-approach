@@ -9,6 +9,18 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+### Fixed
+- **Build 40456**: the max grade and ground slope lines did not appear in
+  the construction tool's tooltip, because that build changed how mods add
+  tooltip lines. They show again on 40456, and the mod works on 40444 as
+  before. The base game's lines (such as Reputation) and the lines of other
+  mods that use the same tooltip, such as Construction Altitude Tooltip,
+  are kept.
+- **Simplified Chinese**: the Street choices for the small and medium
+  country roads and the two-lane highway follow the base game's names as
+  renamed in build 40456 (乡村道路, 双车道), so they match the build menu
+  again.
+
 ## [1.2.1] - 2026-12-01
 
 ### Fixed
