@@ -15,7 +15,9 @@
 -- are in rtr_proposal.script.lua, loaded here for 40444 and for the name.
 -- base's init.lua stops a GUI script that assigns a global, so the only one
 -- here is data(), which the UI loader reads this file for; nothing else may
--- load this file.
+-- load this file. rtr_proposal.script.lua sets data() for the engine when
+-- this require loads it; the data() at the end of this file comes after, so
+-- the UI loader still gets this one.
 local proposal = require "road_tunnel_ramp::/gui/rtr_proposal.script.lua"
 
 -- 40444: wrap the function the action carries.
