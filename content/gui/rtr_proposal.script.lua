@@ -1,0 +1,365 @@
+-- The grade and ground slope lines, and the 40456 tooltip port: build 40456
+-- names a script in the action (getProposalStringsScript, "file.script@fn")
+-- that the engine calls with only (proposal, proposalData), in a Lua state
+-- of its own (pier spike e2e 2026-12-04: nothing the GUI set was seen
+-- there). base's init.lua treats a global assignment as an error, so this
+-- file assigns no global (no data()) and only returns its table, as base's
+-- .script.tl files do. rtr_grade.script.lua (the GUI side) loads it for the
+-- same lines on 40444 and for the name to put in the action.
+local M = {}
+
+local GRADE = "road_tunnel_ramp::/road_tunnel_ramp/grade.lua"
+
+-- Logs only failures, once each: the lines run on every cursor move. No
+-- output at all (neither debugPrint nor print in this state) must not break
+-- the tooltip; msg may be a function, so a line already out costs nothing.
+local reported = {}
+local function report(key, msg)
+	if reported[key] then return end
+	reported[key] = true
+	local out = debugPrint or print
+	if type(out) ~= "function" then return end
+	local ok, text = pcall(function() return type(msg) == "function" and msg() or msg end)
+	if not ok then text = key .. " (message failed: " .. tostring(text) .. ")" end
+	pcall(out, "[road_tunnel_ramp] " .. tostring(text))
+end
+M.report = report
+
+-- grade.lua is loaded on first use, not at load: whether a mod's require
+-- works in the engine's script state is untried, and the chain below must
+-- still give the earlier lines when it does not.
+local gradeModule
+local function getGrade()
+	if gradeModule == nil then
+		local ok, g = false, "no require"
+		if type(require) == "function" then ok, g = pcall(require, GRADE) end
+		if not (ok and type(g) == "table") and type(ug_require) == "function" then ok, g = pcall(ug_require, GRADE) end
+		gradeModule = ok and type(g) == "table" and g or false
+		if not gradeModule then report("nograde", function() return "cannot load " .. GRADE .. ": " .. tostring(g) end) end
+	end
+	return gradeModule or nil
+end
+
+-- Builder and proposal fields are engine types; read them defensively.
+-- Script params arrive as numbers[index] values (script_param_util), same
+-- as updateFn.
+local function readList(list)
+	local out = {}
+	if type(list) == "table" then
+		for i = 1, #list do out[i] = list[i] end
+		return out
+	end
+	local ok = pcall(function()
+		for i = 1, #list do out[i] = list[i] end
+	end)
+	if not ok then
+		pcall(function()
+			for i = 0, list:size() - 1 do out[#out + 1] = list:at(i) end
+		end)
+	end
+	return out
+end
+M.readList = readList
+
+local function readParam(params, key)
+	local ok, v = pcall(function() return params[key] end)
+	if ok and v ~= nil then return v end
+	ok, v = pcall(function() return params:at(key) end)
+	if ok then return v end
+	return nil
+end
+
+local function text(key, fallback)
+	local ok, v = pcall(_, key)
+	if ok and type(v) == "string" and v ~= "" and v ~= key then return v end
+	return fallback
+end
+
+local function label()
+	return text("rtr_grade_label", "Max grade")
+end
+
+-- source: the tool's constructionBuilder (40444), or what the proposal
+-- holds of it (40456, sourceOf): its constructions and params.
+function M.isRamp(source)
+	local grade = getGrade()
+	return grade ~= nil and grade.isRamp(readList(source.constructions))
+end
+
+local function gradeLine(source)
+	if not M.isRamp(source) then return nil end
+	local params = source.params
+	local p = {}
+	for _, key in ipairs({ "rtr_length", "rtr_depth", "rtr_curvature" }) do
+		p[key] = readParam(params, key)
+	end
+	-- A grade computed from defaults would look right but be wrong, so
+	-- show nothing when the engine's params can't be read.
+	if p.rtr_length == nil then
+		report("noparams", "grade line: params not readable, line skipped")
+		return nil
+	end
+	local grade = getGrade()
+	return grade.formatLine(label(), grade.maxGrade(p))
+end
+
+-- Base height leaves out terrain alignments (the preview's own cut, the
+-- road it snaps to), which would otherwise feed the entered slope back.
+local function heightFn()
+	local terrain = api.engine.terrain
+	return terrain.getBaseHeightAt or terrain.getHeightAt
+end
+
+local function groundLine(source, proposal)
+	if proposal == nil then return nil end
+	local params = source.params
+	local p = { rtr_length = readParam(params, "rtr_length"), rtr_approach = readParam(params, "rtr_approach") }
+	if p.rtr_length == nil then return nil end  -- gradeLine reports it
+	-- Nothing to place yet (cursor off the map): no line, and not a failure.
+	local okSize, size = pcall(function() return proposal.toAdd_native:size() end)
+	if okSize and type(size) == "number" and size < 1 then return nil end
+	local ok, transf = pcall(function() return proposal.toAdd_native:at(1).transf end)
+	if not ok or transf == nil then
+		report("notransf", "ground line: proposal transf not readable, line skipped")
+		return nil
+	end
+	-- Mat4f is column-major with 1-based __index (see the altitude
+	-- tooltip): 1,2 = local +x, 5,6 = local +y, 13,14 = origin.
+	local m = {}
+	for _, i in ipairs({ 1, 2, 5, 6, 13, 14 }) do
+		m[i] = transf[i]
+		if type(m[i]) ~= "number" then
+			report("badtransf", "ground line: transf[" .. i .. "] is not a number, line skipped")
+			return nil
+		end
+	end
+	local grade = getGrade()
+	local heightAt = heightFn()
+	local pts = grade.groundSamples(p)
+	local zs = {}
+	for i, pt in ipairs(pts) do
+		local x, y = pt[1], pt[2]
+		zs[i] = heightAt(api.type.Vec2f.new(m[13] + x * m[1] + y * m[5], m[14] + x * m[2] + y * m[6]))
+	end
+	local along, across = grade.fitGround(pts, zs)
+	if not along then return nil end
+	return grade.formatGroundLine(text("rtr_ground_line", "Ground slope: along {along}, across {across}"), along, across)
+end
+
+-- Our lines for source (nil when there are none), each failing alone: a
+-- terrain read failing must not take the max grade line with it.
+function M.lines(source, proposal)
+	local ok, line = pcall(gradeLine, source)
+	if not ok then
+		report("err", "grade line failed: " .. tostring(line))
+		return nil
+	end
+	if not line then return nil end
+	local out = { line }
+	local okGround, ground = pcall(groundLine, source, proposal)
+	if not okGround then
+		report("grounderr", "ground line failed: " .. tostring(ground))
+	elseif ground then
+		out[#out + 1] = ground
+	end
+	return out
+end
+
+-- A new list: base may be the previous script's own table. l is one line,
+-- a list of lines, or nil.
+local function appendLine(base, l)
+	local out = {}
+	for i = 1, #(base or {}) do out[i] = base[i] end
+	if type(l) == "table" then
+		for i = 1, #l do out[#out + 1] = l[i] end
+	elseif l then
+		out[#out + 1] = l
+	end
+	return out
+end
+M.appendLine = appendLine
+
+-- 40456: the proposal is all the script has, no builder in its state.
+local function proposalEntity(proposal)
+	local ok, e = pcall(function() return proposal.toAdd_native:at(1) end)
+	if ok and e ~= nil then return e end
+	ok, e = pcall(function() return proposal.toAdd[1] end)
+	if ok then return e end
+	return nil
+end
+
+-- What the proposal holds of the builder: the construction's file and its
+-- params; nil when either cannot be read.
+local function sourceOf(proposal)
+	local e = proposalEntity(proposal)
+	if e == nil then return nil end
+	local okF, f = pcall(function() return e.fileName end)
+	local okP, params = pcall(function() return e.construction.params end)
+	-- Proposal.ConstructionEntity has no params of its own in the type file;
+	-- the other ConstructionEntity (built by scripts) has, so it is tried too
+	if not okP or params == nil then okP, params = pcall(function() return e.params end) end
+	if not okF or type(f) ~= "string" or not okP or params == nil then return nil end
+	return { constructions = { f }, params = params }
+end
+
+local function proposalLines(proposal)
+	local source = sourceOf(proposal)
+	if not source then return nil end
+	return M.lines(source, proposal)
+end
+
+-- 40456 chain ------------------------------------------------------------------
+-- (The same block in every mod of FAMILY; only SELF and the line differ.)
+-- A ResName carries no closure, and the engine calls the script where
+-- nothing the GUI kept is seen, so the script our name replaces cannot be
+-- handed over. The function's name carries it instead:
+-- getProposalStringsAfterChtHps is our lines after the pier spike's, which
+-- came after the altitude tooltip's, which came after base's. Each mod of
+-- FAMILY can so name any chain of the others, in the order they wrapped
+-- getActionParams. A name from a mod outside FAMILY is left in place (its
+-- lines stay, ours are not shown): we cannot call what we cannot name.
+local FN = "getProposalStrings"
+local BASE = "::/gui/construction/proposal_strings.script"
+local FAMILY = {
+	Hps = "hummer_pier_spike::/gui/hps_proposal.script",
+	Cht = "hummer_construction_altitude_tooltip::/gui/cht_proposal.script",
+	Rtr = "road_tunnel_ramp::/gui/rtr_proposal.script",
+	Nova = "nova_simple_elevated_rail_road_tools::/gui/construction/tools/pier_batch_proposal.script",
+}
+local SELF = "Rtr"
+
+local function fnName(tags)
+	return #tags == 0 and FN or FN .. "After" .. table.concat(tags)
+end
+
+-- "ChtHps" -> { "Cht", "Hps" }; nil when a tag is not in FAMILY or comes twice
+local function splitTags(s)
+	local tags, seen = {}, {}
+	local rest = s:gsub("%u%l*", function(t) tags[#tags + 1] = t return "" end)
+	if rest ~= "" then return nil end
+	for _, t in ipairs(tags) do
+		if not FAMILY[t] or seen[t] then return nil end
+		seen[t] = true
+	end
+	return tags
+end
+
+-- The chain a ResName stands for, base's first ({} is base's alone); nil
+-- for a name this block does not know.
+local function chainOf(res)
+	if type(res) ~= "string" then return nil end
+	local file, fn = res:match("^(.-)@([%w_]+)$")
+	if not file then return nil end
+	if file == BASE then return fn == FN and {} or nil end
+	for tag, f in pairs(FAMILY) do
+		if file == f then
+			local after = fn == FN and "" or fn:match("^" .. FN .. "After(%w+)$")
+			local tags = after and splitTags(after)
+			if not tags then return nil end
+			for _, t in ipairs(tags) do
+				if t == tag then return nil end
+			end
+			tags[#tags + 1] = tag
+			return tags
+		end
+	end
+	return nil
+end
+
+-- GUI side: the name to put in the action in place of prev; nil leaves prev.
+-- A chain that already holds us (the same action seen again) is given back
+-- as it is, so our line never comes twice and nothing calls itself.
+function M.scriptFor(prev)
+	local tags = chainOf(prev)
+	if not tags then return nil end
+	for _, t in ipairs(tags) do
+		if t == SELF then return prev end
+	end
+	return FAMILY[SELF] .. "@" .. fnName(tags)
+end
+
+-- Cached, failures too: the script runs on every cursor move.
+local loaded = {}
+local function loadModule(path)
+	if loaded[path] == nil then
+		local ok, m = false, "no ug_require"
+		if type(ug_require) == "function" then ok, m = pcall(ug_require, path) end
+		loaded[path] = ok and type(m) == "table" and m or false
+		if not loaded[path] then
+			report("load:" .. path, function() return "cannot load " .. path .. ": " .. tostring(m) end)
+		end
+	end
+	return loaded[path] or nil
+end
+
+-- The function before ours: base's (Teal, loaded as base loads it) or the
+-- last mod's, under its name for the chain before it.
+local function previous(tags)
+	local n = #tags
+	if n == 0 then
+		local m = loadModule(BASE .. ".tl")
+		return m and m[FN]
+	end
+	local before = {}
+	for i = 1, n - 1 do before[i] = tags[i] end
+	local m = loadModule(FAMILY[tags[n]] .. ".lua")
+	return m and m[fnName(before)]
+end
+
+-- The engine calls these on every cursor move: nothing in here may throw
+-- into it. Failures only are logged (the pier spike also logs each first
+-- call, for its e2e).
+local function chained(tags, line)
+	local name = fnName(tags)
+	return function(proposal, proposalData)
+		local base, got = {}, false
+		local okP, prev = pcall(previous, tags)
+		if okP and type(prev) == "function" then
+			local ok, r = pcall(prev, proposal, proposalData)
+			if ok and type(r) == "table" then
+				base, got = r, true
+			else
+				report("preverr:" .. name, function() return "script: the previous lines failed in " .. name .. ": " .. tostring(r) end)
+			end
+		else
+			report("prevres:" .. name, function() return "script: no previous script for " .. name .. ": " .. tostring(prev) end)
+		end
+		-- A mod before us that does not load or fails would take base's lines
+		-- (Reputation) with it: base's alone are still better than none.
+		if not got and #tags > 0 then
+			local okB, b = pcall(previous, {})
+			if okB and type(b) == "function" then
+				local ok, r = pcall(b, proposal, proposalData)
+				if ok and type(r) == "table" then base = r end
+			end
+		end
+		local ok, l = pcall(line, proposal)
+		if not ok then
+			report("lineerr", function() return "script: grade lines failed: " .. tostring(l) end)
+			l = nil
+		end
+		return appendLine(base, l)
+	end
+end
+
+-- One function for every chain of the others that can come before us.
+local function addChains(tags, line)
+	M[fnName(tags)] = chained(tags, line)
+	for tag in pairs(FAMILY) do
+		local used = tag == SELF
+		for _, t in ipairs(tags) do
+			if t == tag then used = true end
+		end
+		if not used then
+			local more = {}
+			for i, t in ipairs(tags) do more[i] = t end
+			more[#more + 1] = tag
+			addChains(more, line)
+		end
+	end
+end
+addChains({}, proposalLines)
+
+M.chain = { chainOf = chainOf, fnName = fnName, FAMILY = FAMILY, BASE = BASE, FN = FN, SELF = SELF }
+
+return M
