@@ -1316,9 +1316,17 @@ local function loadGradeHook(constructions, params, apiTable)
 			getProposalStringsFn = function() return { "base line" } end,
 		} }
 	end
-	local env = setmetatable({
+	local env
+	env = setmetatable({
 		ug_require = function() return cru end,
+		-- a fresh rtr_proposal.script.lua per hook, in the same env: its
+		-- once-only logs start over
 		require = function(name)
+			if name == "road_tunnel_ramp::/gui/rtr_proposal.script.lua" then
+				local c = assert(loadfile(root .. "/content/gui/rtr_proposal.script.lua"))
+				setfenv(c, env)
+				return c()
+			end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end,
@@ -1381,6 +1389,384 @@ test("grade hook: other constructions are left untouched", function()
 	local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn({}, {})
 	eq(#lines, 1, "no line added")
 	eq(lines[1], "base line", "base line intact")
+end)
+
+------------------------------------------------------------------------
+-- 40456: getProposalStringsFn gave way to getProposalStringsScript (a
+-- ResName "file.script@fn"). The engine calls that script in a Lua state of
+-- its own: the tests call a fresh instance of rtr_proposal.script.lua in an
+-- env of its own, where any global assignment fails.
+------------------------------------------------------------------------
+local PROPOSAL_FILE = root .. "/content/gui/rtr_proposal.script.lua"
+local SELF = "road_tunnel_ramp::/gui/rtr_proposal.script"
+local OURS = SELF .. "@getProposalStrings"
+local VANILLA = "::/gui/construction/proposal_strings.script@getProposalStrings"
+local HPS = "hummer_pier_spike::/gui/hps_proposal.script"
+local CHT = "hummer_construction_altitude_tooltip::/gui/cht_proposal.script"
+local NOVA = "nova_simple_elevated_rail_road_tools::/gui/construction/tools/pier_batch_proposal.script"
+local REP = "Reputation: -3%"
+local RAMP_PARAMS = { rtr_length = 40, rtr_depth = 16, rtr_curvature = 3 }
+
+-- What a script state has: base's and the other mods' scripts through
+-- ug_require, grade.lua through require (opts.noRequire: through
+-- ug_require only), terrain, _ and debugPrint into logs. Any global
+-- assignment fails, as base's init.lua makes it.
+local function scriptEnv(opts)
+	opts = opts or {}
+	local logs = {}
+	local fields = {
+		ug_require = function(name)
+			if name == "::/gui/construction/proposal_strings.script.tl" then
+				return { getProposalStrings = function() return { REP } end }
+			end
+			if opts.mods and opts.mods[name] then return opts.mods[name] end
+			if opts.noRequire and name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua" then return grade end
+			error("module '" .. name .. "' not found")
+		end,
+		require = (not opts.noRequire) and function(name)
+			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
+			return grade
+		end or nil,
+		debugPrint = (not opts.silent) and function(m) logs[#logs + 1] = m end or nil,
+		print = (not opts.silent) and print or nil,
+		_ = function(k)
+			if k == "rtr_grade_label" then return "最大勾配" end
+			if k == "rtr_ground_line" then return "地面の勾配: 縦断 {along}、横断 {across}" end
+			return k
+		end,
+		api = opts.api or fakeApi(function() return 100 end),
+	}
+	local env = setmetatable({}, {
+		__index = function(_, k)
+			if fields[k] ~= nil then return fields[k] end
+			if opts.silent and (k == "print" or k == "debugPrint") then return nil end
+			if opts.noRequire and k == "require" then return nil end
+			return _G[k]
+		end,
+		__newindex = function(_, k) error("global assignment: " .. tostring(k), 2) end,
+	})
+	return env, logs
+end
+local function loadProposal(opts)
+	local env, logs = scriptEnv(opts)
+	local chunk = assert(loadfile(PROPOSAL_FILE))
+	setfenv(chunk, env)
+	return chunk(), logs
+end
+-- A proposal as the engine hands it to the script: the construction's file
+-- and params on its first entity, and its transf (fakeProposal).
+local function rampProposal(fileName, params)
+	local p = fakeProposal(0, 0, 0)
+	local e = p.toAdd_native.at(nil, 1)
+	e.fileName = fileName or "road_tunnel_ramp/ramp.con"
+	e.construction = { params = params or RAMP_PARAMS }
+	p.toAdd_native.at = function(_, i) assert(i == 1); return e end
+	return p
+end
+-- what the engine calls for a ResName: the function of that name in a
+-- fresh instance of the file
+local function engineCall(res, opts, ...)
+	local fn = assert(res:match("@(%w+)$"), res)
+	local m, logs = loadProposal(opts)
+	assert(type(m[fn]) == "function", "no " .. fn)
+	return m[fn](...), logs
+end
+local function gradeHookFor()
+	-- loadGradeHook's cru gives one fixed action; this one gives the
+	-- action the test hands in, read when getActionParams is called.
+	local holder = {}
+	local logs = {}
+	local cru = { getActionParams = function() return { constructionActionParams = holder.action } end }
+	local env
+	env = setmetatable({
+		ug_require = function() return cru end,
+		require = function(name)
+			if name == "road_tunnel_ramp::/gui/rtr_proposal.script.lua" then
+				local c = assert(loadfile(PROPOSAL_FILE))
+				setfenv(c, env)
+				return c()
+			end
+			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
+			return grade
+		end,
+		debugPrint = function(m) logs[#logs + 1] = m end,
+		_ = function(k) return k end,
+		api = fakeApi(function() return 100 end),
+	}, { __index = _G, __newindex = function(t, k, v)
+		-- only data(), which the UI loader reads the file for
+		if k ~= "data" then error("global assignment: " .. tostring(k), 2) end
+		rawset(t, k, v)
+	end })
+	local chunk = assert(loadfile(root .. "/content/gui/rtr_grade.script.lua"))
+	setfenv(chunk, env)
+	chunk()
+	env.data().prepare({})
+	return function(a)
+		holder.action = a
+		cru.getActionParams()
+		return a
+	end, logs
+end
+local function rampAction(script)
+	return { getProposalStringsScript = script,
+		constructionBuilder = { constructions = { "road_tunnel_ramp/ramp.con" }, params = RAMP_PARAMS } }
+end
+
+test("40444 port: no getProposalStringsScript, the Fn is wrapped, no script set", function()
+	local hook, logs = gradeHookFor()
+	local action = rampAction(nil)
+	action.getProposalStringsFn = function() return { REP } end
+	hook(action)
+	local out = action.getProposalStringsFn(fakeProposal(0, 0, 0), {})
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "Max grade: 60.0%")
+	eq(action.getProposalStringsScript, nil)
+	eq(#logs, 0, tostring(logs[1]))
+end)
+
+test("40444 port: a Script field that throws on read falls back to the Fn", function()
+	local hook = gradeHookFor()
+	local action = setmetatable(rampAction(nil), {
+		__index = function(_, k) if k == "getProposalStringsScript" then error("no such field") end end })
+	action.getProposalStringsFn = function() return { REP } end
+	hook(action)
+	eq(action.getProposalStringsFn(fakeProposal(0, 0, 0), {})[2], "Max grade: 60.0%")
+end)
+
+test("40456 port: our ResName replaces base's; the script gives base's line, then ours", function()
+	local hook, guiLogs = gradeHookFor()
+	local action = hook(rampAction(VANILLA))
+	eq(action.getProposalStringsScript, OURS)
+	eq(action.getProposalStringsFn, nil, "no Fn added on 40456")
+	local out, logs = engineCall(OURS, nil, rampProposal(), {})
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%")
+	eq(#logs, 0, "a working script logs nothing: " .. tostring(logs[1]))
+	eq(#guiLogs, 0, "a working install logs nothing: " .. tostring(guiLogs[1]))
+end)
+
+test("40456 port: the median approach is ours too; other constructions get base's line only", function()
+	local out = engineCall(OURS, nil, rampProposal("road_tunnel_ramp/median.con"), {})
+	eq(#out, 3); eq(out[2], "最大勾配: 60.0%")
+	out = engineCall(OURS, nil, rampProposal("station/rail/modular.con", {}), {})
+	eq(#out, 1); eq(out[1], REP)
+	-- the GUI sets the script for the ramp's tools only
+	local hook = gradeHookFor()
+	local other = hook({ getProposalStringsScript = VANILLA, constructionBuilder = { constructions = { "station/rail/modular.con" }, params = {} } })
+	eq(other.getProposalStringsScript, VANILLA)
+end)
+
+test("40456 port: the line follows the proposal's params; unreadable params give no line, said once", function()
+	local m, logs = loadProposal()
+	eq(m.getProposalStrings(rampProposal(nil, { rtr_length = 80, rtr_depth = 16, rtr_curvature = 3 }), {})[2], "最大勾配: 30.0%")
+	-- params on the entity itself (the ConstructionEntity scripts build)
+	local p = rampProposal()
+	local e = p.toAdd_native:at(1)
+	e.construction = nil
+	e.params = { rtr_length = 80, rtr_depth = 16, rtr_curvature = 3 }
+	eq(m.getProposalStrings(p, {})[2], "最大勾配: 30.0%")
+	eq(#m.getProposalStrings(rampProposal(nil, {}), {}), 1)
+	eq(#m.getProposalStrings(rampProposal(nil, {}), {}), 1)
+	local n = 0
+	for _, l in ipairs(logs) do if l:find("not readable", 1, true) then n = n + 1 end end
+	eq(n, 1)
+end)
+
+test("40456 port: grade.lua through ug_require when require is missing; neither: base's lines kept, said once", function()
+	local out = engineCall(OURS, { noRequire = true }, rampProposal(), {})
+	eq(#out, 3); eq(out[2], "最大勾配: 60.0%")
+	local env, logs = scriptEnv({ noRequire = true })
+	local chunk = assert(loadfile(PROPOSAL_FILE))
+	setfenv(chunk, setmetatable({}, { __index = function(_, k)
+		if k == "ug_require" then
+			return function(name)
+				if name == "::/gui/construction/proposal_strings.script.tl" then return env.ug_require(name) end
+				error("not found " .. name)
+			end
+		end
+		return env[k]
+	end, __newindex = function(_, k) error("global assignment: " .. tostring(k), 2) end }))
+	local m = chunk()
+	eq(#m.getProposalStrings(rampProposal(), {}), 1)
+	eq(m.getProposalStrings(rampProposal(), {})[1], REP)
+	local n = 0
+	for _, l in ipairs(logs) do if l:find("cannot load road_tunnel_ramp::/road_tunnel_ramp/grade.lua", 1, true) then n = n + 1 end end
+	eq(n, 1)
+end)
+
+-- The pier spike e2e of 2026-12-04 logged ERRORs for globals set while the
+-- GUI loaded a mod's file; the engine's state logs them too.
+test("regression: no global is assigned loading the script, installing or drawing", function()
+	local m = loadProposal()
+	eq(#m.getProposalStrings(rampProposal(), {}), 3)
+	eq(#m.getProposalStringsAfterCht(rampProposal(), {}), 2) -- Cht does not load: its lines are missing, ours are not
+	local hook = gradeHookFor()
+	local action = hook(rampAction(VANILLA))
+	hook(action)
+	eq(action.getProposalStringsScript, OURS)
+	local f = assert(io.open(PROPOSAL_FILE))
+	local src = f:read("*a")
+	f:close()
+	assert(not src:find("function data", 1, true), "no data() in the script file")
+	assert(src:find("\nreturn M\n*$"), "the file returns its table")
+end)
+
+test("40456 chain: after other mods of the family, their lines first, then ours", function()
+	local mods = {
+		[CHT .. ".lua"] = { getProposalStrings = function() return { REP, "標高: 5.0 m" } end },
+		[HPS .. ".lua"] = { getProposalStringsAfterCht = function() return { REP, "標高: 5.0 m", "Deck altitude: 17.0 m" } end },
+	}
+	local hook = gradeHookFor()
+	local a1 = hook(rampAction(CHT .. "@getProposalStrings"))
+	local a2 = hook(rampAction(HPS .. "@getProposalStringsAfterCht"))
+	eq(a1.getProposalStringsScript, SELF .. "@getProposalStringsAfterCht")
+	eq(a2.getProposalStringsScript, SELF .. "@getProposalStringsAfterChtHps")
+	local out = engineCall(a2.getProposalStringsScript, { mods = mods }, rampProposal(), {})
+	eq(#out, 5); eq(out[1], REP); eq(out[2], "標高: 5.0 m"); eq(out[3], "Deck altitude: 17.0 m"); eq(out[4], "最大勾配: 60.0%")
+	out = engineCall(a1.getProposalStringsScript, { mods = mods }, rampProposal(), {})
+	eq(#out, 4); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
+end)
+
+test("40456 chain: a mod after us calls our function for the chain before us", function()
+	local m = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStrings = function() return { REP, "標高: 5.0 m" } end } } })
+	-- what HPS's block does after "…rtr_proposal.script@getProposalStringsAfterCht"
+	local out = m.getProposalStringsAfterCht(rampProposal(), {})
+	eq(#out, 4); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
+	-- the other mods' lines for a construction that is not ours pass through
+	out = m.getProposalStringsAfterCht(rampProposal("station/rail/modular.con", {}), {})
+	eq(#out, 2); eq(out[2], "標高: 5.0 m")
+end)
+
+test("40456 chain names: every chain of the other three, none with us, none twice", function()
+	local m = loadProposal()
+	local n = 0
+	for k, v in pairs(m) do
+		if type(v) == "function" and k:find("^getProposalStrings") then
+			n = n + 1
+			assert(not k:find("Rtr", 1, true), k)
+		end
+	end
+	eq(n, 16) -- 1 + 3 + 3*2 + 3*2*1
+	for _, k in ipairs({ "getProposalStrings", "getProposalStringsAfterHps", "getProposalStringsAfterNovaChtHps",
+		"getProposalStringsAfterChtNova" }) do
+		eq(type(m[k]), "function", k)
+	end
+	eq(m.getProposalStringsAfterChtCht, nil)
+end)
+
+test("40456 family: the four mods and their files, as every mod of the family lists them", function()
+	local c = loadProposal().chain
+	local want = { Hps = HPS, Cht = CHT, Rtr = SELF, Nova = NOVA }
+	local n = 0
+	for k, v in pairs(c.FAMILY) do n = n + 1; eq(v, want[k], k) end
+	eq(n, 4)
+	eq(c.SELF, "Rtr")
+	eq(c.BASE .. "@" .. c.FN, VANILLA)
+	-- our entry names this file
+	eq(root .. "/content/" .. SELF:match("::/(.*)$") .. ".lua", PROPOSAL_FILE)
+end)
+
+test("40456 names: unknown, odd and repeated names are left in place", function()
+	local S = loadProposal().scriptFor
+	for _, prev in ipairs({ "other_mod::/gui/x.script@getProposalStrings", "::/gui/construction/proposal_strings.script@other",
+		CHT .. "@getProposalStringsAfterXyz", CHT .. "@getProposalStringsAfterHpsHps", CHT .. "@getProposalStringsAfterCht",
+		CHT .. "@getProposalStringsAfterhps", CHT .. "@somethingElse", "", "no at sign", 12 }) do
+		eq(S(prev), nil, tostring(prev))
+	end
+	eq(S(nil), nil)
+	-- a chain that holds us already is given back as it is
+	local ours = SELF .. "@getProposalStringsAfterCht"
+	eq(S(ours), ours)
+	eq(S(HPS .. "@getProposalStringsAfterRtr"), HPS .. "@getProposalStringsAfterRtr")
+	eq(S(VANILLA), OURS)
+	eq(S(NOVA .. "@getProposalStringsAfterCht"), SELF .. "@getProposalStringsAfterChtNova")
+end)
+
+test("40456 unknown previous script: left in place, said once", function()
+	local hook, logs = gradeHookFor()
+	local other = "other_mod::/gui/x.script@getProposalStrings"
+	local a = hook(rampAction(other))
+	local b = hook(rampAction(other))
+	eq(a.getProposalStringsScript, other)
+	eq(b.getProposalStringsScript, other)
+	eq(#logs, 1)
+	assert(logs[1]:find("[road_tunnel_ramp] script other_mod::/gui/x.script@getProposalStrings is not one we can chain after", 1, true), logs[1])
+end)
+
+test("40456 twice: the same action again and a second prepare do not stack", function()
+	local hook = gradeHookFor()
+	local action = hook(rampAction(VANILLA))
+	hook(action)
+	local again = hook(rampAction(OURS))
+	eq(again.getProposalStringsScript, OURS)
+	eq(action.getProposalStringsScript, OURS)
+	eq(#engineCall(OURS, nil, rampProposal(), {}), 3)
+end)
+
+test("40456 setting the script throws: the tool still opens, said once", function()
+	local hook, logs = gradeHookFor()
+	local mt = {
+		__index = function(_, k)
+			if k == "getProposalStringsScript" then return VANILLA end
+			if k == "constructionBuilder" then return { constructions = { "road_tunnel_ramp/ramp.con" }, params = RAMP_PARAMS } end
+		end,
+		__newindex = function() error("read-only") end }
+	hook(setmetatable({}, mt))
+	hook(setmetatable({}, mt))
+	eq(#logs, 1)
+	assert(logs[1]:find("setting the script failed", 1, true), logs[1])
+end)
+
+test("40456 failures: a previous script that throws, returns no table or does not load; a terrain that throws", function()
+	local m, logs = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStringsAfterHps = function() error("boom") end } } })
+	local out = m.getProposalStringsAfterHpsCht(rampProposal(), {})
+	eq(#out, 2); eq(out[1], "最大勾配: 60.0%")
+	eq(#m.getProposalStringsAfterHpsCht(rampProposal(), {}), 2)
+	eq(#logs, 1, "said once")
+	assert(logs[1]:find("previous lines failed", 1, true), logs[1])
+	local m2 = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStringsAfterHps = function() return "x" end } } })
+	eq(#m2.getProposalStringsAfterHpsCht(rampProposal(), {}), 2)
+	local m3, logs3 = loadProposal()
+	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 2)
+	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 2)
+	local said = 0
+	for _, l in ipairs(logs3) do
+		if l:find("cannot load " .. CHT .. ".lua", 1, true) then said = said + 1 end
+	end
+	eq(said, 1)
+	-- terrain throws: the grade line stays, the ground line goes, said once
+	local m4, logs4 = loadProposal({ api = fakeApi(function() error("no terrain") end) })
+	out = m4.getProposalStrings(rampProposal(), {})
+	eq(#out, 2); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
+	m4.getProposalStrings(rampProposal(), {})
+	eq(#logs4, 1); assert(logs4[1]:find("ground line failed", 1, true), logs4[1])
+	-- a proposal that throws on every read: base's lines are kept
+	local m5 = loadProposal()
+	local bad = setmetatable({}, { __index = function() error("engine says no") end })
+	out = m5.getProposalStrings(bad, {})
+	eq(#out, 1); eq(out[1], REP)
+	eq(#m5.getProposalStrings(nil, nil), 1)
+end)
+
+test("40456 odd proposals: empty, userdata, cyclic, toAdd only: no error", function()
+	local m = loadProposal()
+	eq(#m.getProposalStrings({ toAdd = {} }, {}), 1)
+	local ud = newproxy and newproxy(false) or io.stdout
+	eq(#m.getProposalStrings({ toAdd = { ud } }, {}), 1)
+	eq(#m.getProposalStrings(ud, {}), 1)
+	local cyc = { fileName = "road_tunnel_ramp/ramp.con", construction = { params = RAMP_PARAMS } }; cyc.self = cyc
+	-- toAdd only: the entity gives the grade; no transf, so no ground line
+	local out = m.getProposalStrings({ toAdd = { cyc } }, {})
+	eq(#out, 2); eq(out[2], "最大勾配: 60.0%")
+	eq(#m.getProposalStrings({ toAdd = { { fileName = 7, construction = { params = RAMP_PARAMS } } } }, {}), 1)
+end)
+
+test("40456 no output: neither debugPrint nor print, the lines are still made", function()
+	local m = loadProposal({ silent = true })
+	local ok, out = pcall(m.getProposalStringsAfterCht, rampProposal(nil, {}), {})
+	assert(ok, tostring(out))
+	eq(#out, 0)
+	ok, out = pcall(m.getProposalStringsAfterCht, rampProposal(), {})
+	assert(ok, tostring(out))
+	eq(#out, 2); eq(out[1], "最大勾配: 60.0%")
 end)
 
 ------------------------------------------------------------------------

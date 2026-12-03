@@ -41,6 +41,8 @@ class PackageTest(unittest.TestCase):
                 "content/road_tunnel_ramp/walls/concrete.mdl",
                 "content/road_tunnel_ramp/streets/median_side_r.street_template.lua",
                 "content/gui/rtr_grade.script.lua",
+                # the lines, and the script build 40456 calls for them
+                "content/gui/rtr_proposal.script.lua",
                 "content/road_tunnel_ramp/ramp_geometry.lua",
                 "content/road_tunnel_ramp/median_geometry.lua",
                 # the mod setting Initial portal cover length (mod.json
