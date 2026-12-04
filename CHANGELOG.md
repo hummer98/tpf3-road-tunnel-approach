@@ -9,6 +9,8 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-04
+
 ### Fixed
 - **Build 40456**: the max grade and ground slope lines did not appear in
   the construction tool's tooltip, because that build changed how mods add
