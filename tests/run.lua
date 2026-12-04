@@ -6469,13 +6469,14 @@ end
 -- remembered setting, junk, a number that is no option). Read from the
 -- module, so changing the one constant needs no test edits.
 ------------------------------------------------------------------------
--- Each street's flat approach: the edges before the descent (x < 0).
-local function approachEdges(r)
+-- The first edge of each edge list (its first two points, e.edges[1] and
+-- [2]) when it starts before the descent (x < 0) and ends at or before it:
+-- each street's approach edge. Later edges in a list are not looked at.
+local function firstApproachEdges(r)
 	local out = {}
 	for _, e in ipairs(r.edgeLists) do
-		for _, ed in ipairs({ e.edges }) do
-			if ed[1][1][1] < -1e-9 and ed[2][1][1] <= 1e-9 then out[#out + 1] = ed end
-		end
+		local ed = e.edges
+		if ed[1][1][1] < -1e-9 and ed[2][1][1] <= 1e-9 then out[#out + 1] = ed end
 	end
 	return out
 end
@@ -6515,7 +6516,7 @@ test("approach min: a value below it (1.2.2's 2m, a remembered setting), junk or
 			local want = rampGeo.spec(cap, p).approach
 			assert(want >= MIN, tag .. ": spec " .. want)
 			local r = script.updateFn(cap, p)
-			local eds = approachEdges(r)
+			local eds = firstApproachEdges(r)
 			assert(#eds >= (p.rtr_count or 1), tag .. ": an approach edge per street")
 			local from = 0
 			for _, ed in ipairs(eds) do from = math.min(from, ed[1][1][1]) end
@@ -6568,6 +6569,43 @@ test("approach min: the initial 20m (and every option, and the median's 30-50m) 
 		assert(ok, why)
 		eq(medianGeo.spec(medianCap, p).approach, math.max(raw, medianGeo.APPROACH_MIN), "median approach " .. raw)
 	end
+end)
+
+test("approach min: grade.lua without require or ug_require loads, keeps 1.2.2's 2-50m and makes no global", function()
+	local chunk = assert(loadfile(root .. "/content/road_tunnel_ramp/grade.lua"))
+	local made = {}
+	local env = setmetatable({}, {
+		__index = function(_, k) if k ~= "require" and k ~= "ug_require" then return _G[k] end end,
+		__newindex = function(t, k, v) made[#made + 1] = tostring(k); rawset(t, k, v) end,
+	})
+	setfenv(chunk, env)
+	local ok, g = pcall(chunk)
+	assert(ok, "loads: " .. tostring(g))
+	assert(type(g) == "table" and type(g.groundSamples) == "function", "returns the module")
+	local cases = { [2] = 2, [10] = 10, [1] = 2, [0] = 2, [-5] = 2, [50] = 50, [999] = 50 }
+	for raw, want in pairs(cases) do
+		local pts = g.groundSamples({ rtr_approach = raw, rtr_length = 60 })
+		assert(type(pts) == "table" and #pts == 27, "samples for " .. raw)
+		near(pts[1][1], -want, 1e-9, "approach start for " .. raw)
+		assert(-pts[1][1] >= 2 and -pts[1][1] <= 50, "within 2-50 for " .. raw)
+	end
+	near(g.groundSamples({})[1][1], -20, 1e-9, "missing -> 20m")
+	near(g.groundSamples({ rtr_approach = "x" })[1][1], -20, 1e-9, "junk -> 20m")
+	near(g.groundSamples({ rtr_approach = 0 / 0 })[1][1], -20, 1e-9, "NaN -> 20m")
+	eq(#made, 0, "globals made: " .. table.concat(made, ","))
+end)
+
+test("approach min: grade.lua falls back to ug_require when require fails, as getGrade does", function()
+	local chunk = assert(loadfile(root .. "/content/road_tunnel_ramp/grade.lua"))
+	local asked = {}
+	local env = setmetatable({
+		require = function(name) asked[#asked + 1] = "require"; error("no module " .. name) end,
+		ug_require = function(name) asked[#asked + 1] = "ug_require"; return rampGeo end,
+	}, { __index = _G })
+	setfenv(chunk, env)
+	local g = chunk()
+	eq(table.concat(asked, ","), "require,ug_require", "order")
+	near(g.groundSamples({ rtr_approach = 2 })[1][1], -rampGeo.APPROACH_MIN, 1e-9, "uses the geometry's lower end")
 end)
 
 ------------------------------------------------------------------------
