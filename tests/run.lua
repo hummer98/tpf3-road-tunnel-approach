@@ -84,6 +84,21 @@ local function lid36(fn)
 	end
 end
 
+-- 1.2.2's approach range, 2-50m: the builds frozen before the approach's
+-- lower end was raised (ramp_geometry.lua APPROACH_MIN, 2026-12-05) take
+-- 2m approaches and junk clamped to 2m. fn runs with APPROACH_MIN 2, so
+-- they still compare the body bit for bit; the lower end itself is checked
+-- under "approach min:".
+local function approachFrom2(fn)
+	return function(...)
+		local lo = rampGeo.APPROACH_MIN
+		rampGeo.APPROACH_MIN = 2
+		local ok, err = pcall(fn, ...)
+		rampGeo.APPROACH_MIN = lo
+		if not ok then error(err, 0) end
+	end
+end
+
 -- The body as it was before the descent lost its sidewalks (2026-11-26):
 -- fn runs with every spec read by ramp_geometry.spec without the street's
 -- descent, so the descent is the chosen street and the walls are M.WALLS as
@@ -613,7 +628,7 @@ test("edges: no sliver edges where the portal lands near a regular split", funct
 end)
 
 test("params: approach length moves the snap point and the approach start", function()
-	for _, A in ipairs({ 2, 20, 36, 50 }) do
+	for _, A in ipairs({ rampGeo.APPROACH_MIN, 20, 36, 50 }) do
 		local r = script.updateFn(defaultCap(), defaultParams({ rtr_approach = A }))
 		local first = r.edgeLists[1]
 		near(first.edges[1][1][1], -A, 1e-6, "approach starts at -A for A=" .. A)
@@ -622,7 +637,7 @@ test("params: approach length moves the snap point and the approach start", func
 		near(r.snapPoint.transf[13], -A, 1e-6, "snap point at -A for A=" .. A)
 	end
 	local lo = script.updateFn(defaultCap(), defaultParams({ rtr_approach = 0 }))
-	near(lo.edgeLists[1].edges[1][1][1], -2, 1e-6, "approach clamped to min 2m (no zero-length edge)")
+	near(lo.edgeLists[1].edges[1][1][1], -rampGeo.APPROACH_MIN, 1e-6, "approach clamped to APPROACH_MIN (no zero-length edge)")
 	local hi = script.updateFn(defaultCap(), defaultParams({ rtr_approach = 999 }))
 	near(hi.edgeLists[1].edges[1][1][1], -50, 1e-6, "approach clamped to max 50m")
 	local none = script.updateFn(defaultCap(), { rtr_depth = 16 })
@@ -997,7 +1012,7 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 	assert(app, "rtr_approach param missing")
 	eq(app.numbers[app.defaultIndex], 20, "rtr_approach defaultIndex must resolve to the script fallback 20")
 	for i, n in ipairs(app.numbers) do
-		assert(n >= 2 and n <= 50, "approach option " .. i .. " outside script clamp [2,50]")
+		assert(n >= rampGeo.APPROACH_MIN and n <= rampGeo.APPROACH_MAX, "approach option " .. i .. " outside script clamp")
 	end
 	eq(#app.values, #app.numbers, "every approach value needs a matching number")
 	-- Count: UI default maps to the script fallback (1 = single), every
@@ -1913,7 +1928,7 @@ local function allFinite(t, path)
 	end
 end
 
-test("ground 0/0: edges, models, floor, cover, snap and cost match the build before the option", withoutDescent(function()
+test("ground 0/0: edges, models, floor, cover, snap and cost match the build before the option (1.2.2's 2m approach)", approachFrom2(withoutDescent(function()
 	local cap = defaultCap()
 	local cases = {}
 	for _, st in ipairs({ 1, 3, 7 }) do
@@ -1948,7 +1963,7 @@ test("ground 0/0: edges, models, floor, cover, snap and cost match the build bef
 			end
 		end
 	end
-end))
+end)))
 
 -- along/across cases: uphill + right side high, downhill + left side high.
 local slopeCases = {
@@ -3330,7 +3345,7 @@ do
 		end
 	end)
 
-	test("lidwidth: on level ground and along-only slopes the edges, snap, cost, walls and floor are those of the build before (1.0.0's 36m cover)", lid36(withoutDescent(function()
+	test("lidwidth: on level ground and along-only slopes the edges, snap, cost, walls and floor are those of the build before (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
 		for i, p in ipairs(cases) do
 			for _, sl in ipairs({ { nil, nil }, { 0, 0 }, { 8, 0 }, { -8, 0 } }) do
 				local q = {}
@@ -3363,7 +3378,7 @@ do
 				eq(ncp[1].transf[11], ocp[1].transf[11], tag .. " coping thickness")
 			end
 		end
-	end)))
+	end))))
 
 	test("lidwidth: the model footprint gets narrower, never wider", function()
 		local function maxY(r)
@@ -3423,7 +3438,7 @@ do
 		end
 	end
 
-	test("geometry: ramp.script returns exactly what it did before the move (7 streets x 1-3 x slope, length, depth, curvature) (1.0.0's 36m cover)", lid36(withoutDescent(function()
+	test("geometry: ramp.script returns exactly what it did before the move (7 streets x 1-3 x slope, length, depth, curvature) (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local n = 0
 		for st = 1, 7 do
@@ -3442,7 +3457,7 @@ do
 		local old = rampBefore.updateFn(cap, {})
 		sameBits(asBefore(script.updateFn(cap, kept({})), old), old, "empty params")
 		assert(n == 7 * 3 * #variants, "cases run: " .. n)
-	end)))
+	end))))
 
 	test("geometry: the tunnel fallback through api gives the same result as before (1.0.0's 36m cover)", lid36(withoutDescent(function()
 		local cap = defaultCap()
@@ -3986,7 +4001,7 @@ do
 		["7/3"] = "31817:1977434074",
 	}
 
-	test("car only: entries 1-7 build exactly what they built before the cars-only template (whole result digest) (1.0.0's 36m cover)", lid36(withoutDescent(function()
+	test("car only: entries 1-7 build exactly what they built before the cars-only template (whole result digest) (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local got = {}
 		for i = 1, 7 do
@@ -4004,7 +4019,7 @@ do
 			n = n + 1
 		end
 		eq(n, 21, "cases")
-	end)))
+	end))))
 
 	test("car only: every edge is the 8m template, each street one unbroken chain from the snapped near end to the runout", function()
 		local cap = defaultCap()
@@ -4036,7 +4051,7 @@ do
 					end
 					-- the near end: the snapped street's node 0 at the snap point
 					local first = chain[1]
-					eq(first.edges[1][1][1], -(p.rtr_approach or 20), tag .. ": near end x")
+					eq(first.edges[1][1][1], -math.max(p.rtr_approach or 20, rampGeo.APPROACH_MIN), tag .. ": near end x")
 					if si == 1 then
 						eq(first.snapNodes[1], 0, tag .. ": near end snaps")
 						eq(r.snapPoint.transf[13], first.edges[1][1][1], tag .. ": snap point x")
@@ -4137,7 +4152,7 @@ do
 		assert(not ok and tostring(err):find("spec.wall.half", 1, true), "incomplete wall: " .. tostring(err))
 	end)
 
-	test("wall: thick (3.4m) builds exactly what the ramp built before the option (every entry, whole result) (1.0.0's 36m cover)", lid36(withoutDescent(function()
+	test("wall: thick (3.4m) builds exactly what the ramp built before the option (every entry, whole result) (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local n = 0
 		for st = 1, #cap.streets do
@@ -4154,7 +4169,7 @@ do
 		local g = geometry.layout(geometry.spec(cap, { rtr_wall = 2 }))
 		near(g.copingOut - (g.outer - 1.0), 3.4, 1e-12, "3.4m from the street edge")
 		eq(#tagged(geometry.build(geometry.spec(cap, { rtr_wall = 2 })), "parapet_"), 0, "no parapet")
-	end)))
+	end))))
 
 	test("wall: thin (1.5m) is the wall on the street edge, a 1.0m wall and a 0.5m top band; the lid, floor and banks follow", withoutDescent(function()
 		local cap = defaultCap()
@@ -4486,7 +4501,7 @@ do
 
 	-- ramp_geometry.lua as it stood with the 0 / 1 switch only
 	-- (tests/fixtures/ramp_geometry_before_depotstyle.lua).
-	test("joint: adding hand-over 2 leaves 0, 1, missing and junk below 1.5 as they were (1.0.0's 36m cover)", lid36(withoutDescent(function()
+	test("joint: adding hand-over 2 leaves 0, 1, missing and junk below 1.5 as they were (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local before = assert(loadfile(root .. "/tests/fixtures/ramp_geometry_before_depotstyle.lua"))()
 		for ci, p in ipairs(CASES) do
@@ -4500,7 +4515,7 @@ do
 					"case " .. ci .. " hand-over " .. tostring(v))
 			end
 		end
-	end)))
+	end))))
 end
 
 ------------------------------------------------------------------------
@@ -6445,6 +6460,183 @@ do
 		end
 	end)
 end
+
+------------------------------------------------------------------------
+-- The approach's lower end (ramp_geometry.lua APPROACH_MIN, 2026-12-05):
+-- 1.2.2 offered 2m, and a 60m ramp with a 2m approach crashed the game on
+-- placing, joined to a short street's side as a T (4m did not, 2026-12-05).
+-- The slider starts there, and the script
+-- builds no shorter approach from any value (1.2.2's 2-8m, the menu's
+-- remembered setting, junk, a number that is no option). Read from the
+-- module, so changing the one constant needs no test edits.
+------------------------------------------------------------------------
+-- The first edge of each edge list (its first two points, e.edges[1] and
+-- [2]) when it starts before the descent (x < 0) and ends at or before it:
+-- each street's approach edge. Later edges in a list are not looked at.
+local function firstApproachEdges(r)
+	local out = {}
+	for _, e in ipairs(r.edgeLists) do
+		local ed = e.edges
+		if ed[1][1][1] < -1e-9 and ed[2][1][1] <= 1e-9 then out[#out + 1] = ed end
+	end
+	return out
+end
+
+test("approach min: the slider starts at APPROACH_MIN in 2m steps up to APPROACH_MAX, 20m initially", function()
+	local app
+	for _, prm in ipairs(loadData("/content/road_tunnel_ramp/ramp.con.lua").params) do
+		if prm.key == "rtr_approach" then app = prm end
+	end
+	assert(app, "rtr_approach param")
+	eq(app.numbers[1], rampGeo.APPROACH_MIN, "first option")
+	eq(app.values[1], string.format("%dm", rampGeo.APPROACH_MIN), "first label")
+	eq(app.numbers[#app.numbers], rampGeo.APPROACH_MAX, "last option")
+	for i, n in ipairs(app.numbers) do
+		eq(n, rampGeo.APPROACH_MIN + 2 * (i - 1), "option " .. i)
+		eq(app.values[i], string.format("%dm", n), "label " .. i)
+	end
+	eq(app.defaultIndex, math.floor(app.defaultIndex), "whole defaultIndex")
+	eq(app.numbers[app.defaultIndex], 20, "20m initially (1-based)")
+	eq(rampGeo.APPROACH_DEFAULT, 20, "the script's fallback")
+	assert(rampGeo.APPROACH_MIN > 2, "above 1.2.2's 2m")
+end)
+
+test("approach min: a value below it (1.2.2's 2m, a remembered setting), junk or a number that is no option builds the approach at APPROACH_MIN or more", function()
+	local MIN = rampGeo.APPROACH_MIN
+	local cap = defaultCap()
+	local raws = { 2, 4, MIN - 2, MIN - 0.5, 1, 0, -5, "x", 0 / 0, "2" }
+	-- every slider position read as a number (1 .. past the end)
+	for i = 1, (rampGeo.APPROACH_MAX - MIN) / 2 + 6 do raws[#raws + 1] = i end
+	local n = 0
+	for _, raw in ipairs(raws) do
+		for _, extra in ipairs({ {}, { rtr_length = 60 }, { rtr_length = 40, rtr_depth = 25, rtr_curvature = 5 },
+		                         { rtr_count = 3, rtr_street = 7 }, { rtr_street = 8, rtr_count = 2, rtr_length = 46 },
+		                         { rtr_ground_along = 8, rtr_ground_across = -5, rtr_length = 60 } }) do
+			local p = with(defaultParams(extra), { rtr_approach = raw })
+			local tag = "rtr_approach " .. tostring(raw)
+			local want = rampGeo.spec(cap, p).approach
+			assert(want >= MIN, tag .. ": spec " .. want)
+			local r = script.updateFn(cap, p)
+			local eds = firstApproachEdges(r)
+			assert(#eds >= (p.rtr_count or 1), tag .. ": an approach edge per street")
+			local from = 0
+			for _, ed in ipairs(eds) do from = math.min(from, ed[1][1][1]) end
+			assert(-from >= MIN - 1e-9, tag .. ": approach " .. -from .. "m")
+			near(-from, want, 1e-9, tag .. ": as the spec reads it")
+			near(r.snapPoint.transf[13], from, 1e-9, tag .. ": snap point at the approach's start")
+			-- the slope line samples from where the approach starts
+			near(grade.groundSamples(p)[1][1], from, 1e-9, tag .. ": ground samples start")
+			n = n + 1
+		end
+	end
+	assert(n > 100, "cases " .. n)
+	-- below the range is the lower end itself, not the initial 20m
+	eq(rampGeo.spec(cap, { rtr_approach = 2 }).approach, MIN, "2m -> APPROACH_MIN")
+	eq(rampGeo.spec(cap, { rtr_approach = 999 }).approach, rampGeo.APPROACH_MAX, "past the end -> APPROACH_MAX")
+	eq(rampGeo.spec(cap, {}).approach, 20, "missing -> 20m")
+	eq(rampGeo.spec(cap, { rtr_approach = "x" }).approach, 20, "junk -> 20m")
+end)
+
+test("approach min: the initial 20m (and every option, and the median's 30-50m) builds what it built with 1.2.2's 2m lower end", function()
+	local cap = defaultCap()
+	local app
+	for _, prm in ipairs(loadData("/content/road_tunnel_ramp/ramp.con.lua").params) do
+		if prm.key == "rtr_approach" then app = prm end
+	end
+	local initial = app.numbers[app.defaultIndex]
+	local cases = {}
+	for _, extra in ipairs({ {}, { rtr_count = 3, rtr_street = 7 }, { rtr_street = 8, rtr_length = 40, rtr_depth = 25 },
+	                         { rtr_ground_along = 8, rtr_ground_across = -5, rtr_length = 60, rtr_wall = 1 },
+	                         { rtr_direction = 2, rtr_side = 2, rtr_approach_hand_over = 0 } }) do
+		cases[#cases + 1] = defaultParams(extra)                                  -- missing: 20m
+		cases[#cases + 1] = with(defaultParams(extra), { rtr_approach = initial }) -- the menu's initial
+		for _, A in ipairs(app.numbers) do cases[#cases + 1] = with(defaultParams(extra), { rtr_approach = A }) end
+	end
+	local before = {}
+	approachFrom2(function()
+		for i, p in ipairs(cases) do before[i] = { script.updateFn(cap, p), grade.groundSamples(p) } end
+	end)()
+	for i, p in ipairs(cases) do
+		local tag = "case " .. i .. " approach " .. tostring(p.rtr_approach)
+		deepEq(script.updateFn(cap, p), before[i][1], tag)
+		deepEq(grade.groundSamples(p), before[i][2], tag .. " samples")
+	end
+	-- the median keeps its own lower end (median_geometry.lua APPROACH_MIN 30)
+	for _, raw in ipairs({ 2, 20, 30, 40, 50 }) do
+		local p = { rtr_approach = raw, rtr_street = 8 }
+		local old
+		approachFrom2(function() old = median.updateFn(medianCap, p) end)()
+		local ok, why = sameValue(median.updateFn(medianCap, p), old, "median " .. raw)
+		assert(ok, why)
+		eq(medianGeo.spec(medianCap, p).approach, math.max(raw, medianGeo.APPROACH_MIN), "median approach " .. raw)
+	end
+end)
+
+test("approach min: 4m, the shortest measured not to crash: the slider starts at 4m, 20m initially, and 1.2.2's 2m builds 4m", function()
+	eq(rampGeo.APPROACH_MIN, 4, "APPROACH_MIN")
+	local app
+	for _, prm in ipairs(loadData("/content/road_tunnel_ramp/ramp.con.lua").params) do
+		if prm.key == "rtr_approach" then app = prm end
+	end
+	eq(app.numbers[1], 4, "first option")
+	eq(app.values[1], "4m", "first label")
+	eq(#app.numbers, 24, "4, 6, ... 50m")
+	eq(app.defaultIndex, 9, "defaultIndex")
+	eq(app.numbers[app.defaultIndex], 20, "20m initially")
+	eq(app.values[app.defaultIndex], "20m", "20m label")
+	local cap = defaultCap()
+	-- the crashing placement's parameters (60m ramp, 2m approach) and the initial ones
+	for _, extra in ipairs({ { rtr_length = 60 }, {} }) do
+		local p = with(defaultParams(extra), { rtr_approach = 2 })
+		eq(rampGeo.spec(cap, p).approach, 4, "spec 2m")
+		local r = script.updateFn(cap, p)
+		local eds = firstApproachEdges(r)
+		assert(#eds >= 1, "an approach edge")
+		near(eds[1][1][1][1], -4, 1e-9, "approach starts 4m before the descent")
+		near(eds[1][2][1][1], 0, 1e-9, "and ends at the descent")
+		near(r.snapPoint.transf[13], -4, 1e-9, "snap point")
+		near(grade.groundSamples(p)[1][1], -4, 1e-9, "ground samples start")
+	end
+	eq(rampGeo.spec(cap, { rtr_approach = 4 }).approach, 4, "4m stays 4m")
+	eq(rampGeo.spec(cap, { rtr_approach = 3 }).approach, 4, "3m -> 4m")
+end)
+
+test("approach min: grade.lua without require or ug_require loads, keeps 1.2.2's 2-50m and makes no global", function()
+	local chunk = assert(loadfile(root .. "/content/road_tunnel_ramp/grade.lua"))
+	local made = {}
+	local env = setmetatable({}, {
+		__index = function(_, k) if k ~= "require" and k ~= "ug_require" then return _G[k] end end,
+		__newindex = function(t, k, v) made[#made + 1] = tostring(k); rawset(t, k, v) end,
+	})
+	setfenv(chunk, env)
+	local ok, g = pcall(chunk)
+	assert(ok, "loads: " .. tostring(g))
+	assert(type(g) == "table" and type(g.groundSamples) == "function", "returns the module")
+	local cases = { [2] = 2, [10] = 10, [1] = 2, [0] = 2, [-5] = 2, [50] = 50, [999] = 50 }
+	for raw, want in pairs(cases) do
+		local pts = g.groundSamples({ rtr_approach = raw, rtr_length = 60 })
+		assert(type(pts) == "table" and #pts == 27, "samples for " .. raw)
+		near(pts[1][1], -want, 1e-9, "approach start for " .. raw)
+		assert(-pts[1][1] >= 2 and -pts[1][1] <= 50, "within 2-50 for " .. raw)
+	end
+	near(g.groundSamples({})[1][1], -20, 1e-9, "missing -> 20m")
+	near(g.groundSamples({ rtr_approach = "x" })[1][1], -20, 1e-9, "junk -> 20m")
+	near(g.groundSamples({ rtr_approach = 0 / 0 })[1][1], -20, 1e-9, "NaN -> 20m")
+	eq(#made, 0, "globals made: " .. table.concat(made, ","))
+end)
+
+test("approach min: grade.lua falls back to ug_require when require fails, as getGrade does", function()
+	local chunk = assert(loadfile(root .. "/content/road_tunnel_ramp/grade.lua"))
+	local asked = {}
+	local env = setmetatable({
+		require = function(name) asked[#asked + 1] = "require"; error("no module " .. name) end,
+		ug_require = function(name) asked[#asked + 1] = "ug_require"; return rampGeo end,
+	}, { __index = _G })
+	setfenv(chunk, env)
+	local g = chunk()
+	eq(table.concat(asked, ","), "require,ug_require", "order")
+	near(g.groundSamples({ rtr_approach = 2 })[1][1], -rampGeo.APPROACH_MIN, 1e-9, "uses the geometry's lower end")
+end)
 
 ------------------------------------------------------------------------
 -- The flat approach's tram track Right / Left: laid again after the build

@@ -31,7 +31,8 @@ end
 
 function data()
 local lengthValues, lengthNumbers = metres(40, 100, 2)
-local approachValues, approachNumbers = metres(2, 50, 2)
+-- From ramp_geometry.lua APPROACH_MIN (why there), in 2m steps.
+local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.APPROACH_MAX, 2)
 -- 0.5m steps (the user, 2026-11-26: 「地下深度を0.5mきざみにしてください。
 -- ほかはそのままで」); the numbers reach updateFn as they are, halves too, as
 -- the base game's own decimal numbers do (industryutil.lua boostFactor
@@ -105,7 +106,7 @@ return {
 			uiType = "Slider",
 			values = approachValues,
 			numbers = approachNumbers,
-			defaultIndex = 10,  -- 20m, the length used before this option
+			defaultIndex = (geometry.APPROACH_DEFAULT - geometry.APPROACH_MIN) / 2 + 1,  -- 20m, the length used before this option (1-based)
 		},
 		{
 			-- The script enforces a minimum of (tunnelHeight + 2) = 12.55m so

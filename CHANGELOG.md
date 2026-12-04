@@ -9,6 +9,15 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+### Fixed
+- **Approach length starts at 4 m** (Road Tunnel Approach): with a 2 m
+  approach, placing a ramp on the side of a short street could crash the
+  game (seen with a 60 m ramp joined to a short street as a T, near one
+  end). The slider now goes from 4 m to 50 m in 2 m steps, 20 m
+  initially as before. A 2 m value left from 1.2.2 (the menu's
+  remembered setting, or a placed ramp when it is built again) builds a
+  4 m approach.
+
 ## [1.2.2] - 2026-12-04
 
 ### Fixed

@@ -2,6 +2,21 @@
 -- tests can check them against the edges ramp.script.lua emits).
 local M = {}
 
+-- The approach's range from ramp_geometry.lua (APPROACH_MIN ..), so the
+-- samples start where the built approach does. Loaded under pcall: this
+-- file also runs in build 40456's proposal script state, where a mod's
+-- require is untried. Same order as rtr_proposal.script.lua getGrade:
+-- require, then ug_require when require is missing or fails. Without
+-- either the samples keep 1.2.2's reading, 2..50m (only the slope line's
+-- sampling moves).
+local GEOMETRY = "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
+local okGeometry, geometry = false, nil
+if type(require) == "function" then okGeometry, geometry = pcall(require, GEOMETRY) end
+if not (okGeometry and type(geometry) == "table") and type(ug_require) == "function" then
+	okGeometry, geometry = pcall(ug_require, GEOMETRY)
+end
+if not (okGeometry and type(geometry) == "table" and geometry.APPROACH_MIN) then geometry = nil end
+
 -- Peak slope of each curvature profile in units of D / L (the profile
 -- blends in ramp_geometry.lua: Shallow .. Very steep).
 M.peakSlope = { 1.25, 1.375, 1.5, 1.6875, 1.875 }
@@ -34,7 +49,9 @@ end
 -- street (the same snap point and approach), so both sample alike.
 function M.groundSamples(p)
 	local L = value(p, "rtr_length", 100, 40, 400)
-	local approach = value(p, "rtr_approach", 20, 2, 50)
+	local approach = geometry
+		and value(p, "rtr_approach", geometry.APPROACH_DEFAULT, geometry.APPROACH_MIN, geometry.APPROACH_MAX)
+		or value(p, "rtr_approach", 20, 2, 50)
 	local pts = {}
 	for i = 0, 8 do
 		local x = -approach + (L + approach) * i / 8

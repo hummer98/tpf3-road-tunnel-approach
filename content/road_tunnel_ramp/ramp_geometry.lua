@@ -191,6 +191,28 @@ end
 -- CHANGELOG's Unreleased section.
 M.LID_MIN, M.LID_MAX, M.LID_DEFAULT = 12, 24, 18
 M.LID_BEHIND = 6
+-- The flat approach's (rtr_approach) shortest length, the lower end of
+-- ramp.con.lua's slider and of the clamp in M.spec and grade.lua, so the
+-- menu and the scripts cannot drift apart. 1.2.2 went down to 2m. A ramp
+-- 60m long with a 2m approach, placed with the game's build tool on the
+-- side of a 100m street with both ends free, where it would join the
+-- street as a T some ten-odd metres from one end, crashed the game every
+-- time [measured 2026-12-05, 3 of 3, build 40456: the base game's assert
+-- transition_util.cpp:116 (angle)>=0 on the ConstructionBuilder thread,
+-- angle -nan]. At the same spot 4m did not crash (3 times, the game said
+-- it cannot be built); 10m and 20m snapped to the street's end and only
+-- lacked money. A 2m approach elsewhere (open ground, the middle or near
+-- the end of a long street, once each) and through tf3ctl's proposal did
+-- not crash. The cause is in the base game; the menu starts at 4, the
+-- shortest length measured not to crash there, so short ramps stay
+-- possible. 4 was measured at that one spot only: if a 4m approach
+-- crashes anywhere, raise this by one step (2m). Keep it even and at
+-- most 20, so the 2m slider still has the initial 20m. A value below it
+-- (a ramp placed with 1.2.2, or the menu's remembered setting: a slider
+-- with numbers keeps the raw value, not its position [source: gui
+-- construction.tl clampParamValue, getNewValidIndices]) is built at this
+-- length.
+M.APPROACH_MIN, M.APPROACH_MAX, M.APPROACH_DEFAULT = 4, 50, 20
 -- The ground over the tunnel's first HOLD_AHEAD past the portal is held
 -- over the tunnel roof whatever the lid's length: 1.0.0's lid reached that
 -- far, and on downhill ground too steep for the ramp (the portal at the
@@ -352,7 +374,7 @@ function M.spec(cap, p)
 		tramLanes = tramLanes,
 		tramPower = tramPower,
 		tramEdge = tramEdge,
-		approach = value(p, "rtr_approach", 20, 2, 50),
+		approach = value(p, "rtr_approach", M.APPROACH_DEFAULT, M.APPROACH_MIN, M.APPROACH_MAX),
 		-- The menu starts on thin (rtr_wall defaultIndex); a spec read
 		-- without the key (the tests written before it) keeps the thick
 		-- wall the body was built with. A script placing the ramp must
