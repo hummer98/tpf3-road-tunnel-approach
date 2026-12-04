@@ -9,6 +9,8 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-05
+
 ### Fixed
 - **Approach length starts at 4 m** (Road Tunnel Approach): with a 2 m
   approach, placing a ramp on the side of a short street could crash the
