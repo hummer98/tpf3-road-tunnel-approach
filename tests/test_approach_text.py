@@ -1,8 +1,8 @@
 """The approach length's range in the texts: python3 -m unittest discover -s tests
 
 The lower end lives in ramp_geometry.lua (APPROACH_MIN). 1.2.2 offered 2m,
-and a 2m approach on a ramp of 60m or shorter crashed the game on placing,
-so the slider now starts higher. The README and the mod.io description state
+and a 60m ramp with a 2m approach crashed the game on placing (joined to a
+short street's side as a T), so the slider now starts higher. The README and the mod.io description state
 the range in words; these tests keep them on the constant, so changing it
 fails here until the texts follow.
 """

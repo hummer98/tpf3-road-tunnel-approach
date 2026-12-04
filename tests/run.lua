@@ -6463,8 +6463,9 @@ end
 
 ------------------------------------------------------------------------
 -- The approach's lower end (ramp_geometry.lua APPROACH_MIN, 2026-12-05):
--- 1.2.2 offered 2m, and a 2m approach on a ramp 60m long or shorter
--- crashed the game on placing. The slider starts there, and the script
+-- 1.2.2 offered 2m, and a 60m ramp with a 2m approach crashed the game on
+-- placing, joined to a short street's side as a T (4m did not, 2026-12-05).
+-- The slider starts there, and the script
 -- builds no shorter approach from any value (1.2.2's 2-8m, the menu's
 -- remembered setting, junk, a number that is no option). Read from the
 -- module, so changing the one constant needs no test edits.
@@ -6569,6 +6570,35 @@ test("approach min: the initial 20m (and every option, and the median's 30-50m) 
 		assert(ok, why)
 		eq(medianGeo.spec(medianCap, p).approach, math.max(raw, medianGeo.APPROACH_MIN), "median approach " .. raw)
 	end
+end)
+
+test("approach min: 4m, the shortest measured not to crash: the slider starts at 4m, 20m initially, and 1.2.2's 2m builds 4m", function()
+	eq(rampGeo.APPROACH_MIN, 4, "APPROACH_MIN")
+	local app
+	for _, prm in ipairs(loadData("/content/road_tunnel_ramp/ramp.con.lua").params) do
+		if prm.key == "rtr_approach" then app = prm end
+	end
+	eq(app.numbers[1], 4, "first option")
+	eq(app.values[1], "4m", "first label")
+	eq(#app.numbers, 24, "4, 6, ... 50m")
+	eq(app.defaultIndex, 9, "defaultIndex")
+	eq(app.numbers[app.defaultIndex], 20, "20m initially")
+	eq(app.values[app.defaultIndex], "20m", "20m label")
+	local cap = defaultCap()
+	-- the crashing placement's parameters (60m ramp, 2m approach) and the initial ones
+	for _, extra in ipairs({ { rtr_length = 60 }, {} }) do
+		local p = with(defaultParams(extra), { rtr_approach = 2 })
+		eq(rampGeo.spec(cap, p).approach, 4, "spec 2m")
+		local r = script.updateFn(cap, p)
+		local eds = firstApproachEdges(r)
+		assert(#eds >= 1, "an approach edge")
+		near(eds[1][1][1][1], -4, 1e-9, "approach starts 4m before the descent")
+		near(eds[1][2][1][1], 0, 1e-9, "and ends at the descent")
+		near(r.snapPoint.transf[13], -4, 1e-9, "snap point")
+		near(grade.groundSamples(p)[1][1], -4, 1e-9, "ground samples start")
+	end
+	eq(rampGeo.spec(cap, { rtr_approach = 4 }).approach, 4, "4m stays 4m")
+	eq(rampGeo.spec(cap, { rtr_approach = 3 }).approach, 4, "3m -> 4m")
 end)
 
 test("approach min: grade.lua without require or ug_require loads, keeps 1.2.2's 2-50m and makes no global", function()
