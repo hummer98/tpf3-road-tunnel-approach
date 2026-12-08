@@ -11,13 +11,20 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ### Added
 - **Street and tram can be changed after placement** (Road Tunnel
-  Approach and Median Tunnel Approach): Street type (the median's Centre
-  street), Tram track and Catenary now show in the settings window of a
+  Approach and Median Tunnel Approach): Street type (full-width ramp
+  only), Tram track and Catenary now show in the settings window of a
   placed ramp, which rebuilds the ramp with the new setting. The street
-  tool cannot change or upgrade the ramp's own streets. Only the ramp is
-  rebuilt; the flat approach and the median's side streets are ordinary
-  streets once built and are not rebuilt with it (change them with the
-  street and tram track tools). Not yet checked in the game.
+  tool cannot change or upgrade the ramp's own streets. Right after
+  placement the mod rebuilds the ramp once by itself to mark it as
+  placed; from then on a rebuild leaves out the flat approach and the
+  median's side streets, which are ordinary streets once built (change
+  them with the street and tram track tools). The full-width ramp's flat
+  approach keeps its street type when the ramp's changes. The median's
+  Centre street cannot be changed after placement, since a new width
+  would move the walls off the side streets. If the mark cannot be
+  made, a line starting `[road_tunnel_ramp] placed mark:` goes to the
+  game's log and the ramp works as before without the settings change.
+  Not yet checked in the game.
 - **Tram track on the side streets** (Median Tunnel Approach): the game's
   Tram Track Tool can now be used on the side streets after the approach
   is built. Each side street has a tram version with the track on the
