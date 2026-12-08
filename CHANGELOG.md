@@ -39,8 +39,9 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ### Changed
 - After a build, the game script (the mark and the tram lay-again)
-  falls back to finding the ramp by its place whenever none of the built entities reads as this mod's
-  construction (before: only when the build event listed no entities).
+  falls back to finding the ramp by its place whenever none of the
+  built entities reads as this mod's construction (before: only when
+  the build event listed no entities).
 - An approach whose chosen side has no track (only the other side has,
   as after a Right to Left change) is left as it is without a line in
   the game's log; the line said the track stays on both sides, which it

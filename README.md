@@ -112,7 +112,9 @@ the carriageways, so the approaches built before no longer meet them
   tool. From a track to None, the approach keeps its track; remove it
   there if it is not wanted. Only when Right or Left is chosen and the
   approach still has the track on both sides does the mod take the other
-  side's track off, as it does after placement.
+  side's track off, as it does after placement. The tram track tool lays
+  the track on both sides; for Right or Left, lay it first, then build
+  the ramp once more from its settings window.
 
 The steepest grade with Normal is about 1.5 × depth / length (16 m over
 100 m = 24%). Shallow and Gentle are closer to a straight slope with a small
@@ -450,7 +452,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はバニラのトラム線路のツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります（ゲームでは未確認）。
 
 - v1.3.0 より前に設置したランプには印がありません。設定ウィンドウで変えると、建設できません。変えたいときは、撤去して設置し直してください。
-- トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路のツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。
+- トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路のツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。トラム線路のツールは両側に線路を敷くので、右か左にするときは、線路を敷いてから、設定ウィンドウでもう一度ランプを建て直してください。
 
 標準での最大勾配は、およそ 1.5 × 深さ ÷ 長さ です（深さ 16 m・長さ 100 m で 24%）。ゆるい・なだらかは直線に近く、両端にわずかな勾配の段差があります。急・非常に急は両端を長く平らに保ち、中央を急にします。
 
