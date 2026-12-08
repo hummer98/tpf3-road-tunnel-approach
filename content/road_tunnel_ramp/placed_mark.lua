@@ -24,6 +24,7 @@
 
 local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
 local tram = require "road_tunnel_ramp::/road_tunnel_ramp/approach_tram.lua"
+local median = require "road_tunnel_ramp::/road_tunnel_ramp/median_geometry.lua"
 
 local M = {}
 
@@ -57,7 +58,11 @@ end
 
 -- A copy of the construction's params (tables copied through, an engine
 -- record read as a plain table) with the mark. The construction's own are
--- left as they are.
+-- left as they are. On the median (fileName) the mark also records the
+-- centre its side streets are laid beside (median_geometry
+-- PLACED_CENTRE_KEY): the mark goes with the first build's params, so
+-- that is the centre of the build that laid them, and a later rebuild
+-- with another centre is checked against it.
 local function deep(v, seen)
 	if type(v) ~= "table" then return v end
 	seen = seen or {}
@@ -67,7 +72,7 @@ local function deep(v, seen)
 	for k, x in pairs(v) do out[k] = deep(x, seen) end
 	return out
 end
-function M.marked(params)
+function M.marked(params, fileName)
 	local out
 	if type(params) == "table" then
 		out = deep(params)
@@ -75,6 +80,9 @@ function M.marked(params)
 		out = tram.plainParams(params)
 	end
 	out[M.KEY] = 1
+	if tram.kindOf(fileName) == "median" then
+		out[median.PLACED_CENTRE_KEY] = median.centreOf(out)
+	end
 	return out
 end
 

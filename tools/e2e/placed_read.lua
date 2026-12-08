@@ -8,7 +8,8 @@
 --   python3 .../tf3ctl.py --owner mod-keeper eval --file "$SCRATCH/placed.lua"
 --
 -- __CONSTRUCTION__: the construction id. Gives fileName, the params the
--- mark depends on (rtr_placed, rtr_approach_hand_over, rtr_street,
+-- mark depends on (rtr_placed, rtr_placed_street the median's centre
+-- on record, rtr_approach_hand_over, rtr_street,
 -- rtr_tram, read as the mod reads them; params_* the plain params' same
 -- keys), and per node of the construction's own (frozen) edges at its
 -- local x = 0, z = 0 (a descent's start): the street edges there, each
@@ -53,7 +54,7 @@ local function plainOf(field)
 	if type(t) ~= "table" then return {} end
 	return t
 end
-local KEYS = { "rtr_placed", "rtr_approach_hand_over", "rtr_street", "rtr_tram" }
+local KEYS = { "rtr_placed", "rtr_placed_street", "rtr_approach_hand_over", "rtr_street", "rtr_tram" }
 -- The values the mod decides by: params_native first, params when that
 -- is empty, as approach_tram.lua's constructionInfo (and so
 -- placed_mark.needs) reads them; paramsFrom names which. The plain params

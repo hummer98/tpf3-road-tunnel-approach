@@ -80,7 +80,7 @@
 		"rtr_descent_desc": "The descent of a road tunnel approach: the lanes of the chosen street, with narrow shoulders and without sidewalks. Pedestrians cannot use it.",
 		"rtr_median_ground_along_tooltip": "Slope of the ground along the ramp, in % rise toward the tunnel (negative when the ground falls toward it). The retaining walls, coping, portal cover, the banks beside them and the side streets follow this slope; the centre street stays level with the road it snaps to. The measured slope is shown under the build cursor.",
 		"rtr_median_street_name": "Centre street",
-		"rtr_median_street_tooltip": "The street that goes down into the tunnel, one of the full-width ramp's two-lane streets. Two lanes for motor vehicles only (initial setting) has no sidewalks. The highway is one-way (see Traffic direction). The flat approach becomes an ordinary street of yours; nothing is built beside the walls.",
+		"rtr_median_street_tooltip": "The street that goes down into the tunnel, one of the full-width ramp's two-lane streets. Two lanes for motor vehicles only (initial setting) has no sidewalks. The highway is one-way (see Traffic direction). The flat approach becomes an ordinary street of yours; nothing is built beside the walls. After placement it can be changed to a street no wider than the one placed; a wider one would reach the side streets, so the centre stays as placed.",
 		"rtr_median_direction_tooltip": "Only with the highway centre (one-way): whether its traffic goes down into the tunnel or comes up out of it. Ignored for two-way centres."
 	},
 	"ja": {
@@ -164,7 +164,7 @@
 		"rtr_descent_desc": "道路地下進入路の下り坂の車道。選んだ道路の車線に細い路肩が付き、歩道はありません。歩行者は通れません。",
 		"rtr_median_ground_along_tooltip": "ランプ方向の地面の勾配 (%)。トンネルへ向かって上る地面が＋、下る地面が−です。擁壁・笠石・ポータル天蓋と脇の盛土・切土、側道がこの勾配に沿います。中央の道は接続先の道路と同じ高さのままです。測った勾配は配置カーソルの下に表示されます。",
 		"rtr_median_street_name": "中央の道",
-		"rtr_median_street_tooltip": "トンネルへ下る道。全幅のランプの2車線の道から選びます。「2車線 車専用 歩道なし」（初期設定）には歩道がありません。高速道路は一方通行です（「進行方向」を見てください）。手前の平らな道路は、ふつうの道路として手放します。擁壁の脇には何も建ちません。",
+		"rtr_median_street_tooltip": "トンネルへ下る道。全幅のランプの2車線の道から選びます。「2車線 車専用 歩道なし」（初期設定）には歩道がありません。高速道路は一方通行です（「進行方向」を見てください）。手前の平らな道路は、ふつうの道路として手放します。擁壁の脇には何も建ちません。設置した後は、設置したときより広くない道に変えられます。広い道は側道にぶつかるので、選んでも中央の道は設置したときのままです。",
 		"rtr_median_direction_tooltip": "中央が高速道路（一方通行）のときだけ: その交通がトンネルへ下る向きか、トンネルから上ってくる向きかを選びます。対面通行の中央では使いません。"
 	},
 	"de": {
@@ -248,7 +248,7 @@
 		"rtr_descent_desc": "Gefällestrecke einer Strassentunnel-Zufahrt: die Fahrstreifen der gewählten Strasse, mit schmalen Seitenstreifen und ohne Gehwege. Fussgänger können sie nicht benutzen.",
 		"rtr_median_ground_along_tooltip": "Neigung des Geländes entlang der Rampe in % Anstieg zum Tunnel hin (negativ, wenn das Gelände zum Tunnel hin abfällt). Die Stützmauern, die Abdeckung, die Portaldecke, die Böschungen daneben und die Seitenstrassen folgen dieser Neigung; die Strasse in der Mitte bleibt auf der Höhe der Strasse, an die sie andockt. Die gemessene Neigung wird unter dem Baucursor angezeigt.",
 		"rtr_median_street_name": "Strasse in der Mitte",
-		"rtr_median_street_tooltip": "Die Strasse, die in den Tunnel hinabführt, eine der zweispurigen Strassen der vollen Rampe. Zwei Spuren nur für Kfz (Anfangseinstellung) hat keine Gehwege. Die Autobahn ist eine Einbahn (siehe Fahrtrichtung). Die flache Zufahrt wird eine gewöhnliche Strasse von Ihnen; neben den Mauern wird nichts gebaut.",
+		"rtr_median_street_tooltip": "Die Strasse, die in den Tunnel hinabführt, eine der zweispurigen Strassen der vollen Rampe. Zwei Spuren nur für Kfz (Anfangseinstellung) hat keine Gehwege. Die Autobahn ist eine Einbahn (siehe Fahrtrichtung). Die flache Zufahrt wird eine gewöhnliche Strasse von Ihnen; neben den Mauern wird nichts gebaut. Nach dem Bau lässt sie sich in eine Strasse ändern, die nicht breiter ist als die gebaute; eine breitere würde an die Seitenstrassen stossen, daher bleibt die Mitte wie gebaut.",
 		"rtr_median_direction_tooltip": "Nur mit der Autobahn als Mitte (Einbahn): ob ihr Verkehr in den Tunnel hinabfährt oder aus ihm heraufkommt. Bei Mitten mit Gegenverkehr ohne Wirkung."
 	},
 	"es": {
@@ -332,7 +332,7 @@
 		"rtr_descent_desc": "Bajada de un acceso a túnel de carretera: los carriles de la calle elegida, con arcenes estrechos y sin aceras. Los peatones no pueden usarla.",
 		"rtr_median_ground_along_tooltip": "Inclinación del terreno a lo largo de la rampa, en % de subida hacia el túnel (negativa si el terreno baja hacia él). Los muros de contención, la albardilla, la cubierta del portal, los taludes junto a ellos y las calles laterales siguen esta inclinación; la calle central queda a la altura de la carretera a la que se conecta. La inclinación medida se muestra bajo el cursor de construcción.",
 		"rtr_median_street_name": "Calle central",
-		"rtr_median_street_tooltip": "La calle que baja al túnel, una de las calles de dos carriles de la rampa completa. Dos carriles solo para vehículos motorizados (ajuste inicial) no tiene aceras. La autopista es de sentido único (ver Sentido de circulación). El acceso llano pasa a ser una calle normal tuya; junto a los muros no se construye nada.",
+		"rtr_median_street_tooltip": "La calle que baja al túnel, una de las calles de dos carriles de la rampa completa. Dos carriles solo para vehículos motorizados (ajuste inicial) no tiene aceras. La autopista es de sentido único (ver Sentido de circulación). El acceso llano pasa a ser una calle normal tuya; junto a los muros no se construye nada. Tras colocarla se puede cambiar por una calle no más ancha que la colocada; una más ancha llegaría a las calles laterales, así que el centro se queda como se colocó.",
 		"rtr_median_direction_tooltip": "Solo con la autopista como centro (sentido único): si su tráfico baja al túnel o sube desde él. Sin efecto en centros de doble sentido."
 	},
 	"fr": {
@@ -416,7 +416,7 @@
 		"rtr_descent_desc": "Descente d'un accès de tunnel routier : les voies de la route choisie, avec d'étroits accotements et sans trottoirs. Les piétons ne peuvent pas l'emprunter.",
 		"rtr_median_ground_along_tooltip": "Inclinaison du terrain le long de la rampe, en % de montée vers le tunnel (négative si le terrain descend vers lui). Les murs de soutènement, le couronnement, la dalle du portail, les talus à côté et les rues latérales suivent cette inclinaison ; la rue centrale reste à la hauteur de la route à laquelle elle se raccorde. L’inclinaison mesurée s’affiche sous le curseur de construction.",
 		"rtr_median_street_name": "Rue centrale",
-		"rtr_median_street_tooltip": "La rue qui descend dans le tunnel, l'une des rues à deux voies de la rampe pleine largeur. Deux voies réservées aux véhicules motorisés (réglage initial) n'a pas de trottoirs. L'autoroute est à sens unique (voir Sens de circulation). L'accès plat devient une rue ordinaire à vous ; rien n'est construit le long des murs.",
+		"rtr_median_street_tooltip": "La rue qui descend dans le tunnel, l'une des rues à deux voies de la rampe pleine largeur. Deux voies réservées aux véhicules motorisés (réglage initial) n'a pas de trottoirs. L'autoroute est à sens unique (voir Sens de circulation). L'accès plat devient une rue ordinaire à vous ; rien n'est construit le long des murs. Après la pose, elle peut être changée pour une rue pas plus large que celle posée ; une plus large toucherait les rues latérales, donc le centre reste tel qu'il a été posé.",
 		"rtr_median_direction_tooltip": "Seulement avec l'autoroute au centre (sens unique) : son trafic descend dans le tunnel ou en remonte. Sans effet pour les centres à double sens."
 	},
 	"it": {
@@ -500,7 +500,7 @@
 		"rtr_descent_desc": "Discesa di un accesso a tunnel stradale: le corsie della strada scelta, con banchine strette e senza marciapiedi. I pedoni non possono usarla.",
 		"rtr_median_ground_along_tooltip": "Pendenza del terreno lungo la rampa, in % di salita verso il tunnel (negativa se il terreno scende verso di esso). I muri di sostegno, il coronamento, la copertura del portale, le scarpate accanto e le strade laterali seguono questa pendenza; la strada centrale resta alla quota della strada a cui si collega. La pendenza misurata è mostrata sotto il cursore di costruzione.",
 		"rtr_median_street_name": "Strada centrale",
-		"rtr_median_street_tooltip": "La strada che scende nella galleria, una delle strade a due corsie della rampa a tutta larghezza. Due corsie solo per veicoli a motore (impostazione iniziale) non ha marciapiedi. L'autostrada è a senso unico (vedi Senso di marcia). L'accesso piano diventa una tua strada normale; accanto ai muri non si costruisce nulla.",
+		"rtr_median_street_tooltip": "La strada che scende nella galleria, una delle strade a due corsie della rampa a tutta larghezza. Due corsie solo per veicoli a motore (impostazione iniziale) non ha marciapiedi. L'autostrada è a senso unico (vedi Senso di marcia). L'accesso piano diventa una tua strada normale; accanto ai muri non si costruisce nulla. Dopo la posa si può cambiare con una strada non più larga di quella posata; una più larga arriverebbe alle strade laterali, quindi il centro resta com'era.",
 		"rtr_median_direction_tooltip": "Solo con l'autostrada al centro (senso unico): se il suo traffico scende nella galleria o ne risale. Ignorato per i centri a doppio senso."
 	},
 	"ko": {
@@ -584,7 +584,7 @@
 		"rtr_descent_desc": "도로 터널 진입로의 내리막 차도. 고른 도로의 차로에 좁은 갓길이 있고 보도는 없습니다. 보행자는 지날 수 없습니다.",
 		"rtr_median_ground_along_tooltip": "램프 방향의 지면 경사(%). 터널 쪽으로 올라가는 지면이 +, 내려가는 지면이 -입니다. 옹벽, 갓돌, 포털 덮개와 옆의 성토·절토, 측도가 이 경사를 따릅니다. 중앙 도로는 연결되는 도로와 같은 높이를 유지합니다. 측정한 경사는 건설 커서 아래에 표시됩니다.",
 		"rtr_median_street_name": "중앙 도로",
-		"rtr_median_street_tooltip": "터널로 내려가는 도로로, 전폭 램프의 2차로 도로 중에서 고릅니다. 2차선 차량 전용(초기 설정)에는 보도가 없습니다. 고속도로는 일방통행입니다(진행 방향 참고). 평평한 진입 도로는 일반 도로로 넘겨지며, 옹벽 옆에는 아무것도 지어지지 않습니다.",
+		"rtr_median_street_tooltip": "터널로 내려가는 도로로, 전폭 램프의 2차로 도로 중에서 고릅니다. 2차선 차량 전용(초기 설정)에는 보도가 없습니다. 고속도로는 일방통행입니다(진행 방향 참고). 평평한 진입 도로는 일반 도로로 넘겨지며, 옹벽 옆에는 아무것도 지어지지 않습니다. 설치한 뒤에는 설치할 때보다 넓지 않은 도로로 바꿀 수 있습니다. 더 넓은 도로는 측도에 닿으므로 골라도 가운데 도로는 설치한 그대로입니다.",
 		"rtr_median_direction_tooltip": "중앙이 고속도로(일방통행)일 때만: 그 교통이 터널로 내려가는지, 터널에서 올라오는지를 고릅니다. 양방향 중앙에서는 쓰지 않습니다."
 	},
 	"nl": {
@@ -668,7 +668,7 @@
 		"rtr_descent_desc": "Helling van een toerit naar een wegtunnel: de rijstroken van de gekozen straat, met smalle vluchtstroken en zonder stoepen. Voetgangers kunnen hem niet gebruiken.",
 		"rtr_median_ground_along_tooltip": "Helling van het terrein langs de helling, in % stijging naar de tunnel toe (negatief als het terrein naar de tunnel toe daalt). De keermuren, de muurafdekking, de portaalafdekking, de taluds ernaast en de zijstraten volgen deze helling; de middenstraat blijft op de hoogte van de weg waarop ze aansluit. De gemeten helling staat onder de bouwcursor.",
 		"rtr_median_street_name": "Middenstraat",
-		"rtr_median_street_tooltip": "De straat die de tunnel in gaat, een van de straten met twee rijstroken van de volle helling. Twee rijstroken alleen voor motorvoertuigen (beginwaarde) heeft geen trottoirs. De snelweg is eenrichtingsverkeer (zie Rijrichting). De vlakke toerit wordt een gewone straat van jou; naast de muren wordt niets gebouwd.",
+		"rtr_median_street_tooltip": "De straat die de tunnel in gaat, een van de straten met twee rijstroken van de volle helling. Twee rijstroken alleen voor motorvoertuigen (beginwaarde) heeft geen trottoirs. De snelweg is eenrichtingsverkeer (zie Rijrichting). De vlakke toerit wordt een gewone straat van jou; naast de muren wordt niets gebouwd. Na plaatsing kan hij worden gewijzigd in een straat die niet breder is dan de geplaatste; een bredere zou de zijstraten raken, dus het midden blijft zoals geplaatst.",
 		"rtr_median_direction_tooltip": "Alleen met de snelweg als midden (eenrichting): of het verkeer de tunnel in daalt of eruit omhoog komt. Genegeerd bij middens met tweerichtingsverkeer."
 	},
 	"pl": {
@@ -752,7 +752,7 @@
 		"rtr_descent_desc": "Spadek zjazdu do tunelu drogowego: pasy wybranej drogi, z wąskimi poboczami i bez chodników. Piesi nie mogą z niego korzystać.",
 		"rtr_median_ground_along_tooltip": "Pochyłość terenu wzdłuż rampy, w % wzniesienia w stronę tunelu (ujemna, gdy teren opada w stronę tunelu). Mury oporowe, czapka, pokrywa portalu, skarpy obok i ulice boczne podążają za tą pochyłością; ulica środkowa pozostaje na wysokości drogi, do której się przyłącza. Zmierzona pochyłość jest widoczna pod kursorem budowy.",
 		"rtr_median_street_name": "Ulica środkowa",
-		"rtr_median_street_tooltip": "Ulica, która zjeżdża do tunelu, jedna z dwupasmowych ulic rampy na pełną szerokość. Dwa pasy tylko dla pojazdów silnikowych (ustawienie początkowe) nie ma chodników. Autostrada jest jednokierunkowa (zob. Kierunek ruchu). Płaski dojazd staje się twoją zwykłą ulicą; obok murów nic nie powstaje.",
+		"rtr_median_street_tooltip": "Ulica, która zjeżdża do tunelu, jedna z dwupasmowych ulic rampy na pełną szerokość. Dwa pasy tylko dla pojazdów silnikowych (ustawienie początkowe) nie ma chodników. Autostrada jest jednokierunkowa (zob. Kierunek ruchu). Płaski dojazd staje się twoją zwykłą ulicą; obok murów nic nie powstaje. Po ustawieniu można ją zmienić na ulicę nie szerszą niż ustawiona; szersza sięgałaby ulic bocznych, więc środek zostaje taki, jak ustawiono.",
 		"rtr_median_direction_tooltip": "Tylko z autostradą jako środkiem (jednokierunkową): czy jej ruch zjeżdża do tunelu, czy z niego wyjeżdża. Bez znaczenia dla środków dwukierunkowych."
 	},
 	"pt_BR": {
@@ -836,7 +836,7 @@
 		"rtr_descent_desc": "Descida de um acesso a túnel viário: as faixas da via escolhida, com acostamentos estreitos e sem calçadas. Pedestres não podem usá-la.",
 		"rtr_median_ground_along_tooltip": "Inclinação do terreno ao longo da rampa, em % de subida em direção ao túnel (negativa quando o terreno desce em direção a ele). Os muros de arrimo, o coroamento, a cobertura do portal, os taludes ao lado e as ruas laterais seguem essa inclinação; a rua central fica na altura da via à qual se conecta. A inclinação medida aparece abaixo do cursor de construção.",
 		"rtr_median_street_name": "Rua central",
-		"rtr_median_street_tooltip": "A rua que desce ao túnel, uma das ruas de duas faixas da rampa de largura total. Duas faixas só para veículos motorizados (configuração inicial) não tem calçadas. A rodovia é de mão única (veja Sentido do tráfego). O acesso plano vira uma rua comum sua; nada é construído ao lado dos muros.",
+		"rtr_median_street_tooltip": "A rua que desce ao túnel, uma das ruas de duas faixas da rampa de largura total. Duas faixas só para veículos motorizados (configuração inicial) não tem calçadas. A rodovia é de mão única (veja Sentido do tráfego). O acesso plano vira uma rua comum sua; nada é construído ao lado dos muros. Depois de colocada, pode ser trocada por uma rua não mais larga que a colocada; uma mais larga chegaria às ruas laterais, então o centro fica como foi colocado.",
 		"rtr_median_direction_tooltip": "Só com a rodovia no centro (mão única): se o tráfego desce ao túnel ou sobe dele. Ignorado em centros de mão dupla."
 	},
 	"ru": {
@@ -920,7 +920,7 @@
 		"rtr_descent_desc": "Спуск въезда в автомобильный туннель: полосы выбранной дороги, с узкими обочинами и без тротуаров. Пешеходы не могут им пользоваться.",
 		"rtr_median_ground_along_tooltip": "Наклон местности вдоль рампы в % подъёма в сторону туннеля (отрицательный, если местность понижается к туннелю). Подпорные стены, парапетные плиты, перекрытие портала, откосы рядом и боковые улицы следуют этому наклону; улица в середине остаётся на высоте дороги, к которой примыкает. Измеренный наклон показан под курсором строительства.",
 		"rtr_median_street_name": "Улица в середине",
-		"rtr_median_street_tooltip": "Улица, которая спускается в туннель, — одна из двухполосных улиц рампы на всю ширину. «Две полосы, только для автотранспорта» (начальная настройка) — без тротуаров. Шоссе одностороннее (см. «Направление движения»). Ровный подъезд становится вашей обычной улицей; у стен ничего не строится.",
+		"rtr_median_street_tooltip": "Улица, которая спускается в туннель, — одна из двухполосных улиц рампы на всю ширину. «Две полосы, только для автотранспорта» (начальная настройка) — без тротуаров. Шоссе одностороннее (см. «Направление движения»). Ровный подъезд становится вашей обычной улицей; у стен ничего не строится. После установки её можно сменить на улицу не шире установленной; более широкая задела бы боковые улицы, поэтому середина останется как была.",
 		"rtr_median_direction_tooltip": "Только с шоссе в середине (одностороннее): спускается ли движение в туннель или поднимается из него. Для середины с двусторонним движением не действует."
 	},
 	"zh_CN": {
@@ -1004,7 +1004,7 @@
 		"rtr_descent_desc": "道路隧道引道的下坡车行道：所选道路的车道，设有窄路肩，没有人行道。行人无法通行。",
 		"rtr_median_ground_along_tooltip": "沿坡道方向的地面坡度（%）。朝隧道方向上升为正，下降为负。挡土墙、压顶、洞口顶板、旁边的填挖土坡和侧路都会沿此坡度布置；中央道路保持与所连接道路相同的高度。测得的坡度显示在建造光标下方。",
 		"rtr_median_street_name": "中央道路",
-		"rtr_median_street_tooltip": "下到隧道的道路，从全宽坡道的双车道道路中选择。“双车道，仅限机动车”（初始设置）没有人行道。高速公路为单向（见“行驶方向”）。平坦的引道会作为普通道路交给你；挡土墙旁不会建造任何东西。",
+		"rtr_median_street_tooltip": "下到隧道的道路，从全宽坡道的双车道道路中选择。“双车道，仅限机动车”（初始设置）没有人行道。高速公路为单向（见“行驶方向”）。平坦的引道会作为普通道路交给你；挡土墙旁不会建造任何东西。放置后可以改为不比放置时更宽的道路；更宽的道路会碰到两侧的侧路，因此中间道路保持放置时的样子。",
 		"rtr_median_direction_tooltip": "仅当中央为高速公路（单向）时：其交通是下到隧道还是从隧道上来。双向的中央不使用。"
 	},
 	"zh_TW": {
@@ -1088,7 +1088,7 @@
 		"rtr_descent_desc": "道路隧道引道的下坡車行道：所選道路的車道，設有窄路肩，沒有人行道。行人無法通行。",
 		"rtr_median_ground_along_tooltip": "沿坡道方向的地面坡度（%）。朝隧道方向上升為正，下降為負。擋土牆、壓頂、洞口頂板、旁邊的填挖土坡和側路都會沿此坡度配置；中央道路保持與所連接道路相同的高度。測得的坡度顯示在建造游標下方。",
 		"rtr_median_street_name": "中央道路",
-		"rtr_median_street_tooltip": "下到隧道的道路，從全寬坡道的雙車道道路中選擇。「雙車道，僅限機動車」（初始設定）沒有人行道。高速公路為單向（見「行駛方向」）。平坦的引道會作為一般道路交給你；擋土牆旁不會建造任何東西。",
+		"rtr_median_street_tooltip": "下到隧道的道路，從全寬坡道的雙車道道路中選擇。「雙車道，僅限機動車」（初始設定）沒有人行道。高速公路為單向（見「行駛方向」）。平坦的引道會作為一般道路交給你；擋土牆旁不會建造任何東西。放置後可以改為不比放置時更寬的道路；更寬的道路會碰到兩側的側路，因此中間道路保持放置時的樣子。",
 		"rtr_median_direction_tooltip": "僅當中央為高速公路（單向）時：其交通是下到隧道還是從隧道上來。雙向的中央不使用。"
 	}
 }

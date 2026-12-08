@@ -472,8 +472,13 @@ function M.layout(s)
 	-- (the coping's outer edge, the cover, the banks) stay where they were.
 	local outer = halfSpread + (halfWidth - extra) + w.centre
 	-- The flat approach's walls (on a stated slope only) stand beside the
-	-- chosen street, sidewalks and all: s.wall as before.
-	local outerA = halfSpread + halfWidth + s.wall.centre
+	-- chosen street, sidewalks and all: s.wall as before. s.approachAs (a
+	-- spec: its street and wall) puts them beside another street instead:
+	-- median_geometry's placed centre changed after placement, whose
+	-- approach street is the world's and stays as wide as it was laid.
+	local aSpec = s.approachAs or s
+	local aWall = aSpec.wall
+	local outerA = halfSpread + aSpec.street.width * 0.5 + aWall.centre
 	-- Outer edge of the coping, and of the portal cover with it.
 	-- The cover used to reach outer + 4, 1.6m past the coping, and
 	-- the ground showed in the notch between the two bands in front
@@ -671,8 +676,11 @@ function M.layout(s)
 	-- the wall's inner face (I) beside the descent
 	g.wallInner = outer - w.half
 	g.approachWall = {
-		wall = s.wall, outer = outerA, floorOuter = outerA + s.wall.floor,
-		shoulderIn = outerA + s.wall.shoulderIn, copingOut = outerA + s.wall.copingOut,
+		wall = aWall, outer = outerA, floorOuter = outerA + aWall.floor,
+		shoulderIn = outerA + aWall.shoulderIn, copingOut = outerA + aWall.copingOut,
+		-- (the banks beside the approach end where the descent's do, or,
+		-- beside another street, where that street's ramp's did)
+		shoulderOut = s.approachAs and M.layout(s.approachAs).shoulderOut or shoulderOut,
 	}
 	g.ground, g.profile, g.roadZ = ground, profile, roadZ
 	g.lidZ, g.lifted, g.surface = lidZ, lifted, surface
@@ -909,7 +917,7 @@ function M.build(s)
 		-- the drop over half the wall, so the downhill face still reaches
 		-- 1.5m under the road. The others keep their level top, to the bit.
 		local function copingAt(x, wallSide)
-			local inside, outside = outer - wall.copingIn, copingOut
+			local inside, outside = outer - wall.copingIn, side.copingOut
 			local mid = wallSide * (inside + outside) * 0.5
 			local width = outside - inside
 			local tilt = (surface(x, mid + width * 0.5) - surface(x, mid - width * 0.5)) / width
@@ -984,7 +992,7 @@ function M.build(s)
 		local outer, wall = side.outer, side.wall
 		for _, sign in ipairs({ -1, 1 }) do
 			local inside = outer - wall.copingIn
-			local outside = copingOut
+			local outside = side.copingOut
 			local mid = sign * (inside + outside) * 0.5
 			local width = outside - inside
 			for i = 0, segments - 1 do
@@ -1132,7 +1140,7 @@ function M.build(s)
 		if sloped then
 			for i = 0, approachSegments - 1 do
 				strip(surface, -approach + approach * i / approachSegments,
-					-approach + approach * (i + 1) / approachSegments, approachSide.shoulderIn, outside)
+					-approach + approach * (i + 1) / approachSegments, approachSide.shoulderIn, approachSide.shoulderOut)
 			end
 		end
 		for i = 0, trenchSegments - 1 do

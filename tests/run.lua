@@ -6713,14 +6713,14 @@ end)
 
 ------------------------------------------------------------------------
 -- Settings changeable after placement (postConstructionModifiable): the
--- street and the tram on the full-width ramp, only the tram on the median
--- (its side streets stay, so its centre may not widen), nothing else. Changing one in the settings window rebuilds the construction
+-- street and the tram on both (the median's centre only as far as it
+-- stays off its side streets, below), nothing else. Changing one in the settings window rebuilds the construction
 -- from its stored params with that key changed (gui construction.tl
 -- createProposalReplaceConstruction), so the rebuild must be the same as
 -- a fresh build with those params, hidden keys included.
 ------------------------------------------------------------------------
 local MODIFIABLE_RAMP = { rtr_street = true, rtr_tram = true, rtr_tram_wire = true }
-local MODIFIABLE_MEDIAN = { rtr_tram = true, rtr_tram_wire = true }
+local MODIFIABLE_MEDIAN = { rtr_street = true, rtr_tram = true, rtr_tram_wire = true }
 local function modifiableOf(spec)
 	return spec == medianSpec and MODIFIABLE_MEDIAN or MODIFIABLE_RAMP
 end
@@ -6734,7 +6734,7 @@ local function rampSpecFresh()
 	return spec
 end
 
-test("modifiable: street, tram and catenary on the ramp, tram and catenary on the median, are changeable after placement", function()
+test("modifiable: street, tram and catenary on the ramp and on the median are changeable after placement", function()
 	for name, spec in pairs({ ramp = rampSpecFresh(), median = medianSpec }) do
 		local MODIFIABLE = modifiableOf(spec)
 		local found = {}
@@ -7014,6 +7014,269 @@ test("placed: the median leaves out its approach and side streets, keeps the bod
 			eq(snapsAtStart(after), "0.000000", name .. " the descent snaps its start")
 		end
 	end
+end)
+
+------------------------------------------------------------------------
+-- The median's centre after placement (median_geometry.spec): built when
+-- its coping's outer edge stays within the one the side streets were laid
+-- beside (rtr_placed_street, written by the mark), else the centre laid
+-- beside stays. Coping outer edges (half the street + the wall's centre +
+-- its coping): thin 5.5 (8m cars-only), 6 (9m highway), 8.5 (14m
+-- country), 9.5 (16m town); thick 1.9m more each.
+------------------------------------------------------------------------
+local COPING_THIN = { [8] = 5.5, [1] = 6, [2] = 8.5, [3] = 9.5 }
+
+test("median centre: the coping's outer edge per centre and wall, as compared", function()
+	for c, want in pairs(COPING_THIN) do
+		for wall, more in pairs({ [1] = 0, [2] = 1.9 }) do
+			local s = medianGeo.spec(medianCap, { rtr_street = c, rtr_wall = wall })
+			near(rampGeo.layout(s).copingOut, want + more, 1e-9, "centre " .. c .. " wall " .. wall)
+		end
+	end
+end)
+
+test("median centre: the record reads one of the centres only; nil, junk and others are none", function()
+	eq(medianGeo.PLACED_CENTRE_KEY, "rtr_placed_street", "key")
+	for _, c in ipairs({ 1, 2, 3, 8 }) do eq(medianGeo.placedCentreOf({ rtr_placed_street = c }), c, tostring(c)) end
+	eq(medianGeo.placedCentreOf({ rtr_placed_street = "3" }), 3, "'3'")
+	eq(medianGeo.placedCentreOf({ rtr_placed_street = 2.9 }), 3, "rounded")
+	for _, v in ipairs({ 4, 0, 16, "x", true, 0 / 0 }) do
+		eq(medianGeo.placedCentreOf({ rtr_placed_street = v }), nil, tostring(v))
+	end
+	eq(medianGeo.placedCentreOf({}), nil, "missing")
+	eq(medianGeo.placedCentreOf(nil), nil, "nil")
+end)
+
+test("median centre: placed, a centre that stays off the side streets is built, one that reaches them keeps the laid one", function()
+	local n = 0
+	for _, wall in ipairs({ 1, 2 }) do
+		for laid, laidOut in pairs(COPING_THIN) do
+			for asked, askedOut in pairs(COPING_THIN) do
+				local p = { rtr_placed = 1, rtr_placed_street = laid, rtr_street = asked, rtr_wall = wall }
+				local s = medianGeo.spec(medianCap, p)
+				local name = string.format("wall %d laid %d asked %d", wall, laid, asked)
+				if askedOut <= laidOut then
+					eq(s.centre, asked, name .. " built")
+					eq(s.refused, nil, name .. " not refused")
+					if asked == laid then eq(s.laid, nil, name .. " unchanged")
+					else eq(s.laid.centre, laid, name .. " side streets from the laid centre") end
+				else
+					eq(s.centre, laid, name .. " kept")
+					eq(s.refused, asked, name .. " refused")
+					eq(s.laid, nil, name .. " sides from itself")
+				end
+				n = n + 1
+			end
+		end
+	end
+	eq(n, 32, "cases")
+end)
+
+test("median centre: nil or junk rtr_street reads as cars-only, compared as any; unplaced or no record builds as asked", function()
+	for _, junk in ipairs({ false, "x", 0 / 0, 5 }) do
+		local p = { rtr_placed = 1, rtr_placed_street = 3 }
+		if junk ~= false then p.rtr_street = junk end
+		local s = medianGeo.spec(medianCap, p)
+		eq(s.centre, 8, tostring(junk) .. ": cars-only, narrower, built")
+		eq(s.laid.centre, 3, tostring(junk) .. ": sides from town")
+		local q = { rtr_placed = 1, rtr_placed_street = 8 }
+		if junk ~= false then q.rtr_street = junk end
+		eq(medianGeo.spec(medianCap, q).laid, nil, tostring(junk) .. ": same as laid")
+	end
+	-- the first build (not placed yet): the record, if any, is not read
+	local s = medianGeo.spec(medianCap, { rtr_placed_street = 8, rtr_street = 3 })
+	eq(s.centre, 3, "unplaced"); eq(s.refused, nil, "unplaced, nothing refused"); eq(s.laid, nil, "unplaced, no laid")
+	-- marked by 1.3.0 (no record): as asked, unchecked, as before
+	local old = medianGeo.spec(medianCap, { rtr_placed = 1, rtr_street = 3 })
+	eq(old.centre, 3, "no record"); eq(old.laid, nil, "no record, no laid"); eq(old.refused, nil, "no record, nothing refused")
+end)
+
+-- the side streets' ground faces (the last terrain list, median_geometry
+-- build), each as { side, xa, xb, za, zb, lo = min |y|, hi = max |y| }
+local function sideFaces(r)
+	local lists = r.subconstructions[1].terrainAlignmentLists
+	local t = {}
+	for _, f in ipairs(lists[#lists].faces) do
+		local o = { side = f[1][2] < 0 and -1 or 1, lo = math.huge, hi = -math.huge, xa = math.huge, xb = -math.huge }
+		for _, pt in ipairs(f) do
+			local y = math.abs(pt[2])
+			o.lo, o.hi = math.min(o.lo, y), math.max(o.hi, y)
+			if pt[1] < o.xa then o.xa, o.za = pt[1], pt[3] end
+			if pt[1] > o.xb then o.xb, o.zb = pt[1], pt[3] end
+		end
+		t[#t + 1] = o
+	end
+	return t
+end
+
+-- the height of the faces on one side at x (linear along each face)
+local function sideZ(faces, side, x)
+	for _, f in ipairs(faces) do
+		if f.side == side and x >= f.xa - 1e-6 and x <= f.xb + 1e-6 then
+			return f.za + (f.zb - f.za) * (x - f.xa) / (f.xb - f.xa), f
+		end
+	end
+end
+
+test("median centre: narrowed after placement, the ground under the side streets stays and the freed strip is held at their height", function()
+	for _, ground in ipairs({ { 0, 0 }, { 5, 4 }, { -6, -3 }, { 2, 20 }, { 0, -20 } }) do
+		for _, entry in ipairs({ 2, 6 }) do
+			local base = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 3, rtr_median_entry = entry,
+				rtr_ground_along = ground[1], rtr_ground_across = ground[2] }
+			local laid = median.updateFn(medianCap, copy(base))
+			local p = copy(base); p.rtr_street = 8
+			local narrow = median.updateFn(medianCap, p)
+			local name = string.format("entry %d ground %d/%d", entry, ground[1], ground[2])
+			local body = rampGeo.layout(medianGeo.spec(medianCap, p))
+			near(body.copingOut, 5.5, 1e-9, name .. " the new coping")
+			local a, b = sideFaces(laid), sideFaces(narrow)
+			-- the same stretch along x on each side
+			for _, side in ipairs({ -1, 1 }) do
+				local function span(t)
+					local lo, hi = math.huge, -math.huge
+					for _, f in ipairs(t) do if f.side == side then lo, hi = math.min(lo, f.xa), math.max(hi, f.xb) end end
+					return lo, hi
+				end
+				local la, lb = span(a)
+				local na, nb = span(b)
+				near(na, la, 1e-9, name .. " start as laid"); near(nb, lb, 1e-9, name .. " end as laid")
+			end
+			-- each face of the narrowed build: under the street (outer edge
+			-- as laid, its height as laid all across), or the freed strip
+			-- (from the new coping or cover to the laid ones: the body's
+			-- banks' height at its inner edge, the street's at its outer)
+			local lays = rampGeo.layout(medianGeo.spec(medianCap, copy(base)))
+			local lists = narrow.subconstructions[1].terrainAlignmentLists
+			local count, strips = 0, 0
+			for fi, g in ipairs(b) do
+				local k = string.format("%s %d %.3f..%.3f", name, g.side, g.xa, g.xb)
+				local xm = (g.xa + g.xb) * 0.5
+				local _, f = sideZ(a, g.side, xm)
+				assert(f, k .. ": no laid face")
+				local laidIn = (xm > lays.coverA and xm < lays.coverB) and lays.lidEdge or lays.copingOut
+				local newIn = (xm > body.coverA and xm < body.coverB) and body.lidEdge or body.copingOut
+				if math.abs(g.hi - f.hi) < 1e-9 then
+					near(g.lo, laidIn, 1e-9, k .. " street face from the laid edge")
+					for _, pt in ipairs({ { g.xa, g.za }, { g.xb, g.zb } }) do
+						near(pt[2], (sideZ(a, g.side, pt[1])), 1e-6, k .. " height as laid")
+					end
+					count = count + 1
+				else
+					near(g.hi, laidIn, 1e-9, k .. " strip to the laid edge")
+					near(g.lo, newIn, 1e-9, k .. " strip from the new edge")
+					assert(laidIn - newIn > 2.5, k .. " a strip " .. newIn .. ".." .. laidIn)
+					for _, pt in ipairs(lists[#lists].faces[fi]) do
+						local y = math.abs(pt[2])
+						local want = y < (newIn + laidIn) * 0.5
+							and medianGeo.bankZ(body, pt[1], g.side * newIn)
+							or (sideZ(a, g.side, pt[1]))
+						near(pt[3], want, 1e-6, k .. " strip height at y " .. y)
+					end
+					strips = strips + 1
+				end
+			end
+			assert(strips > 0, name .. " no strip")
+			assert(count > 0, name .. " no faces")
+			-- the walls are the new centre's: its street in the edges
+			local types = edgeTypes(narrow)
+			assert(types:find("ramp_car_only", 1, true), name .. " cars-only centre: " .. types)
+			assert(not types:find("town_new_small", 1, true), name .. " no town centre left: " .. types)
+		end
+	end
+end)
+
+test("median centre: narrowed on a slope, the flat approach's walls stay beside the approach street as laid; the descent's are the new centre's", function()
+	for _, ground in ipairs({ { 5, 4 }, { -6, -3 }, { 0, 3 }, { 3, 20 } }) do
+		for _, wall in ipairs({ 1, 2 }) do
+			for _, side in ipairs({ 1, 2 }) do
+				local base = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 3, rtr_median_entry = 6,
+					rtr_wall = wall, rtr_side = side, rtr_ground_along = ground[1], rtr_ground_across = ground[2] }
+				local name = string.format("ground %d/%d wall %d side %d", ground[1], ground[2], wall, side)
+				local laid = median.updateFn(medianCap, copy(base))
+				local p = copy(base); p.rtr_street = 8
+				local narrow = median.updateFn(medianCap, p)
+				-- the same centre built fresh (not placed): its walls are the new ones
+				local fresh = median.updateFn(medianCap, { rtr_street = 8, rtr_median_entry = 6, rtr_wall = wall,
+					rtr_side = side, rtr_ground_along = ground[1], rtr_ground_across = ground[2] })
+				for _, prefix in ipairs({ "approach_wall_", "approach_coping_", "approach_parapet_" }) do
+					local a, b = modelsByTagPrefix(laid, prefix), modelsByTagPrefix(narrow, prefix)
+					-- (the thick wall has no parapet)
+					assert(#a > 0 or (prefix == "approach_parapet_" and wall == 2), name .. " " .. prefix .. " none")
+					local ok, why = sameValue(b, a, name .. " " .. prefix)
+					assert(ok, why)
+				end
+				-- and the ground they hold: every terrain face wholly in front
+				-- of x = 0 (the approach's banks and floor) as laid
+				local function front(r)
+					local out = {}
+					for li, l in ipairs(r.subconstructions[1].terrainAlignmentLists) do
+						for _, f in ipairs(l.faces) do
+							local inFront = true
+							for _, pt in ipairs(f) do if pt[1] > 1e-9 then inFront = false end end
+							if inFront then out[#out + 1] = { li = l.type, f = f } end
+						end
+					end
+					return out
+				end
+				local fa, fb = front(laid), front(narrow)
+				assert(#fa > 0, name .. " approach ground faces")
+				local okF, whyF = sameValue(fb, fa, name .. " approach ground")
+				assert(okF, whyF)
+				for _, prefix in ipairs({ "wall_", "coping_" }) do
+					local b, f = modelsByTagPrefix(narrow, prefix), modelsByTagPrefix(fresh, prefix)
+					assert(#b > 0, name .. " " .. prefix .. " none")
+					local ok, why = sameValue(b, f, name .. " " .. prefix .. " as the new centre's")
+					assert(ok, why)
+					local ok2 = sameValue(b, modelsByTagPrefix(laid, prefix), "")
+					assert(not ok2, name .. " " .. prefix .. " moved in")
+				end
+			end
+		end
+	end
+end)
+
+test("median centre: widened into the side streets, the build is the laid centre's, with one log line", function()
+	local lines = {}
+	local saved = print
+	print = function(s) lines[#lines + 1] = s end
+	local ok, err = pcall(function()
+		for _, laid in ipairs({ 8, 1, 2 }) do
+			local base = { rtr_placed = 1, rtr_placed_street = laid, rtr_street = laid, rtr_median_entry = 6, rtr_tram = 2 }
+			local want = median.updateFn(medianCap, copy(base))
+			eq(#lines, 0, "quiet when unchanged")
+			local p = copy(base); p.rtr_street = 3
+			local got = median.updateFn(medianCap, p)
+			local same, why = sameValue(got, want, "laid " .. laid)
+			assert(same, why)
+			eq(#lines, 1, "one line")
+			assert(lines[1]:find("[road_tunnel_ramp] median: centre street 3", 1, true), lines[1])
+			assert(lines[1]:find("kept " .. laid, 1, true), lines[1])
+			lines = {}
+		end
+		-- built (narrower or same): quiet
+		median.updateFn(medianCap, { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 8 })
+		median.updateFn(medianCap, { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 3 })
+		eq(#lines, 0, "quiet when built")
+	end)
+	print = saved
+	assert(ok, tostring(err))
+end)
+
+test("median centre: narrowed and then back to the laid centre builds as placed", function()
+	local base = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 3, rtr_median_entry = 4, rtr_tram = 3 }
+	local first = median.updateFn(medianCap, copy(base))
+	local p = copy(base); p.rtr_street = 8
+	local narrow = median.updateFn(medianCap, p)
+	assert(edgeTypes(narrow) ~= edgeTypes(first), "narrowed")
+	-- the settings window copies the params and overrides the key: the record stays
+	p.rtr_street = 3
+	local back = median.updateFn(medianCap, p)
+	local ok, why = sameValue(back, first, "back")
+	assert(ok, why)
+	-- and the same as a placed build without the record (1.3.0's)
+	local q = copy(base); q.rtr_placed_street = nil
+	local ok2, why2 = sameValue(median.updateFn(medianCap, q), first, "no record")
+	assert(ok2, why2)
 end)
 
 ------------------------------------------------------------------------

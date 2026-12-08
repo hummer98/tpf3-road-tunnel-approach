@@ -99,11 +99,17 @@ return {
 			},
 			numbers = { 1, 2, 3, 8 },
 			defaultIndex = 4,
-			-- Not changeable after placement, unlike the full-width ramp's: a
-			-- wider centre would push the walls into the side streets, which
-			-- stay as they were (the user: 「側道付きの場合、幅が広がる建て替えは
-			-- できない、で良い気がするんですが。やりたきことはトラム線路を
-			-- 引きたいだけなので。」).
+			-- Changeable after placement, as on the full-width ramp, as long
+			-- as the new centre stays off the side streets, which stay where
+			-- they were laid: one that would reach them is not built, the
+			-- centre laid beside them stays (median_geometry.spec, the coping's
+			-- outer edge compared). The user: 「側道付きの場合、幅が広がる
+			-- 建て替えはできない、で良い気がするんですが。やりたきことは
+			-- トラム線路を引きたいだけなので。」「幅が広がらない、というか側道と
+			-- 干渉しない変更なら、可能という意味ですが」「「側道と干渉しない」が
+			-- 唯一の条件だと思ってるんですが。道幅は基準の話でしかないです。
+			-- あと置き換えられるなら擁壁ごとおきかわるのではない？」
+			postConstructionModifiable = true,
 		},
 		{
 			-- As on the full-width ramp (ramp_geometry.lua M.WALLS).

@@ -705,6 +705,20 @@ test("placed mark: which constructions need it; nil, empty and junk params need 
 	eq(placed.needs(RAMP, "junk"), false, "junk params")
 end)
 
+test("placed mark: on the median the mark records the centre it is built with (the side streets' centre)", function()
+	eq(placed.marked({ rtr_street = 3 }, MEDIAN).rtr_placed_street, 3, "town")
+	eq(placed.marked({ rtr_street = "2" }, MEDIAN).rtr_placed_street, 2, "a string")
+	eq(placed.marked({}, MEDIAN).rtr_placed_street, 8, "missing: cars-only, as built")
+	eq(placed.marked({ rtr_street = "x" }, MEDIAN).rtr_placed_street, 8, "junk: cars-only, as built")
+	eq(placed.marked({ rtr_street = 5 }, MEDIAN).rtr_placed_street, 8, "not a centre: cars-only, as built")
+	eq(placed.marked(nil, MEDIAN).rtr_placed_street, 8, "nil params")
+	eq(placed.marked({ rtr_street = 3 }, RAMP).rtr_placed_street, nil, "not on the ramp")
+	eq(placed.marked({ rtr_street = 3 }).rtr_placed_street, nil, "no file name")
+	local u = newproxy(true)
+	getmetatable(u).__index = { asTable = function() return { rtr_street = 1 } end }
+	eq(placed.marked(u, MEDIAN).rtr_placed_street, 1, "an engine record")
+end)
+
 test("placed mark: the marked params are a copy (tables, an engine record) and the original stays", function()
 	local inner = { 1, 2 }
 	local p = { rtr_tram = 3, seed = 7, list = inner }
@@ -756,6 +770,25 @@ local function builtEvent(id, fileName)
 		{ errorState = { critical = false } }, { id }, true }
 end
 
+test("placed mark script: the median's mark replacement carries the centre", function()
+	local w = world({ params = { rtr_street = 2, rtr_tram = 1 }, fileName = MEDIAN })
+	local d, fapi, newState, run, lines = scriptWith(w)
+	local st = newState()
+	run(d.update, {}, st, 1)
+	st.inHandle = true
+	run(d.handleEvent, {}, st, "", "", "onPostBuildProposal", builtEvent(100, MEDIAN))
+	st.inHandle = false
+	run(d.update, {}, st, 1)
+	eq(#fapi.sent, 1, "the mark event")
+	st.inHandle = true
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, placed.EVENT_NAME, fapi.sent[1].cmd.param)
+	st.inHandle = false
+	eq(#fapi.sent, 2, "the replacement")
+	local params = fapi.sent[2].cmd.proposal.params
+	eq(params.rtr_placed, 1, "marked"); eq(params.rtr_placed_street, 2, "the centre on record")
+	eq(w.constructions[100].params.rtr_placed_street, nil, "the construction's own params not written")
+end)
+
 test("placed mark script: an unmarked build gets one mark (not the tram yet), its callback then the tram", function()
 	local w = world({ params = { rtr_tram = 3, rtr_side = 1 } })
 	local d, fapi, newState, run, lines = scriptWith(w)
@@ -784,6 +817,7 @@ test("placed mark script: an unmarked build gets one mark (not the tram yet), it
 	eq(#fapi.sent, 2, "the replacement"); local cmd = fapi.sent[2].cmd
 	eq(cmd.kind, "build", "a build"); eq(cmd.proposal.replace, 100, "of the construction")
 	eq(cmd.proposal.params.rtr_placed, 1, "with the mark"); eq(cmd.proposal.params.rtr_tram, 3, "the rest as it was")
+	eq(cmd.proposal.params.rtr_placed_street, nil, "a ramp records no centre")
 	eq(cmd.ignore, false, "errors not ignored"); eq(cmd.player, false, "not the player's")
 	eq(w.constructions[100].params.rtr_placed, nil, "the construction's own params not written")
 	assert(type(fapi.sent[2].cb) == "function", "with a callback")
@@ -1117,14 +1151,18 @@ test("placed e2e script: the mark and the descent's start joined to the approach
 	assert(okG, tostring(gone)); eq(gone.starts[1].joined, nil, "not joined")
 	eq(out.paramsFrom, "params", "no params_native: params"); eq(out.params_rtr_placed, 1, "params' own value")
 	-- params_native first, as the mod reads it; params' values beside
-	api = fakeApi(world({ params = { rtr_tram = 3 } }))
-	api.world.constructions[100].params_native = { rtr_tram = 4, rtr_placed = 1 }
+	api = fakeApi(world({ params = { rtr_tram = 3, rtr_placed_street = 3 } }))
+	api.world.constructions[100].params_native = { rtr_tram = 4, rtr_placed = 1, rtr_placed_street = 8 }
 	local okN, native = pcall(e2eChunk("placed_read.lua", { __CONSTRUCTION__ = "100" }))
 	api = oldApi
 	assert(okN, tostring(native))
 	eq(native.paramsFrom, "params_native", "from params_native"); eq(native.marked, true, "marked as the mod reads it")
 	eq(native.rtr_tram, 4, "params_native's tram"); eq(native.params_rtr_tram, 3, "params' tram beside")
 	eq(native.params_rtr_placed, nil, "params' mark missing shows")
+	-- the median's centre on record, both ways
+	eq(native.rtr_placed_street, 8, "params_native's centre on record")
+	eq(native.params_rtr_placed_street, 3, "params' centre on record beside")
+	eq(out.rtr_placed_street, nil, "no record: none")
 	-- an empty params_native: params, as the mod
 	api = fakeApi(world()); api.world.constructions[100].params_native = {}
 	local okE, empty = pcall(e2eChunk("placed_read.lua", { __CONSTRUCTION__ = "100" }))

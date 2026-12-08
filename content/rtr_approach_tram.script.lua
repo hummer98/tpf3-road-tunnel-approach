@@ -301,7 +301,7 @@ local function mark(state, param)
 	if placed.tried(s, con, info) then return without("the mark sent before did not stay") end
 	placed.noteTried(s, con, info)
 	writeState(state, s)
-	local proposal, why = placed.proposal(api, con, placed.marked(placed.rawParams(api, con, info)))
+	local proposal, why = placed.proposal(api, con, placed.marked(placed.rawParams(api, con, info), info.fileName))
 	if not proposal then return without(why) end
 	-- (not asked first, as the tram lay-again is: makeProposalData takes
 	-- only a SimpleProposal and raised on this Proposal, so every mark was

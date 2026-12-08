@@ -114,11 +114,10 @@ M.centreOf = centreOf
 
 -- The spec ramp_geometry builds the centre from: the menu read as the
 -- full-width ramp reads it (same keys, defaults and clamps), with the
--- centre street, one street, the approach handed over, and the thin wall
--- when rtr_wall is missing (this menu starts on it, as the ramp's does).
+-- given centre street, one street, the approach handed over, and the thin
+-- wall when rtr_wall is missing (this menu starts on it, as the ramp's does).
 -- cap: { tunnelRef, tunnelHeight }.
-function M.spec(cap, p)
-	p = p or {}
+local function specFor(cap, p, centre)
 	local q = {}
 	for k, v in pairs(p) do q[k] = v end
 	q.rtr_street = 1
@@ -128,12 +127,67 @@ function M.spec(cap, p)
 	-- menu's initial setting)
 	local wall = tonumber(q.rtr_wall)
 	if not wall or wall ~= wall then q.rtr_wall = 1 end
-	local s = geometry.spec({ streets = { M.CENTRES[centreOf(p)] }, tunnelRef = cap.tunnelRef,
+	local s = geometry.spec({ streets = { M.CENTRES[centre] }, tunnelRef = cap.tunnelRef,
 		tunnelHeight = cap.tunnelHeight }, q)
 	-- At least APPROACH_MIN, so a fork laid from the snap point has room
 	-- in front of the walls and the coping (review, 2026-11-24: from 20m a
 	-- curve to x = 10 crossed the wall's first 5m).
 	s.approach = math.max(s.approach, M.APPROACH_MIN)
+	s.centre = centre
+	return s
+end
+
+-- The centre the side streets were laid beside: placed_mark.lua writes it
+-- into the mark's replacement (the same params as the first build, so the
+-- centre of that build). The settings window copies the params and
+-- overrides only the changed key (placed_mark.lua), so it stays through
+-- every later rebuild. nil when missing or not one of CENTRES (ramps
+-- marked by 1.3.0, which wrote none; their rtr_street could not change).
+M.PLACED_CENTRE_KEY = "rtr_placed_street"
+function M.placedCentreOf(p)
+	local n = type(p) == "table" and tonumber(p[M.PLACED_CENTRE_KEY]) or nil
+	if not n or n ~= n then return nil end
+	n = math.floor(n + 0.5)
+	return M.CENTRES[n] and n or nil
+end
+
+-- How far the new coping may reach past where it was and still count as
+-- not reaching the side streets: rounding only.
+M.FIT_EPS = 1e-6
+
+-- The centre may change after placement as long as it stays off the side
+-- streets, which are the world's and stay where the first build laid
+-- them, beside that build's coping (y = copingOut + width / 2, GAP 0).
+-- The user: 「「側道と干渉しない」が唯一の条件だと思ってるんですが。道幅は
+-- 基準の話でしかないです。あと置き換えられるなら擁壁ごとおきかわるのでは
+-- ない？」. So a placed build (with the centre it was laid beside on
+-- record) compares the coping's outer edge, the body's widest part beside
+-- the side streets (the lid is as wide, its terrain 0.25m more on both
+-- builds alike), with the chosen centre against the one laid beside. Every
+-- other key that moves it (the wall) cannot change after placement and is
+-- read from the same params on both sides. Within: the chosen centre,
+-- walls and all, and spec.laid the spec the side streets were laid from
+-- (build keeps the ground under them, and the strip a narrower centre
+-- frees, at their height; the flat approach's walls stay beside the
+-- approach street as laid). Past it: the centre laid beside, as if not
+-- changed, and spec.refused the centre asked for (median.script.lua logs
+-- it). Unplaced, or no record: the chosen centre, as before.
+function M.spec(cap, p)
+	p = p or {}
+	local centre = centreOf(p)
+	local s = specFor(cap, p, centre)
+	local laid = geometry.placed(p) and M.placedCentreOf(p) or nil
+	if laid and laid ~= centre then
+		local was = specFor(cap, p, laid)
+		if geometry.layout(s).copingOut > geometry.layout(was).copingOut + M.FIT_EPS then
+			was.refused = centre
+			return was
+		end
+		s.laid = was
+		-- The approach street too is the world's, as wide as laid: its
+		-- walls (stated slope only) stay beside it.
+		s.approachAs = was
+	end
 	return s
 end
 
@@ -226,7 +280,16 @@ M.GROUND_PAD = 0.5
 -- false), so their outer part lay on whatever ground was there and the
 -- bank down from the shoulders ran under them [source: ramp_geometry
 -- shoulders, sideEdge]. Counter-clockwise from above, as the body's.
-local function sideGround(lay, g, ySign, xs, zs, n)
+-- lay: the side streets as laid; g: the body's layout (its coping and
+-- cover), the same build's unless the centre changed after placement.
+-- laidG (the centre narrowed after placement only): the layout the side
+-- streets were laid beside. The strip between the new body's coping (or
+-- cover) and laidG's then gets faces of its own, from the body's banks'
+-- height at its inner edge (bankZ, as its shoulders hold the ground) to
+-- the street's at its outer one: flat at the street's height across, it
+-- rose over the new coping on the uphill side of a cross slope (by 0.9m
+-- and more at 20%; review, 2026-12-08).
+local function sideGround(lay, g, ySign, xs, zs, n, laidG)
 	local b = lay.y + lay.side.width * 0.5 + M.GROUND_PAD
 	-- Beside the portal cover the body's LESS face (the cover's) reaches
 	-- 0.25m past the coping's line (out to lidEdge), and its shoulders
@@ -238,7 +301,9 @@ local function sideGround(lay, g, ySign, xs, zs, n)
 	local coverA, coverB = g.coverA, g.coverB
 	local cuts = {}
 	for i = 0, n do cuts[#cuts + 1] = { x = xs[i], z = zs[i] } end
-	for _, xc in ipairs({ coverA, coverB }) do
+	local covers = { coverA, coverB }
+	if laidG then covers[3], covers[4] = laidG.coverA, laidG.coverB end
+	for _, xc in ipairs(covers) do
 		for i = 0, n - 1 do
 			if xc > xs[i] + 1e-9 and xc < xs[i + 1] - 1e-9 then
 				local t = (xc - xs[i]) / (xs[i + 1] - xs[i])
@@ -251,11 +316,26 @@ local function sideGround(lay, g, ySign, xs, zs, n)
 	for k = 1, #cuts - 1 do
 		local xa, xb, za, zb = cuts[k].x, cuts[k + 1].x, cuts[k].z, cuts[k + 1].z
 		local xm = (xa + xb) * 0.5
-		local a = (xm > coverA and xm < coverB) and g.lidEdge or g.copingOut
-		if ySign > 0 then
-			faces[#faces + 1] = { { xa, a, za }, { xb, a, zb }, { xb, b, zb }, { xa, b, za } }
-		else
-			faces[#faces + 1] = { { xa, -b, za }, { xb, -b, zb }, { xb, -a, zb }, { xa, -a, za } }
+		-- (two covers' ends on one x: no face between)
+		if xb - xa > 1e-9 then
+			local a = (xm > coverA and xm < coverB) and g.lidEdge or g.copingOut
+			if laidG then
+				local c = (xm > laidG.coverA and xm < laidG.coverB) and laidG.lidEdge or laidG.copingOut
+				if c > a + 1e-6 then
+					local sa, sb = bankZ(g, xa, ySign * a), bankZ(g, xb, ySign * a)
+					if ySign > 0 then
+						faces[#faces + 1] = { { xa, a, sa }, { xb, a, sb }, { xb, c, zb }, { xa, c, za } }
+					else
+						faces[#faces + 1] = { { xa, -c, za }, { xb, -c, zb }, { xb, -a, sb }, { xa, -a, sa } }
+					end
+					a = c
+				end
+			end
+			if ySign > 0 then
+				faces[#faces + 1] = { { xa, a, za }, { xb, a, zb }, { xb, b, zb }, { xa, b, za } }
+			else
+				faces[#faces + 1] = { { xa, -b, za }, { xb, -b, zb }, { xb, -a, zb }, { xa, -a, za } }
+			end
 		end
 	end
 	return faces
@@ -264,8 +344,15 @@ M.sideGround = sideGround
 
 -- The construction result: the centre's body, and the two side streets.
 function M.build(spec, p)
-	local r, g = geometry.build(spec)
-	local lay = M.layout(spec, p)
+	local r, body = geometry.build(spec)
+	-- The side streets (and the heights of the ground under them) as they
+	-- were laid: from spec.laid when the centre changed after placement
+	-- (M.spec); the ground faces start at the new body's coping (body), so
+	-- the strip a narrower centre frees is held at the side streets'
+	-- height too, as under them, not left a ditch or the old banks.
+	local lay = M.layout(spec.laid or spec, p)
+	local g = lay.g
+	local laidG = spec.laid and g or nil
 	local x0, x1 = lay.x0, lay.x1
 	local ground = {}
 	-- Placed (geometry.PLACED_KEY): the side streets were handed over with
@@ -301,13 +388,13 @@ function M.build(spec, p)
 			sideEdge(r, lay, { { x0, y, za }, { dx, 0, dz } }, { { x1, y, zb }, { dx, 0, dz } }, lay.toward[ySign])
 			-- (the ground in PIECE-long faces along the same straight line:
 			-- za..zb is linear in x, so their heights are the edge's)
-			for _, f in ipairs(sideGround(lay, g, ySign, xs, (function()
+			for _, f in ipairs(sideGround(lay, body, ySign, xs, (function()
 				local t = {}
 				for i = 0, n do t[i] = za + dz * (xs[i] - x0) / dx end
 				return t
-			end)(), n)) do ground[#ground + 1] = f end
+			end)(), n, laidG)) do ground[#ground + 1] = f end
 		else
-			for _, f in ipairs(sideGround(lay, g, ySign, xs, zs, n)) do ground[#ground + 1] = f end
+			for _, f in ipairs(sideGround(lay, body, ySign, xs, zs, n, laidG)) do ground[#ground + 1] = f end
 			-- each node's tangent from the banks' own slope there, so the
 			-- pieces meet with one tangent and bend with the descent's
 			-- banks between nodes (a slope from the chords left the curve

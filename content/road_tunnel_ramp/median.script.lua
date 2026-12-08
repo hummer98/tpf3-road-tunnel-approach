@@ -18,6 +18,13 @@ function data()
 					spec.tunnelRef = alt
 				end
 			end
+			-- A centre chosen after placement that would reach the side
+			-- streets is not built (median_geometry.spec): one line, only
+			-- then.
+			if spec.refused then
+				print(string.format("[road_tunnel_ramp] median: centre street %d would reach the side streets; kept %d",
+					spec.refused, spec.centre))
+			end
 			return (median.build(spec, p))
 		end,
 	}
