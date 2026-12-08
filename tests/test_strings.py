@@ -215,7 +215,7 @@ class StringsTest(unittest.TestCase):
         self.assertIn("坑口の 6m 手前", ja)
         self.assertIn("初期設定", ja)
         self.assertNotIn("既定", ja)
-        self.assertIn("置いたものの長さは変わりません", s["ja"]["rtr_cover_length_default_tooltip"])
+        self.assertIn("設置したものの長さは変わりません", s["ja"]["rtr_cover_length_default_tooltip"])
         # 1.1.1: no lower end in the tooltip (the slider shows it; it follows
         # ramp_geometry.lua LID_MIN), and not 1.1.0's "6m ends at the portal"
         self.assertNotIn("ends at the portal", s["en"]["rtr_cover_length_tooltip"])
