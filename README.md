@@ -36,16 +36,14 @@ Start a new game with this mod.
   to show along the top). The 30 m tunnel stub at the bottom is the chosen
   street again, so the tunnel you lay on from it can be the same type
   (with a tram track the stub is a tram copy of the descent's street, so your tunnel is
-  another type there; whether cars and trams get through there is not yet
-  checked in the game). The two lanes for motor vehicles only have no
+  another type there). The two lanes for motor vehicles only have no
   sidewalk to take off: with the 1.5 m wall a narrow groove may still show
   along their wall top.
 - Seven street types, from the one-lane highway (9 m) to the large street
   (32 m). Wider streets widen the trench, walls and portal cover with them.
 - An eighth, last in the list: two lanes for motor vehicles only (one
   3.5 m lane each way, 8 m), with a 0.5 m shoulder each side and no
-  sidewalks. Pedestrians cannot use it. Not yet checked in the game: that
-  traffic enters it from the street you snap it to.
+  sidewalks. Pedestrians cannot use it.
 - Up to three streets side by side. With the one-way highways this builds a
   divided road (Double) or a 2+1 layout (Triple), each direction on the
   correct side for the traffic side you pick.
@@ -101,7 +99,7 @@ with the street tool, and its tram track with the Tram Track Tool. Right
 after placement the mod rebuilds the ramp once by itself to mark it as
 placed, so that later rebuilds leave the approach out. With parallel
 streets a new width moves the carriageways, so the approaches built
-before no longer meet them (not yet checked in the game).
+before no longer meet them.
 
 - A Tram track change does not lay the approach's track. From None to
   Both, Right or Left, lay the track on the approach with the Tram Track
@@ -221,7 +219,7 @@ yourself, with ordinary streets (see below).
   On sloped ground (either ground slope not 0%) the approach has retaining
   walls and coping either side from the snap point, right where an S-curve
   from the snap point would run: lay the fork in front of the snap point,
-  or bulldoze the approach first [not checked in the game]. With entry 6
+  or bulldoze the approach first. With entry 6
   the side streets have two lanes; the menu's side street has one, so join
   them with an ordinary street.
   The one-lane side street is in the street menu as **Side street (one-way,
@@ -259,17 +257,21 @@ coping's outer edge + half the side street):
 | Underground depth | 13–25 m in 0.5 m steps | 16 m |
 | Traffic direction | Into tunnel / Out of tunnel; the highway centre only | Into tunnel |
 | Traffic side | Right-hand / Left-hand: set it to your game's driving side; it sets which way each side street runs, so the sidewalk is on the outside | Right-hand |
-| Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp. The side streets get none from this setting; lay it on them after placement with the Tram Track Tool (not yet checked in the game) | None |
+| Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp. The side streets get none from this setting; lay it on them after placement with the Tram Track Tool | None |
 | Catenary | Yes / No, as on the full-width ramp | Yes |
 | Slope curvature | Shallow, Gentle, Normal, Steep, Very steep | Normal |
 | Ground slope along | −20% to +20% in 1% steps | 0% |
 | Ground slope across | −20% to +20% in 1% steps | 0% |
 
-Tram track and Catenary can be changed after placement, as on the
-full-width ramp. The Centre street's type cannot be changed: a centre of
-another width would move the walls and the copings off the side streets.
-The side streets and the centre's flat approach are ordinary streets
-once built and are not part of the change (not yet checked in the game).
+Tram track, Catenary and Centre street can be changed after placement,
+as on the full-width ramp. The Centre street can be changed to a street
+no wider than the one placed: the walls and the copings then stay off the
+side streets, and a narrower centre grades the ground it frees beside
+its walls from the copings to the side streets. A wider one would reach the side streets, so
+the centre stays as placed. The side streets and the
+centre's flat approach are ordinary streets once built and are not part
+of the change; on sloped ground the approach's walls stay beside it as
+placed.
 The approach's track works as on the full-width ramp (see above).
 
 Checked in the game with the test tool: placing the approach (every entry,
@@ -277,9 +279,7 @@ centre and wall), cars on the centre and on the side streets; the side
 streets built as long as the walls and the portal cover together; the fork
 and the merge drawn with the menu's Side street type; side streets laid as
 S-curves from a street's end out to 12–16 m over 15–40 m, and a merge of
-two one-lane side streets into a Medium Street. Not yet checked: placing it
-and drawing the fork and the merge by hand with the game's own build menu
-and road tool, left-hand traffic, sloped ground, the Tram Track Tool on the side streets.
+two one-lane side streets into a Medium Street.
 
 ## Compatibility
 
@@ -411,9 +411,9 @@ revision is what lets `stage.py` accept the update. The tests fail when
 
 - 1つの建設物で、進入路をまとめて敷きます。平らな手前の道路、笠石付きの擁壁にはさまれた切り通しの下り坂、天蓋の付いたポータル、底の長さ 30 m のトンネルです。まわりの地形も掘り下げてならします。
 - 道路とトンネルはバニラのもの（トンネルはバニラの自動車用トンネル）なので、車両はふつうの道路と同じように通ります。下り坂の道路（次の項）、トラムの線路付きの道路（ほかの道路の写し）、下の車専用の道路だけは、この MOD のものです。
-- 選んだ道路の歩道が残るのは、手前の平らな道路だけです。下り坂の始まりからトンネルまでは、同じ車線に両側 0.5 m の路肩が付いた、歩道のない道路になります（高速道路の広い路肩も 0.5 m になります）。道路トンネルに歩いて入る人はいないためです。線は手前の道路と同じです（街道は、縁石と歩道の舗装を描かない街道の線）。外した幅は擁壁にあてて、擁壁がその分だけ内側まで来るので、ランプの幅は広がりません。掘割の底から地面までの地形の段差は、擁壁とその上の帯の下に隠れます（擁壁 1.5 m では、上の帯に沿って細い溝が見えていました）。底のトンネル（30 m）は選んだ道路に戻るので、そこから延ばすトンネルを同じ種類にできます（トラムの線路を付けたときは、底のトンネルは下り坂の道路のトラムの写しになるので、延ばすトンネルは別の種類になります。そこを車やトラムが通るかは、ゲームでまだ確認していません）。2車線の車専用の道路には外す歩道がないので、擁壁 1.5 m では、上の帯に沿う細い溝が残ることがあります。
+- 選んだ道路の歩道が残るのは、手前の平らな道路だけです。下り坂の始まりからトンネルまでは、同じ車線に両側 0.5 m の路肩が付いた、歩道のない道路になります（高速道路の広い路肩も 0.5 m になります）。道路トンネルに歩いて入る人はいないためです。線は手前の道路と同じです（街道は、縁石と歩道の舗装を描かない街道の線）。外した幅は擁壁にあてて、擁壁がその分だけ内側まで来るので、ランプの幅は広がりません。掘割の底から地面までの地形の段差は、擁壁とその上の帯の下に隠れます（擁壁 1.5 m では、上の帯に沿って細い溝が見えていました）。底のトンネル（30 m）は選んだ道路に戻るので、そこから延ばすトンネルを同じ種類にできます（トラムの線路を付けたときは、底のトンネルは下り坂の道路のトラムの写しになるので、延ばすトンネルは別の種類になります）。2車線の車専用の道路には外す歩道がないので、擁壁 1.5 m では、上の帯に沿う細い溝が残ることがあります。
 - 道路の種類は7つ。1車線高速道路（9 m）から街道（大）（32 m）まで。幅の広い道路を選ぶと、溝・擁壁・ポータル天蓋も広がります。
-- 一覧の最後に8つ目として、2車線の車専用の道路（各方向 3.5 m の1車線、8 m）があります。両側に 0.5 m の路肩があり、歩道はなく、歩行者は通れません。つないだ道路から車が入れるかは、ゲームでまだ確認していません。
+- 一覧の最後に8つ目として、2車線の車専用の道路（各方向 3.5 m の1車線、8 m）があります。両側に 0.5 m の路肩があり、歩道はなく、歩行者は通れません。
 - 3本まで並べて敷けます。一方通行の高速道路では、上下線のそろった道路（2本）や 2+1（3本）になり、選んだ通行区分に合わせて各方向を正しい側に設置します。
 - いまの設定での最大勾配を、配置カーソルの下に出します（「最大勾配: 24.0%」）。短く深いランプの急さが、建てる前にわかります。
 - 傾斜地にも設置できます。ランプ方向と横方向の地面の勾配を設定すると、擁壁・笠石・ポータル天蓋と脇の土手がその勾配に沿い、下り側で浮き上がりません。カーソルの下の地面の勾配を測って、同じ単位で配置カーソルの下に出します（「地面の勾配: 縦断 +6.0%、横断 -4.0%」）。
@@ -444,7 +444,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 地面の縦断勾配 | −20〜+20%、1% 刻み。トンネルへ向かって上る地面が＋（下る地面は−） | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み。トンネルを向いて右側が高いと＋（左側が高いと−） | 0% |
 
-道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります（ゲームでは未確認）。
+道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります。
 
 - トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路ツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。トラム線路ツールは両側に線路を敷くので、右か左にするときは、線路を敷いてから、設定ウィンドウでもう一度ランプを建て直してください。
 
@@ -470,7 +470,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 - 入口の道：進入路が受け持つ町の道を、車線の数で選びます。**2**（「街道（小）」16 m）と **4**（「街道（中）」24 m、初期設定）は、側道が各1車線（6.5 m：車線 3.5 m、歩道 3 m。入口 4 では全体が「街道（中）」と同じ 24 m）。**6**（「街道（大）」32 m）は、側道が各2車線（11.5 m：4 m × 2、歩道 3.5 m）。中央はどれも各方向1車線です（高速道路では一方通行）。
 - 分かれ目と合流：自分で引きます。本当は、4車線の道の前後にそのままきれいにつながる、ひとまとまりの形にしたかったのですが、どうやってもできませんでした。すみませんが、ここは自分で引いてください。道路の端に接続して設置したときは、手前の道路がそこから始まり、側道の手前の端はその 30〜50 m 先（「手前の道路の長さ」）なので、その端から各側道へ S 字の道路を引く余地があります。空き地に設置したときは、手前の道路の始まりと側道の両端が、どれもつなげる端です。手前の道路はふつうの道路なので、撤去して別の形の分かれ目を引くこともできます。
   - 1車線の側道は、道路のメニューにも **側道（片側歩道の一方通行）** としてあります（「街道（小）」の並び、バニラの一方通行の後）。交通の向きに引くと歩道は右になり、右側通行では掘割のどちら側でも外側になります。側道と同じく、左側（歩道の無い側）には建物が建ちません。
-  - 傾斜地（地面の勾配のどちらかが 0% でない）では、手前の道路の両脇にも接続点から擁壁と笠石が立ち、接続点からの S 字の通り道をふさぎます。分かれ目は接続点より手前で引くか、手前の道路を撤去してから引いてください（ゲームでは未確認）。
+  - 傾斜地（地面の勾配のどちらかが 0% でない）では、手前の道路の両脇にも接続点から擁壁と笠石が立ち、接続点からの S 字の通り道をふさぎます。分かれ目は接続点より手前で引くか、手前の道路を撤去してから引いてください。
   - 入口 6 の側道は 2 車線です。メニューの側道は 1 車線なので、ふつうの道路でつないでください。
 - 傾斜地：全幅のランプと同じ2つの地面の勾配の設定を使います。擁壁・笠石・ポータル天蓋・土手が全幅のランプと同じく沿い、側道も沿います。下り坂の地面では、擁壁の脇の土手が勾配の面より高くなるので、側道はそこでは土手の高さに合わせて 5 m ごとに折れます。中央の道は接続先の道路と同じ高さのままです。
 - 配置カーソルの下に、全幅のランプと同じく最大勾配と測った地面の勾配を出します。
@@ -495,15 +495,15 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 地下深度 | 13〜25 m、0.5 m 刻み | 16 m |
 | 進行方向 | トンネルへ下る／トンネルから上る。中央が高速道路のときだけ | トンネルへ下る |
 | 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。各側道の向きが決まり、歩道が外側になります | 右側通行 |
-| トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道にはこの設定では付きません。設置した後で、トラム線路ツールで敷きます（ゲームでは未確認） | なし |
+| トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道にはこの設定では付きません。設置した後で、トラム線路ツールで敷きます | なし |
 | 架線 | あり／なし（全幅のランプと同じ） | あり |
 | 勾配カーブ | ゆるい・なだらか・標準・急・非常に急 | 標準 |
 | 地面の縦断勾配 | −20〜+20%、1% 刻み | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み | 0% |
 
-トラム線路・架線は、全幅のランプと同じく、設置した後でも変えられます。中央の道の種類は変えられません（幅が変わると擁壁と笠石が側道からずれるため）。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません（ゲームでは未確認）。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
+トラム線路・架線・中央の道は、全幅のランプと同じく、設置した後でも変えられます。中央の道は、設置したときより広くない道に変えられます。擁壁と笠石は側道にぶつからず、狭めたときは、擁壁の脇に空いた地面を笠石の脇から側道の高さまでならします。広い道は側道にぶつかるので、選んでも中央の道は設置したときのままです。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません。傾斜地では、手前の道路の脇の擁壁も設置したときの位置のままです。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
 
-ゲームで（試験用のツールで）確認したもの：進入路を設置できること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って設置し、分かれ目と合流を引くこと、左側通行、傾斜地、側道へのトラム線路ツール。
+ゲームで（試験用のツールで）確認したもの：進入路を設置できること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。
 
 ### 互換性
 

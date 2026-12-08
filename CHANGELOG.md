@@ -9,6 +9,16 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+### Changed
+- **Median Tunnel Approach: Centre street can be changed after placement**,
+  to a street no wider than the one placed. The rebuild compares where the
+  new centre's coping ends with where the side streets were laid beside;
+  a centre that stays off them is built with its walls, and the ground a
+  narrower centre frees beside its walls is graded from the copings to the
+  side streets. A wider centre would reach the side streets, so the centre
+  stays as placed. On sloped ground the flat approach's walls stay beside
+  the approach street as placed.
+
 ## [1.3.0] - 2026-12-08
 
 ### Added
