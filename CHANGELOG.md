@@ -35,7 +35,8 @@ The first public release is 1.0.0 (`revision` 10000).
   is built. Each side street has a tram version with the track on the
   lane next to its sidewalk, with or without catenary, and otherwise the
   same lanes, sidewalk and look. The Tram track setting itself still lays
-  no track on the side streets.
+  no track on the side streets. Using the tool there is not yet checked
+  in the game.
 
 ### Changed
 - After a build, the game script (the mark and the tram lay-again)
