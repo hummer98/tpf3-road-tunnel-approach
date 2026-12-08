@@ -241,7 +241,7 @@ coping's outer edge + half the side street):
 | Underground depth | 13–25 m in 0.5 m steps | 16 m |
 | Traffic direction | Into tunnel / Out of tunnel; the highway centre only | Into tunnel |
 | Traffic side | Right-hand / Left-hand: set it to your game's driving side; it sets which way each side street runs, so the sidewalk is on the outside | Right-hand |
-| Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp; the side streets get none | None |
+| Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp. The side streets get none from this setting; lay it on them afterwards with the game's Tram Track Tool | None |
 | Catenary | Yes / No, as on the full-width ramp | Yes |
 | Slope curvature | Shallow, Gentle, Normal, Steep, Very steep | Normal |
 | Ground slope along | −20% to +20% in 1% steps | 0% |
@@ -254,7 +254,7 @@ and the merge drawn with the menu's Side street type; side streets laid as
 S-curves from a street's end out to 12–16 m over 15–40 m, and a merge of
 two one-lane side streets into a Medium Street. Not yet checked: placing it
 and drawing the fork and the merge by hand with the game's own build menu
-and road tool, left-hand traffic, sloped ground.
+and road tool, left-hand traffic, sloped ground, the game's Tram Track Tool on the side streets.
 
 ## Compatibility
 
@@ -296,7 +296,7 @@ and road tool, left-hand traffic, sloped ground.
 | `content/road_tunnel_ramp/median.con.lua` | The Median Tunnel Approach construction: build-menu entry and parameters |
 | `content/road_tunnel_ramp/median.script.lua` | Its `updateFn`: reads the menu and the tunnel resource, and builds with `median_geometry.lua` |
 | `content/road_tunnel_ramp/median_geometry.lua` | The median's layout: the centre street choices, the entry table (side street types), where the side streets lie, and the result (the ramp body plus the side streets); no engine access |
-| `content/road_tunnel_ramp/streets/` | The side streets (one and two lanes, sidewalk left / right; the one-lane right one also in the street menu), the invisible wall-side decoration that keeps house plots off the trench side, and the full-width ramp's cars-only street |
+| `content/road_tunnel_ramp/streets/` | The side streets (one and two lanes, sidewalk left / right; the one-lane right one also in the street menu) and their hidden tram copies (`median_*_tram`, `median_*_tram_electrified`, for the game's Tram Track Tool), the invisible wall-side decoration that keeps house plots off the trench side, and the full-width ramp's cars-only street |
 | `content/road_tunnel_ramp/grade.lua` | Pure helpers for the cursor lines (steepest grade of the settings, ground slope fit, formatting), no engine access |
 | `content/mod.script.lua`, `content/road_tunnel_ramp/cover_setting.lua` | The mod setting Initial portal cover length (`mod.json` params): `runFn` adds a `loadConstruction` modifier that sets the Portal cover length slider's starting value (`defaultIndex`) in both constructions; no engine access in `cover_setting.lua` |
 | `content/gui/rtr_grade.script.lua`, `rtr_grade.res.lua` | Adds the grade and ground slope lines under the build cursor by wrapping `construction_react_util.getActionParams`: on build 40444 it wraps the action's `getProposalStringsFn`, on 40456 it puts `rtr_proposal.script` in `getProposalStringsScript` |
@@ -306,7 +306,7 @@ and road tool, left-hand traffic, sloped ground.
 | `tools/wall_models.py` | Writes the wall models (`--check` compares them with the files) |
 | `tools/cover_range.py` | Writes the Portal cover length range (`LID_MIN`, `LID_MAX`, `LID_DEFAULT` in `content/road_tunnel_ramp/ramp_geometry.lua`) into `mod.json`'s mod setting and the ranges in this README, the mod.io texts and the changelog's Unreleased section; the sliders read it themselves. To change the lower end, change `LID_MIN` and run it (`--check` compares) |
 | `strings.json` | Build-menu texts in the game's 13 languages; street names follow the base game's own |
-| `tools/make_tram_templates.py` | Writes the tram copies of the streets (`content/road_tunnel_ramp/streets/tram_*`, 82 files: each street and descent with the track on both outer car lanes (two-way streets only), the last or the first, with or without catenary) from the base game's `street.zip` and the mod's own templates (`--check` compares) |
+| `tools/make_tram_templates.py` | Writes the tram copies of the streets (`content/road_tunnel_ramp/streets/tram_*`, 82 files: each street and descent with the track on both outer car lanes (two-way streets only), the last or the first, with or without catenary) from the base game's `street.zip` and the mod's own templates, and the side streets' tram copies (`median_*_tram*`, 8 files: the track on the car lane by the sidewalk, with or without catenary) (`--check` compares) |
 | `_metadata/modinfo.json` | Name, summary and description for the game's mod list and the in-game mod.io upload (one text for all languages, so "English / 日本語") |
 | `_metadata/0.png` | Cover image (required by the in-game uploader) |
 | `docs/modio_description.md` | Description for the mod.io web page |
@@ -464,13 +464,13 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 地下深度 | 13〜25 m、0.5 m 刻み | 16 m |
 | 進行方向 | トンネルへ下る／トンネルから上る。中央が高速道路のときだけ | トンネルへ下る |
 | 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。各側道の向きが決まり、歩道が外側になります | 右側通行 |
-| トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道には付きません | なし |
+| トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道にはこの設定では付きません。建てたあとで、ゲームのトラム線路ツールで敷きます | なし |
 | 架線 | あり／なし（全幅のランプと同じ） | あり |
 | 勾配カーブ | ゆるい・なだらか・標準・急・非常に急 | 標準 |
 | 地面の縦断勾配 | −20〜+20%、1% 刻み | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み | 0% |
 
-ゲームで（試験用のツールで）確認したもの：進入路を置けること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って置き、分かれ目と合流を引くこと、左側通行、傾斜地。
+ゲームで（試験用のツールで）確認したもの：進入路を置けること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って置き、分かれ目と合流を引くこと、左側通行、傾斜地、側道へのゲームのトラム線路ツール。
 
 ### 互換性
 
