@@ -172,6 +172,13 @@ M.FIT_EPS = 1e-6
 -- approach street as laid). Past it: the centre laid beside, as if not
 -- changed, and spec.refused the centre asked for (median.script.lua logs
 -- it). Unplaced, or no record: the chosen centre, as before.
+-- Narrowed (the built centre's wall comes in: its inner face, which the
+-- coping's and the parapet's inner edges follow, inside the laid one's):
+-- spec.seamGap, so the trench's walls, coping and parapet start at x =
+-- SEAM_X, clear of the node where the mouth meets the approach street
+-- (ramp_geometry SEAM_X). The user chose that over keeping the first
+-- piece where it was laid (2026-12-08, rtr131s). Any other centre that is
+-- built (the same inner face, as country after town) builds as before.
 function M.spec(cap, p)
 	p = p or {}
 	local centre = centreOf(p)
@@ -179,11 +186,13 @@ function M.spec(cap, p)
 	local laid = geometry.placed(p) and M.placedCentreOf(p) or nil
 	if laid and laid ~= centre then
 		local was = specFor(cap, p, laid)
-		if geometry.layout(s).copingOut > geometry.layout(was).copingOut + M.FIT_EPS then
+		local now, before = geometry.layout(s), geometry.layout(was)
+		if now.copingOut > before.copingOut + M.FIT_EPS then
 			was.refused = centre
 			return was
 		end
 		s.laid = was
+		if now.wallInner < before.wallInner - M.FIT_EPS then s.seamGap = true end
 		-- The approach street too is the world's, as wide as laid: its
 		-- walls (stated slope only) stay beside it.
 		s.approachAs = was

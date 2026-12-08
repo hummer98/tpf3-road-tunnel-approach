@@ -7196,8 +7196,8 @@ test("median centre: narrowed on a slope, the flat approach's walls stay beside 
 				local p = copy(base); p.rtr_street = 8
 				local narrow = median.updateFn(medianCap, p)
 				-- the same centre built fresh (not placed): its walls are the new ones
-				local fresh = median.updateFn(medianCap, { rtr_street = 8, rtr_median_entry = 6, rtr_wall = wall,
-					rtr_side = side, rtr_ground_along = ground[1], rtr_ground_across = ground[2] })
+				local fp = { rtr_street = 8, rtr_median_entry = 6, rtr_wall = wall,
+					rtr_side = side, rtr_ground_along = ground[1], rtr_ground_across = ground[2] }
 				for _, prefix in ipairs({ "approach_wall_", "approach_coping_", "approach_parapet_" }) do
 					local a, b = modelsByTagPrefix(laid, prefix), modelsByTagPrefix(narrow, prefix)
 					-- (the thick wall has no parapet)
@@ -7222,6 +7222,11 @@ test("median centre: narrowed on a slope, the flat approach's walls stay beside 
 				assert(#fa > 0, name .. " approach ground faces")
 				local okF, whyF = sameValue(fb, fa, name .. " approach ground")
 				assert(okF, whyF)
+				-- (narrowed, the trench's own run starts at x = SEAM_X: the
+				-- fresh one is built with the same gap to compare)
+				local fs = medianGeo.spec(medianCap, copy(fp))
+				fs.seamGap = true
+				local fresh = medianGeo.build(fs, copy(fp))
 				for _, prefix in ipairs({ "wall_", "coping_" }) do
 					local b, f = modelsByTagPrefix(narrow, prefix), modelsByTagPrefix(fresh, prefix)
 					assert(#b > 0, name .. " " .. prefix .. " none")
@@ -7277,6 +7282,201 @@ test("median centre: narrowed and then back to the laid centre builds as placed"
 	local q = copy(base); q.rtr_placed_street = nil
 	local ok2, why2 = sameValue(median.updateFn(medianCap, q), first, "no record")
 	assert(ok2, why2)
+end)
+
+------------------------------------------------------------------------
+-- The mouth's gap (spec.seamGap): a placed median whose centre was
+-- narrowed after placement (its wall's inner face inside the laid one's)
+-- builds no trench wall, coping or parapet before x = SEAM_X; the rest as
+-- at bcd04df. Any other median, and the full-width ramp, build as at
+-- bcd04df (tests/fixtures/*_before_seam_gap.lua), to the bit.
+------------------------------------------------------------------------
+local gapOldRamp = assert(loadfile(root .. "/tests/fixtures/ramp_geometry_before_seam_gap.lua"))()
+local gapOldMedian = assert(loadfile(root .. "/tests/fixtures/median_geometry_before_seam_gap.lua"))(gapOldRamp)
+local function gapOld(p)
+	return gapOldMedian.build(gapOldMedian.spec(medianCap, copy(p)), copy(p))
+end
+local GAP_SLOPES = { {}, { rtr_ground_along = 6 }, { rtr_ground_across = -8, rtr_ground_along = -3 }, { rtr_ground_along = 5, rtr_ground_across = 4 } }
+-- every case for both walls and each slope
+local function gapCases(bases)
+	local t = {}
+	for _, wall in ipairs({ 1, 2 }) do
+		for _, base in ipairs(bases) do
+			for _, slope in ipairs(GAP_SLOPES) do
+				local p = with(base, slope)
+				p.rtr_wall = wall
+				t[#t + 1] = p
+			end
+		end
+	end
+	return t
+end
+-- narrowed: the measured 2 -> 8, 2 -> 1, and from 3 (a tram, an entry)
+local NARROWED = gapCases({
+	{ rtr_placed = 1, rtr_placed_street = 2, rtr_street = 8 },
+	{ rtr_placed = 1, rtr_placed_street = 2, rtr_street = 1 },
+	{ rtr_placed = 1, rtr_placed_street = 3, rtr_street = 1, rtr_tram = 3 },
+	{ rtr_placed = 1, rtr_placed_street = 3, rtr_street = 8, rtr_median_entry = 6, rtr_side = 2 },
+})
+-- not narrowed: unchanged, widened (1 -> 8: the inner face goes out, the
+-- outer edge in), the same inner face (3 -> 2), refused (2 -> 3, 8 -> 2,
+-- 1 -> 3), unplaced, placed without the record (1.3.0's), a record
+-- without the placed mark
+local NOT_NARROWED = gapCases({
+	{ rtr_placed = 1, rtr_placed_street = 2, rtr_street = 2 },
+	{ rtr_placed = 1, rtr_placed_street = 1, rtr_street = 8 },
+	{ rtr_placed = 1, rtr_placed_street = 2, rtr_street = 3 },
+	{ rtr_placed = 1, rtr_placed_street = 3, rtr_street = 2 },
+	{ rtr_placed = 1, rtr_placed_street = 8, rtr_street = 2 },
+	{ rtr_placed = 1, rtr_placed_street = 1, rtr_street = 3 },
+	{ rtr_street = 3, rtr_median_entry = 6 },
+	{},
+	{ rtr_placed = 1, rtr_street = 8 },
+	{ rtr_placed_street = 2, rtr_street = 8 },
+})
+
+test("mouth's gap: spec.seamGap only when a placed centre is narrowed (its wall's inner face comes in)", function()
+	for _, p in ipairs(NARROWED) do
+		local s = medianGeo.spec(medianCap, copy(p))
+		eq(s.seamGap, true, "narrowed " .. p.rtr_placed_street .. " -> " .. p.rtr_street)
+		assert(rampGeo.layout(s).wallInner < rampGeo.layout(s.laid).wallInner - 1, "inner face comes in")
+	end
+	local fits = 0
+	for ci, p in ipairs(NOT_NARROWED) do
+		local s = medianGeo.spec(medianCap, copy(p))
+		eq(s.seamGap, nil, "not narrowed, case " .. ci)
+		if s.laid then fits = fits + 1 end
+	end
+	-- (1 -> 8 and 3 -> 2 are built as the new centre, for both walls and
+	-- each slope)
+	eq(fits, 2 * 2 * #GAP_SLOPES, "changed and built, not narrowed")
+	-- the full-width ramp never sets it, narrowed or not
+	for _, p in ipairs(NARROWED) do
+		eq(rampGeo.spec(defaultCap(), copy(p)).seamGap, nil, "ramp")
+	end
+end)
+
+test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; the full-width ramp always does", function()
+	for ci, p in ipairs(NOT_NARROWED) do
+		local ok, why = sameValue(median.updateFn(medianCap, copy(p)), gapOld(p), "median case " .. ci)
+		assert(ok, why)
+	end
+	local all = {}
+	for _, p in ipairs(NOT_NARROWED) do all[#all + 1] = p end
+	for _, p in ipairs(NARROWED) do all[#all + 1] = p end
+	for ci, p in ipairs(all) do
+		local old = gapOldRamp.build(gapOldRamp.spec(defaultCap(), copy(p)))
+		local ok, why = sameValue(script.updateFn(defaultCap(), copy(p)), old, "ramp case " .. ci)
+		assert(ok, why)
+	end
+end)
+
+-- the trench's own wall, coping and parapet models (not the flat
+-- approach's): part, x from .. to, and side
+local function trenchParts(r)
+	local t = {}
+	for _, m in ipairs(r.subconstructions[1].models) do
+		local part = m.tag:match("^(%a+)_")
+		if part == "wall" or part == "coping" or part == "parapet" then
+			local x0, x1 = m.transf[13], m.transf[13] + m.transf[1]
+			t[#t + 1] = { part = part, x0 = math.min(x0, x1), x1 = math.max(x0, x1),
+				side = m.transf[14] < 0 and -1 or 1, m = m }
+		end
+	end
+	return t
+end
+local function withoutModels(r)
+	local q = copy(r)
+	q.subconstructions[1].models = nil
+	return q
+end
+
+test("mouth's gap: narrowed, no trench wall, coping or parapet before x = 3; each starts at x = 3; the rest as at bcd04df", function()
+	local X = rampGeo.SEAM_X
+	eq(X, 3, "SEAM_X")
+	for ci, p in ipairs(NARROWED) do
+		local name = string.format("case %d (%d -> %d, wall %d)", ci, p.rtr_placed_street, p.rtr_street, p.rtr_wall)
+		local r = median.updateFn(medianCap, copy(p))
+		local old = gapOld(p)
+		-- the bug's condition: at bcd04df the wall (and the thin wall's
+		-- parapet) reach into x 0 .. 3
+		local oldIn = {}
+		for _, pc in ipairs(trenchParts(old)) do
+			if pc.x0 < X - 1e-6 then oldIn[pc.part] = (oldIn[pc.part] or 0) + 1 end
+		end
+		assert((oldIn.wall or 0) >= 2 and (oldIn.coping or 0) == 2, name .. ": old in window")
+		eq(oldIn.parapet, p.rtr_wall == 1 and 2 or nil, name .. ": old parapets in window")
+		-- now: none before x = 3, and each part either side starts at 3
+		local starts = {}
+		for _, pc in ipairs(trenchParts(r)) do
+			assert(pc.x0 >= X - 1e-9, name .. ": " .. pc.m.tag .. " from " .. pc.x0)
+			if math.abs(pc.x0 - X) < 1e-9 then starts[pc.part .. pc.side] = true end
+		end
+		for _, part in ipairs({ "wall", "coping", "parapet" }) do
+			for _, side in ipairs({ -1, 1 }) do
+				eq(starts[part .. side], (part ~= "parapet" or p.rtr_wall == 1) or nil,
+					name .. ": " .. part .. " " .. side .. " from x = 3")
+			end
+		end
+		-- model by model against bcd04df: wholly past x = 3 (and every
+		-- other model, the flat approach's walls among them) as built;
+		-- wholly before it gone; across it there under its tag, from 3
+		-- to its own end, at the same place across
+		local got = {}
+		for _, m in ipairs(r.subconstructions[1].models) do
+			assert(not got[m.tag], name .. ": one model per tag " .. m.tag)
+			got[m.tag] = m
+		end
+		local want, cut = 0, 0
+		for _, m in ipairs(old.subconstructions[1].models) do
+			local pc = trenchParts({ subconstructions = { { models = { m } } } })[1]
+			local g = got[m.tag]
+			if not pc or pc.x0 >= X - 1e-9 then
+				local ok, why = sameValue(g, m, name .. " " .. m.tag)
+				assert(ok, why)
+				want = want + 1
+			elseif pc.x1 <= X + 1e-9 then
+				assert(g == nil, name .. ": " .. m.tag .. " before x = 3 left out")
+			else
+				assert(g, name .. ": " .. m.tag .. " across x = 3 kept past it")
+				local gc = trenchParts({ subconstructions = { { models = { g } } } })[1]
+				near(gc.x0, X, 1e-9, name .. " " .. m.tag .. " from 3")
+				near(gc.x1, pc.x1, 1e-9, name .. " " .. m.tag .. " to its end")
+				near(g.transf[14], m.transf[14], 1e-9, name .. " " .. m.tag .. " same place across")
+				eq(g.id, m.id, name .. " " .. m.tag .. " same model")
+				want = want + 1
+				cut = cut + 1
+			end
+		end
+		eq(#r.subconstructions[1].models, want, name .. ": no models added")
+		assert(cut >= 4, name .. ": pieces cut " .. cut)
+		-- the edges, the terrain and everything else as at bcd04df
+		local ok, why = sameValue(withoutModels(r), withoutModels(old), name .. " rest")
+		assert(ok, why)
+	end
+end)
+
+test("mouth's gap: narrowed, the trench past x = 3 is the new centre's (as a fresh build of it, cut the same)", function()
+	for _, p in ipairs({
+		{ rtr_placed = 1, rtr_placed_street = 2, rtr_street = 8 },
+		{ rtr_placed = 1, rtr_placed_street = 2, rtr_street = 1, rtr_wall = 2 },
+	}) do
+		local r = median.updateFn(medianCap, copy(p))
+		local fp = copy(p); fp.rtr_placed, fp.rtr_placed_street = nil, nil
+		local fs = medianGeo.spec(medianCap, copy(fp))
+		fs.seamGap = true
+		local fresh = medianGeo.build(fs, copy(fp))
+		local now = rampGeo.layout(medianGeo.spec(medianCap, copy(p)))
+		for _, prefix in ipairs({ "wall_", "coping_", "parapet_" }) do
+			local a, b = modelsByTagPrefix(r, prefix), modelsByTagPrefix(fresh, prefix)
+			assert(#a > 0 or (prefix == "parapet_" and p.rtr_wall == 2), prefix .. " none")
+			local ok, why = sameValue(a, b, prefix .. " as the new centre's")
+			assert(ok, why)
+		end
+		for _, pc in ipairs(trenchParts(r)) do
+			if pc.part == "wall" then near(math.abs(pc.m.transf[14]), now.outer, 1e-9, pc.m.tag .. " at the new wall") end
+		end
+	end
 end)
 
 ------------------------------------------------------------------------

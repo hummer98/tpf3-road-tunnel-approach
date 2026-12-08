@@ -347,6 +347,21 @@ function M.placed(p)
 	return type(p) == "table" and tonumber(p[M.PLACED_KEY]) == 1
 end
 
+-- The mouth's gap: with spec.seamGap (median_geometry.spec, a placed
+-- median's centre narrowed after placement) the trench's walls, coping and
+-- parapet start at x = SEAM_X instead of 0. Narrowed, they come in over
+-- the node where the mouth meets the approach street, the world's since
+-- the first build (its lot x -3 .. 2.994), and the replacement was refused
+-- as a collision with it: the wall and the parapet within x 0 .. 3.95
+-- [measured 2026-12-08 rtr131s, REPORT.md]. Leaving all three out up to
+-- x = 3 cleared it, and the same cut on an unchanged centre added none
+-- [measured, the same]. The coping and parapet stand on the wall, so they
+-- go with it rather than float over the gap. The flat approach's walls
+-- (x < 0, stated slope only) keep theirs: they stay beside the approach
+-- street as laid (spec.approachAs), where they stood beside that node
+-- before [guess: the e2e placed on level ground, without them].
+M.SEAM_X = 3
+
 function M.spec(cap, p)
 	-- rtr_street picks one of the street templates captured by
 	-- con.lua; each entry carries both the resource reference and
@@ -890,6 +905,17 @@ function M.build(s)
 	-- parapet the strip, the cover the slab
 	local wallModel, slabModel, stripModel = M.WALL_MODELS.wall, M.WALL_MODELS.slab, M.WALL_MODELS.strip
 
+	-- The x pieces a segment xa .. xb is built as: itself, or with gap
+	-- (the trench's own run, spec.seamGap) the part past SEAM_X, none
+	-- when it ends before. The trench starts at x = 0, so xa >= 0.
+	local seamX = M.SEAM_X
+	local function pieces(xa, xb, gap)
+		if not gap or xa >= seamX then return { { xa, xb } } end
+		if xb <= seamX then return {} end
+		return { { seamX, xb } }
+	end
+	local seamGap = s.seamGap and true or false
+
 	-- Walls along both sides of the surface trench.
 	-- transf columns: local x along the segment (its z component
 	-- shears the segment so the top follows the surface), local y
@@ -902,7 +928,7 @@ function M.build(s)
 	-- over a cut (uphill) or a fill (downhill).
 	-- side: { outer, wall }, the descent's (g) or the flat approach's
 	-- (g.approachWall), whose wall is the thinner one beside the sidewalk.
-	local function walls(x0, x1, segments, prefix, side)
+	local function walls(x0, x1, segments, prefix, side, gap)
 		local outer, wall = side.outer, side.wall
 		-- The box's top is level across, 0.3m over the surface at its
 		-- centreline, 0.02m into the coping, which is tilted with the
@@ -930,44 +956,45 @@ function M.build(s)
 		end
 		for _, wallSide in ipairs({ -1, 1 }) do
 			for i = 0, segments - 1 do
-				local xa = x0 + (x1 - x0) * i / segments
-				local xb = x0 + (x1 - x0) * (i + 1) / segments
-				local a = node(xa, wallSide * outer, 0, 1, 0, 0)[1]
-				local b = node(xb, wallSide * outer, 0, 1, 0, 0)[1]
-				local dx, dy = b[1] - a[1], b[2] - a[2]
-				local len = math.sqrt(dx * dx + dy * dy)
-				local za = roadZ(xa)
-				local zb = roadZ(xb)
-				local topA = topAt(xa, wallSide)
-				local rise = topAt(xb, wallSide) - topA
-				local _, tilt = topAt((xa + xb) * 0.5, wallSide)
-				-- The shear also tilts the base; start it lower when the
-				-- top rises so both ends stay 1.5m under the road.
-				local bottom = math.min(za, zb) - 1.5 - math.max(0, rise) - math.abs(tilt) * wall.half
-				local height = topA - bottom
-				-- stacked in n boxes of one height (M.stackCount); all take
-				-- the same shear, so each box's top runs along the next one's
-				-- base over the whole piece
-				local n = M.stackCount(height)
-				local h = height / n
-				for k = 1, n do
-					sub.models[#sub.models + 1] = {
-						id = wallModel,
-						transf = {
-							dx, dy, rise, 0,
-							-wall.scale * dy / len, wall.scale * dx / len, tilt * wall.scale, 0,
-							0, 0, h, 0,
-							a[1], a[2], Z + bottom + h * (k - 1), 1,
-						},
-						tag = string.format("%s%d_%d_%d", prefix, wallSide, i, k),
-					}
+				for _, piece in ipairs(pieces(x0 + (x1 - x0) * i / segments, x0 + (x1 - x0) * (i + 1) / segments, gap)) do
+					local xa, xb = piece[1], piece[2]
+					local a = node(xa, wallSide * outer, 0, 1, 0, 0)[1]
+					local b = node(xb, wallSide * outer, 0, 1, 0, 0)[1]
+					local dx, dy = b[1] - a[1], b[2] - a[2]
+					local len = math.sqrt(dx * dx + dy * dy)
+					local za = roadZ(xa)
+					local zb = roadZ(xb)
+					local topA = topAt(xa, wallSide)
+					local rise = topAt(xb, wallSide) - topA
+					local _, tilt = topAt((xa + xb) * 0.5, wallSide)
+					-- The shear also tilts the base; start it lower when the
+					-- top rises so both ends stay 1.5m under the road.
+					local bottom = math.min(za, zb) - 1.5 - math.max(0, rise) - math.abs(tilt) * wall.half
+					local height = topA - bottom
+					-- stacked in n boxes of one height (M.stackCount); all take
+					-- the same shear, so each box's top runs along the next one's
+					-- base over the whole piece
+					local n = M.stackCount(height)
+					local h = height / n
+					for k = 1, n do
+						sub.models[#sub.models + 1] = {
+							id = wallModel,
+							transf = {
+								dx, dy, rise, 0,
+								-wall.scale * dy / len, wall.scale * dx / len, tilt * wall.scale, 0,
+								0, 0, h, 0,
+								a[1], a[2], Z + bottom + h * (k - 1), 1,
+							},
+							tag = string.format("%s%d_%d_%d", prefix, wallSide, i, k),
+						}
+					end
 				end
 			end
 		end
 	end
 	local approachSegments = math.max(1, math.ceil(approach / wallSegLen))
 	local approachSide = g.approachWall
-	walls(0, portalX, wallSegments, "wall_", g)
+	walls(0, portalX, wallSegments, "wall_", g, seamGap)
 	if sloped then walls(-approach, 0, approachSegments, "approach_wall_", approachSide) end
 
 	-- Concrete coping on top of the wall, hiding the seam where the
@@ -988,7 +1015,7 @@ function M.build(s)
 			tag = tag,
 		}
 	end
-	local function copings(x0, x1, segments, prefix, side)
+	local function copings(x0, x1, segments, prefix, side, gap)
 		local outer, wall = side.outer, side.wall
 		for _, sign in ipairs({ -1, 1 }) do
 			local inside = outer - wall.copingIn
@@ -996,57 +1023,59 @@ function M.build(s)
 			local mid = sign * (inside + outside) * 0.5
 			local width = outside - inside
 			for i = 0, segments - 1 do
-				local xa = x0 + (x1 - x0) * i / segments
-				local xb = x0 + (x1 - x0) * (i + 1) / segments
-				local sa = surface(xa, mid)
-				local xm = (xa + xb) * 0.5
-				slab(
-					node(xa, mid, 0, 1, 0, 0)[1],
-					node(xb, mid, 0, 1, 0, 0)[1],
-					width, sa + 0.28, 0.25,
-					string.format("%s%d_%d", prefix, sign, i),
-					surface(xb, mid) - sa,
-					(surface(xm, mid + width * 0.5) - surface(xm, mid - width * 0.5)) / width,
-					stripModel
-				)
+				for _, piece in ipairs(pieces(x0 + (x1 - x0) * i / segments, x0 + (x1 - x0) * (i + 1) / segments, gap)) do
+					local xa, xb = piece[1], piece[2]
+					local sa = surface(xa, mid)
+					local xm = (xa + xb) * 0.5
+					slab(
+						node(xa, mid, 0, 1, 0, 0)[1],
+						node(xb, mid, 0, 1, 0, 0)[1],
+						width, sa + 0.28, 0.25,
+						string.format("%s%d_%d", prefix, sign, i),
+						surface(xb, mid) - sa,
+						(surface(xm, mid + width * 0.5) - surface(xm, mid - width * 0.5)) / width,
+						stripModel
+					)
+				end
 			end
 		end
 	end
 	-- The trench coping stops where the cover starts: past it the two
 	-- would share their outer side faces (z-fighting), and the
 	-- coping's top, 3cm over the cover's, would show as a strip on it.
-	copings(0, lidA, math.max(1, math.ceil(lidA / wallSegLen)), "coping_", g)
+	copings(0, lidA, math.max(1, math.ceil(lidA / wallSegLen)), "coping_", g, seamGap)
 	if sloped then copings(-approach, 0, approachSegments, "approach_coping_", approachSide) end
 
 	-- The thin wall's parapet: a wall-type barrier on the coping, its
 	-- inner face over the wall's, its top wall.parapet.top over the
 	-- ground, along the same run as the coping (the cover takes over
 	-- from lidA on).
-	local function parapets(x0, x1, segments, prefix, side)
+	local function parapets(x0, x1, segments, prefix, side, gap)
 		local outer, wall = side.outer, side.wall
 		local pp = wall.parapet
 		local copingTop = 0.28 + 0.25
 		for _, sign in ipairs({ -1, 1 }) do
 			local mid = sign * (outer - wall.half + pp.thickness * 0.5)
 			for i = 0, segments - 1 do
-				local xa = x0 + (x1 - x0) * i / segments
-				local xb = x0 + (x1 - x0) * (i + 1) / segments
-				local sa = surface(xa, mid)
-				local xm = (xa + xb) * 0.5
-				slab(
-					node(xa, mid, 0, 1, 0, 0)[1],
-					node(xb, mid, 0, 1, 0, 0)[1],
-					pp.thickness, sa + copingTop, pp.top - copingTop,
-					string.format("%s%d_%d", prefix, sign, i),
-					surface(xb, mid) - sa,
-					(surface(xm, mid + pp.thickness * 0.5) - surface(xm, mid - pp.thickness * 0.5)) / pp.thickness,
-					stripModel
-				)
+				for _, piece in ipairs(pieces(x0 + (x1 - x0) * i / segments, x0 + (x1 - x0) * (i + 1) / segments, gap)) do
+					local xa, xb = piece[1], piece[2]
+					local sa = surface(xa, mid)
+					local xm = (xa + xb) * 0.5
+					slab(
+						node(xa, mid, 0, 1, 0, 0)[1],
+						node(xb, mid, 0, 1, 0, 0)[1],
+						pp.thickness, sa + copingTop, pp.top - copingTop,
+						string.format("%s%d_%d", prefix, sign, i),
+						surface(xb, mid) - sa,
+						(surface(xm, mid + pp.thickness * 0.5) - surface(xm, mid - pp.thickness * 0.5)) / pp.thickness,
+						stripModel
+					)
+				end
 			end
 		end
 	end
 	if wall.parapet then
-		parapets(0, lidA, math.max(1, math.ceil(lidA / wallSegLen)), "parapet_", g)
+		parapets(0, lidA, math.max(1, math.ceil(lidA / wallSegLen)), "parapet_", g, seamGap)
 		if sloped then parapets(-approach, 0, approachSegments, "approach_parapet_", approachSide) end
 	end
 
