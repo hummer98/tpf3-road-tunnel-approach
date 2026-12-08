@@ -7335,6 +7335,19 @@ local NOT_NARROWED = gapCases({
 	{ rtr_placed_street = 2, rtr_street = 8 },
 })
 
+test("mouth's gap: a segment's pieces: whole without the gap or past x = 3; cut at 3 across it; none before it or a sliver past", function()
+	local P = rampGeo.seamPieces
+	local ok, why = sameValue(P(0, 4, nil), { { 0, 4 } }, "no gap"); assert(ok, why)
+	ok, why = sameValue(P(0, 4, false), { { 0, 4 } }, "false"); assert(ok, why)
+	ok, why = sameValue(P(3, 7, true), { { 3, 7 } }, "from 3"); assert(ok, why)
+	ok, why = sameValue(P(4, 8, true), { { 4, 8 } }, "past 3"); assert(ok, why)
+	ok, why = sameValue(P(0, 3.839, true), { { 3, 3.839 } }, "across"); assert(ok, why)
+	ok, why = sameValue(P(0, 2, true), {}, "before"); assert(ok, why)
+	ok, why = sameValue(P(0, 3, true), {}, "to 3"); assert(ok, why)
+	ok, why = sameValue(P(0, 3 + rampGeo.SEAM_MIN / 2, true), {}, "a sliver past"); assert(ok, why)
+	ok, why = sameValue(P(0, 3 + rampGeo.SEAM_MIN * 2, true), { { 3, 3 + rampGeo.SEAM_MIN * 2 } }, "just over the sliver"); assert(ok, why)
+end)
+
 test("mouth's gap: spec.seamGap only when a placed centre is narrowed (its wall's inner face comes in)", function()
 	for _, p in ipairs(NARROWED) do
 		local s = medianGeo.spec(medianCap, copy(p))

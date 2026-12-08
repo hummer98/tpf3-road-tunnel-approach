@@ -19,7 +19,7 @@ The first public release is 1.0.0 (`revision` 10000).
   stays as placed. On sloped ground the flat approach's walls stay beside
   the approach street as placed. With a narrower centre, the trench's
   walls, copings and parapets start 3 m in from where the approach street
-  meets the trench, so the rebuild stays clear of that joint.
+  meets the trench.
 
 ## [1.3.0] - 2026-12-08
 

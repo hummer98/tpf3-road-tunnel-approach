@@ -361,6 +361,20 @@ end
 -- street as laid (spec.approachAs), where they stood beside that node
 -- before [guess: the e2e placed on level ground, without them].
 M.SEAM_X = 3
+-- Under this a piece cut at SEAM_X is left out with the rest: a segment
+-- ending just past it (portalX or lidA a hair over a multiple of the
+-- segment length) would leave a sliver of a box.
+M.SEAM_MIN = 0.01
+
+-- The x pieces a segment xa .. xb is built as: itself, or with gap (the
+-- trench's own run, spec.seamGap) the part past SEAM_X, none when it ends
+-- before (or a sliver past). The trench starts at x = 0, so xa >= 0.
+function M.seamPieces(xa, xb, gap)
+	local seamX = M.SEAM_X
+	if not gap or xa >= seamX then return { { xa, xb } } end
+	if xb <= seamX + M.SEAM_MIN then return {} end
+	return { { seamX, xb } }
+end
 
 function M.spec(cap, p)
 	-- rtr_street picks one of the street templates captured by
@@ -905,15 +919,7 @@ function M.build(s)
 	-- parapet the strip, the cover the slab
 	local wallModel, slabModel, stripModel = M.WALL_MODELS.wall, M.WALL_MODELS.slab, M.WALL_MODELS.strip
 
-	-- The x pieces a segment xa .. xb is built as: itself, or with gap
-	-- (the trench's own run, spec.seamGap) the part past SEAM_X, none
-	-- when it ends before. The trench starts at x = 0, so xa >= 0.
-	local seamX = M.SEAM_X
-	local function pieces(xa, xb, gap)
-		if not gap or xa >= seamX then return { { xa, xb } } end
-		if xb <= seamX then return {} end
-		return { { seamX, xb } }
-	end
+	local pieces = M.seamPieces
 	local seamGap = s.seamGap and true or false
 
 	-- Walls along both sides of the surface trench.
