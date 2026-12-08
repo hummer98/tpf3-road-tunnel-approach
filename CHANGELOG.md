@@ -9,6 +9,8 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-09
+
 ### Fixed
 - **Ramps in a save started with version 1.2 or earlier now get the placed
   mark when the save is loaded**, so they no longer need to be removed and
