@@ -19,7 +19,7 @@ The first public release is 1.0.0 (`revision` 10000).
   renews its events at every load and, in the first seconds of play after
   loading, marks such ramps one at a time. A ramp whose tram track is set to
   one side but still has it on both sides then has it trimmed, as a new ramp
-  does. Not yet checked in the game.
+  does.
 
 ## [1.3.1] - 2026-12-08
 
