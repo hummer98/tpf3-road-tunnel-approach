@@ -9,6 +9,8 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-08
+
 ### Changed
 - **Median Tunnel Approach: Centre street can be changed after placement**, to
   any street whose walls and copings stay off the side streets. The rebuild
