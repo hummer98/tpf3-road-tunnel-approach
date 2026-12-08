@@ -87,9 +87,11 @@ return {
 			-- Changeable after placement (the construction's settings button):
 			-- the ramp's own edges are part of the construction, so the street
 			-- upgrade tool cannot reach them (the user: 「道路改修ツールでは
-			-- どうしょうもない」). Only the ramp is rebuilt; the handed-over
-			-- approach and side streets are ordinary streets, not rebuilt with it
-			-- (the user: 「側道は...ケアいらない」).
+			-- どうしょうもない」). Only the ramp is rebuilt: the handed-over
+			-- approach is an ordinary street by then, left out of every
+			-- rebuild once the game script has marked the ramp placed
+			-- (ramp_geometry.lua PLACED_KEY; built again it collided with
+			-- itself, rtr130 2026-12-08), so it keeps its old type.
 			postConstructionModifiable = true,
 		},
 		{

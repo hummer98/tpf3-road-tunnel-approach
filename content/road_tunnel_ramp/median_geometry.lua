@@ -268,6 +268,14 @@ function M.build(spec, p)
 	local lay = M.layout(spec, p)
 	local x0, x1 = lay.x0, lay.x1
 	local ground = {}
+	-- Placed (geometry.PLACED_KEY): the side streets were handed over with
+	-- the first build and are the world's now, so a replacement leaves
+	-- them out, as the body leaves its approach (geometry.build); building
+	-- them again on top of themselves was refused as a collision [measured
+	-- 2026-12-08 rtr130, REPORT.md]. Their ground faces stay: the ground
+	-- under them is held as the first build held it.
+	local sideEdge = sideEdge
+	if spec.placed then sideEdge = function() end end
 	for _, ySign in ipairs({ -1, 1 }) do
 		local y = ySign * lay.y
 		local yIn = ySign * (lay.y - lay.side.width * 0.5)

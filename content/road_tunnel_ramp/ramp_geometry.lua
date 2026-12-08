@@ -335,6 +335,18 @@ function M.lidLengthOf(p)
 	return math.floor(n + 0.5)
 end
 
+-- The mark the game script (rtr_approach_tram.script.lua, placed_mark.lua)
+-- writes into a placed ramp's params with one replacement of its own. Not
+-- in the menu: the settings window copies the construction's params and
+-- overrides only what it changes [source: gui/gui/construction/
+-- construction.tl 1281-1296, build 40456], so the mark goes along with
+-- every later replacement [guess: e2e pending].
+M.PLACED_KEY = "rtr_placed"
+
+function M.placed(p)
+	return type(p) == "table" and tonumber(p[M.PLACED_KEY]) == 1
+end
+
 function M.spec(cap, p)
 	-- rtr_street picks one of the street templates captured by
 	-- con.lua; each entry carries both the resource reference and
@@ -396,6 +408,10 @@ function M.spec(cap, p)
 		-- frees its outer end, as the base game's depots do.
 		handOver = approachMode == 1,
 		approachDepotStyle = approachMode == 2,
+		-- Placed (M.PLACED_KEY): the handed-over approach is an ordinary
+		-- street of the world by now, so a replacement leaves it out
+		-- (see the approach edge in M.build).
+		placed = M.placed(p),
 	}
 end
 
@@ -816,12 +832,24 @@ function M.build(s)
 		-- [guess: that this lets cars of another street type through
 		-- as the handed-over approach does; e2e pending]. x = 0 and
 		-- the descent stay kept.
-		edge(
-			node(-approach, yOffset, 0, approach, 0, 0),
-			node(0, yOffset, 0, approach, 0, 0),
-			false, snapApproach, false,
-			handOver or depotStyle or not snapApproach, handOver
-		)
+		-- Placed and handed over: the approach left out, the descent's
+		-- first node snaps to the street's node that stays at x = 0.
+		-- Why: the handed-over approach is no longer the construction's,
+		-- so every replacement (the settings window's) built it again on
+		-- top of the one in the world and was refused as a collision
+		-- [measured 2026-12-08 rtr130, REPORT.md]. The base game's
+		-- industry upgrade leaves its handed-over streets the same way,
+		-- snapNodes {0} and freeNodes {0} at the end that meets them
+		-- [source: industryutil.lua addStreets 58-66, build 40456].
+		local leaveOut = handOver and s.placed == true
+		if not leaveOut then
+			edge(
+				node(-approach, yOffset, 0, approach, 0, 0),
+				node(0, yOffset, 0, approach, 0, 0),
+				false, snapApproach, false,
+				handOver or depotStyle or not snapApproach, handOver
+			)
+		end
 		edgeRef, edgeTT = descentRef, tramTT.descent
 		for i = 1, #uniq - 1 do
 			local ta, tb = uniq[i], uniq[i + 1]
@@ -832,7 +860,7 @@ function M.build(s)
 			edge(
 				node(L * ta, yOffset, za, dx, 0, ga * dx),
 				node(L * tb, yOffset, zb, dx, 0, gb * dx),
-				isTunnel, false, false,
+				isTunnel, leaveOut and i == 1, false,
 				handOver and i == 1, false
 			)
 		end

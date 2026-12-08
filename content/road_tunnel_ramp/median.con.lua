@@ -99,13 +99,11 @@ return {
 			},
 			numbers = { 1, 2, 3, 8 },
 			defaultIndex = 4,
-			-- Changeable after placement (the construction's settings button):
-			-- the ramp's own edges are part of the construction, so the street
-			-- upgrade tool cannot reach them (the user: 「道路改修ツールでは
-			-- どうしょうもない」). Only the ramp is rebuilt; the handed-over
-			-- approach and side streets are ordinary streets, not rebuilt with it
-			-- (the user: 「側道は...ケアいらない」).
-			postConstructionModifiable = true,
+			-- Not changeable after placement, unlike the full-width ramp's: a
+			-- wider centre would push the walls into the side streets, which
+			-- stay as they were (the user: 「側道付きの場合、幅が広がる建て替えは
+			-- できない、で良い気がするんですが。やりたきことはトラム線路を
+			-- 引きたいだけなので。」).
 		},
 		{
 			-- As on the full-width ramp (ramp_geometry.lua M.WALLS).
@@ -194,7 +192,11 @@ return {
 			values = { _("rtr_tram_none"), _("rtr_tram_both"), _("rtr_tram_right"), _("rtr_tram_left") },
 			numbers = { 1, 2, 3, 4 },
 			defaultIndex = 1,
-			-- Changeable after placement, for the same reason as rtr_street.
+			-- Changeable after placement (the construction's settings button):
+			-- the ramp's own edges are part of the construction, so the street
+			-- upgrade tool cannot reach them (the user: 「道路改修ツールでは
+			-- どうしょうもない」). The handed-over approach and side streets
+			-- are left out of the rebuild (median_geometry.lua build).
 			postConstructionModifiable = true,
 		},
 		{
@@ -208,7 +210,7 @@ return {
 			values = { _("rtr_tram_wire_yes"), _("rtr_tram_wire_no") },
 			numbers = { 1, 2 },
 			defaultIndex = 1,
-			-- Changeable after placement, for the same reason as rtr_street.
+			-- Changeable after placement, for the same reason as rtr_tram.
 			postConstructionModifiable = true,
 		},
 		{

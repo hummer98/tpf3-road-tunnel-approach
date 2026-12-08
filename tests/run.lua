@@ -6713,13 +6713,17 @@ end)
 
 ------------------------------------------------------------------------
 -- Settings changeable after placement (postConstructionModifiable): the
--- street and the tram on both the full-width ramp and the median, nothing
--- else. Changing one in the settings window rebuilds the construction
+-- street and the tram on the full-width ramp, only the tram on the median
+-- (its side streets stay, so its centre may not widen), nothing else. Changing one in the settings window rebuilds the construction
 -- from its stored params with that key changed (gui construction.tl
 -- createProposalReplaceConstruction), so the rebuild must be the same as
 -- a fresh build with those params, hidden keys included.
 ------------------------------------------------------------------------
-local MODIFIABLE = { rtr_street = true, rtr_tram = true, rtr_tram_wire = true }
+local MODIFIABLE_RAMP = { rtr_street = true, rtr_tram = true, rtr_tram_wire = true }
+local MODIFIABLE_MEDIAN = { rtr_tram = true, rtr_tram_wire = true }
+local function modifiableOf(spec)
+	return spec == medianSpec and MODIFIABLE_MEDIAN or MODIFIABLE_RAMP
+end
 
 local function rampSpecFresh()
 	local saved = data
@@ -6730,8 +6734,9 @@ local function rampSpecFresh()
 	return spec
 end
 
-test("modifiable: exactly street, tram and catenary are changeable after placement, on the ramp and the median", function()
+test("modifiable: street, tram and catenary on the ramp, tram and catenary on the median, are changeable after placement", function()
 	for name, spec in pairs({ ramp = rampSpecFresh(), median = medianSpec }) do
+		local MODIFIABLE = modifiableOf(spec)
 		local found = {}
 		for _, prm in ipairs(spec.params) do
 			if MODIFIABLE[prm.key] then
@@ -6778,6 +6783,7 @@ test("modifiable: a build from stored params (hidden and engine-added keys inclu
 		local name, spec, build, hidden = c[1], c[2], c[3], c[4]
 		local before = placedParams(spec, hidden)
 		local first = build(copy(before))
+		local MODIFIABLE = modifiableOf(spec)
 		for _, prm in ipairs(spec.params) do
 			if MODIFIABLE[prm.key] then
 				for _, v in ipairs(prm.numbers) do
@@ -6843,6 +6849,7 @@ test("modifiable: a changed key that is missing or junk reads as the menu's init
 		ramp = { ramp, function(p) return script.updateFn(cap, p) end },
 		median = { medianSpec, function(p) return median.updateFn(medianCap, p) end } }) do
 		local spec, build = c[1], c[2]
+		local MODIFIABLE = modifiableOf(spec)
 		for _, prm in ipairs(spec.params) do
 			if MODIFIABLE[prm.key] then
 				local base = placedParams(spec)
@@ -6858,6 +6865,154 @@ test("modifiable: a changed key that is missing or junk reads as the menu's init
 		end
 		-- an empty set of params still builds
 		assert(#build({}).edgeLists > 0, name .. " empty params")
+	end
+end)
+
+------------------------------------------------------------------------
+-- Placed (rtr_placed = 1, ramp_geometry PLACED_KEY): the game script marks
+-- a placed ramp with one replacement; from then on every rebuild leaves the
+-- handed-over approach (and the median's side streets) out, since they are
+-- the world's streets and building them again collided with themselves
+-- (rtr130 2026-12-08). The rest of the build is the same.
+------------------------------------------------------------------------
+-- an edge list lying wholly at x <= 0: the flat approach
+local function isApproach(e)
+	for _, pair in ipairs(e.edges) do
+		if pair[1][1] > 1e-9 then return false end
+	end
+	return true
+end
+-- the edge lists but the approach, with their snap nodes dropped: what a
+-- placed build must keep of an unplaced one
+local function withoutApproach(r)
+	local t = {}
+	for _, e in ipairs(r.edgeLists) do
+		if not isApproach(e) then
+			local c = copy(e)
+			c.snapNodes = nil
+			t[#t + 1] = c
+		end
+	end
+	return t
+end
+-- the snap nodes on x = 0, z = 0 (the descent's start), as "x,y" strings
+local function snapsAtStart(r)
+	local t = {}
+	for _, e in ipairs(r.edgeLists) do
+		for _, i in ipairs(e.snapNodes or {}) do
+			local pt = e.edges[i + 1][1]
+			if math.abs(pt[1]) < 1e-9 and math.abs(pt[3]) < 1e-9 and not isApproach(e) then
+				t[#t + 1] = string.format("%.6f", pt[2])
+				local free = false
+				for _, j in ipairs(e.freeNodes or {}) do if j == i then free = true end end
+				assert(free, "a snapped start that is not free too")
+			end
+		end
+	end
+	table.sort(t)
+	return table.concat(t, " ")
+end
+
+test("placed: the mark reads 1 (number or string) only; nil, junk and other values are unplaced", function()
+	eq(rampGeo.PLACED_KEY, "rtr_placed", "key")
+	eq(rampGeo.placed({ rtr_placed = 1 }), true, "1")
+	eq(rampGeo.placed({ rtr_placed = "1" }), true, "'1'")
+	for _, v in ipairs({ 0, 2, "x", true, 0 / 0 }) do
+		eq(rampGeo.placed({ rtr_placed = v }), false, tostring(v))
+	end
+	eq(rampGeo.placed({}), false, "empty")
+	eq(rampGeo.placed(nil), false, "nil")
+	eq(rampGeo.placed("x"), false, "not a table")
+	eq(rampGeo.spec(defaultCap(), {}).placed, false, "spec without the key")
+	eq(rampGeo.spec(defaultCap(), { rtr_placed = 1 }).placed, true, "spec with it")
+end)
+
+test("placed: the handed-over approach is left out, each descent snaps (and frees) its start, the rest unchanged", function()
+	local cap = defaultCap()
+	local n = 0
+	for street = 1, 8 do
+		for count = 1, 3 do
+			for direction = 1, 2 do
+				local p = { rtr_street = street, rtr_count = count, rtr_direction = direction, rtr_tram = 2 }
+				local before = script.updateFn(cap, copy(p))
+				local q = copy(p)
+				q.rtr_placed = 1
+				local after = script.updateFn(cap, q)
+				local name = string.format("street %d count %d direction %d", street, count, direction)
+				local approaches = 0
+				for _, e in ipairs(before.edgeLists) do if isApproach(e) then approaches = approaches + 1 end end
+				assert(approaches >= count, name .. ": approaches before " .. approaches)
+				for _, e in ipairs(after.edgeLists) do assert(not isApproach(e), name .. ": an approach is left") end
+				eq(#after.edgeLists, #before.edgeLists - approaches, name .. " edge lists")
+				local ok, why = sameValue(withoutApproach(after), withoutApproach(before), name)
+				assert(ok, why)
+				-- one snapping start per street (all of them: each
+				-- handed-over approach left a street's node at x = 0)
+				local starts = snapsAtStart(after)
+				local k = 0
+				for _ in starts:gmatch("%S+") do k = k + 1 end
+				eq(k, #rampGeo.layout(rampGeo.spec(cap, q)).ys, name .. " snapping starts " .. starts)
+				eq(snapsAtStart(before), "", name .. " no snapping start before")
+				-- models and terrain stay as they were
+				local ok2, why2 = sameValue(after.models, before.models, name .. " models")
+				assert(ok2, why2)
+				local ok3, why3 = sameValue(after.subconstructions, before.subconstructions, name .. " subconstructions")
+				assert(ok3, why3)
+				n = n + 1
+			end
+		end
+	end
+	assert(n == 48, "cases " .. n)
+end)
+
+test("placed: a kept or depot-style approach is the construction's own and stays", function()
+	local cap = defaultCap()
+	for _, mode in ipairs({ 0, 2 }) do
+		local p = { rtr_approach_hand_over = mode, rtr_count = 2 }
+		local q = copy(p)
+		q.rtr_placed = 1
+		local ok, why = sameValue(script.updateFn(cap, q), script.updateFn(cap, p), "mode " .. mode)
+		assert(ok, why)
+	end
+end)
+
+test("placed: a changed street or tram on a placed ramp still leaves the approach out", function()
+	local cap = defaultCap()
+	for street = 1, 8 do
+		for tram = 1, 4 do
+			local r = script.updateFn(cap, { rtr_placed = 1, rtr_street = street, rtr_tram = tram, rtr_tram_wire = 2 })
+			assert(#r.edgeLists > 0, "no edges")
+			for _, e in ipairs(r.edgeLists) do assert(not isApproach(e), "street " .. street .. " tram " .. tram) end
+		end
+	end
+end)
+
+test("placed: the median leaves out its approach and side streets, keeps the body, the ground under the side streets and the models", function()
+	for _, entry in ipairs({ 2, 4, 6 }) do
+		for _, tram in ipairs({ 1, 3 }) do
+			local p = { rtr_median_entry = entry, rtr_tram = tram }
+			local before = median.updateFn(medianCap, copy(p))
+			local q = copy(p)
+			q.rtr_placed = 1
+			local after = median.updateFn(medianCap, q)
+			local name = "entry " .. entry .. " tram " .. tram
+			local lay = medianGeo.layout(medianGeo.spec(medianCap, q), q)
+			local sides = 0
+			for _, e in ipairs(before.edgeLists) do
+				if e.params.type == lay.side.ref and #e.snapNodes == 0 then sides = sides + 1 end
+			end
+			assert(sides >= 2, name .. ": side streets before " .. sides)
+			for _, e in ipairs(after.edgeLists) do
+				assert(not isApproach(e), name .. ": approach left")
+				assert(not (e.params.type == lay.side.ref and #e.snapNodes == 0), name .. ": side street left")
+			end
+			eq(#after.edgeLists, #before.edgeLists - sides - 1, name .. " edge lists")
+			local ok, why = sameValue(after.subconstructions, before.subconstructions, name .. " terrain")
+			assert(ok, why)
+			local ok2, why2 = sameValue(after.models, before.models, name .. " models")
+			assert(ok2, why2)
+			eq(snapsAtStart(after), "0.000000", name .. " the descent snaps its start")
+		end
 	end
 end)
 
