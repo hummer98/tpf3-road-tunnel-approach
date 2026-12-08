@@ -6692,10 +6692,11 @@ local function edgeTypes(r)
 	return table.concat(t, ",")
 end
 
-test("modifiable: a changed street or tram rebuilds as a fresh build with those params; the hidden keys carry over", function()
+test("modifiable: a build from stored params (hidden and engine-added keys included) equals a fresh build; every option shows in the edges", function()
 	local cap = defaultCap()
 	local cases = {
-		{ "ramp", rampSpecFresh(), function(p) return script.updateFn(cap, p) end, { rtr_approach_hand_over = 2 } },
+		{ "ramp", rampSpecFresh(), function(p) return script.updateFn(cap, p) end, {} },
+		{ "ramp depot style", rampSpecFresh(), function(p) return script.updateFn(cap, p) end, { rtr_approach_hand_over = 2 } },
 		{ "ramp kept", rampSpecFresh(), function(p) return script.updateFn(cap, p) end, { rtr_approach_hand_over = 0 } },
 		{ "median", medianSpec, function(p) return median.updateFn(medianCap, p) end, {} },
 	}
@@ -6729,6 +6730,37 @@ test("modifiable: a changed street or tram rebuilds as a fresh build with those 
 		assert(ok, why)
 	end
 	assert(n >= 2 * (8 + 4 + 2), "cases: " .. n)
+end)
+
+-- The handed-over flat approach stays where it was when the ramp is
+-- rebuilt (only the ramp is rebuilt), so with one street its ends must not
+-- move with the street or the tram. They do move with two or three
+-- streets (the spacing follows the width), the known limit.
+local function approachEnds(r)
+	local t = {}
+	for _, e in ipairs(r.edgeLists) do
+		if e.freeNodes and #e.freeNodes > 0 then
+			for _, pair in ipairs(e.edges) do
+				local x, y, z = pair[1][1], pair[1][2], pair[1][3]
+				if math.max(x, 0) <= 1e-9 then
+					t[#t + 1] = string.format("%.6f,%.6f,%.6f", x, y, z)
+				end
+			end
+		end
+	end
+	table.sort(t)
+	return table.concat(t, " ")
+end
+
+test("modifiable: with one street the approach's ends stay put whatever the street or tram", function()
+	local cap = defaultCap()
+	local ref = approachEnds(script.updateFn(cap, { rtr_street = 1 }))
+	assert(ref ~= "", "no handed-over approach found")
+	for street = 1, 8 do
+		for tram = 1, 4 do
+			eq(approachEnds(script.updateFn(cap, { rtr_street = street, rtr_tram = tram })), ref, "street " .. street .. " tram " .. tram)
+		end
+	end
 end)
 
 test("modifiable: a changed key that is missing or junk reads as the menu's initial setting", function()

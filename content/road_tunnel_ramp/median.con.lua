@@ -103,7 +103,8 @@ return {
 			-- the ramp's own edges are part of the construction, so the street
 			-- upgrade tool cannot reach them (the user: 「道路改修ツールでは
 			-- どうしょうもない」). Only the ramp is rebuilt; the handed-over
-			-- approach and side streets are ordinary streets and keep their type.
+			-- approach and side streets are ordinary streets, not rebuilt with it
+			-- (the user: 「側道は...ケアいらない」).
 			postConstructionModifiable = true,
 		},
 		{

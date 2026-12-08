@@ -96,8 +96,11 @@ Start a new game with this mod.
 
 Street type, Tram track and Catenary can be changed after placement:
 click the placed ramp and use its settings button. Only the ramp itself
-is rebuilt; the flat approach is an ordinary street once built, so change
-it with the street tool if needed (not yet checked in the game).
+is rebuilt; the flat approach is an ordinary street once built. Change its
+street with the street tool, and its tram track with the base game's tram
+track tool. With parallel streets a new width moves the carriageways, so
+the approaches built before no longer meet them (not yet checked in the
+game).
 
 The steepest grade with Normal is about 1.5 × depth / length (16 m over
 100 m = 24%). Shallow and Gentle are closer to a straight slope with a small
@@ -254,7 +257,9 @@ coping's outer edge + half the side street):
 
 Centre street, Tram track and Catenary can be changed after placement,
 as on the full-width ramp. The side streets and the centre's flat approach
-are ordinary streets once built and are not part of the change (not yet
+are ordinary streets once built and are not part of the change. A centre
+of another width moves the walls and the copings, so the side streets
+built before no longer sit against them; rebuild them if needed (not yet
 checked in the game).
 
 Checked in the game with the test tool: placing the approach (every entry,
@@ -427,7 +432,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 地面の縦断勾配 | −20〜+20%、1% 刻み。トンネルへ向かって上る地面が＋（下る地面は−） | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み。トンネルを向いて右側が高いと＋（左側が高いと−） | 0% |
 
-道路種類・トラム線路・架線は、置いた後でも変えられます。置いたランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路なので、必要なら道路のツールで変えてください（ゲームでは未確認）。
+道路種類・トラム線路・架線は、置いた後でも変えられます。置いたランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路です。道路の種類は道路のツールで、トラムの線路はバニラのトラム線路のツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります（ゲームでは未確認）。
 
 標準での最大勾配は、およそ 1.5 × 深さ ÷ 長さ です（深さ 16 m・長さ 100 m で 24%）。ゆるい・なだらかは直線に近く、両端にわずかな勾配の段差があります。急・非常に急は両端を長く平らに保ち、中央を急にします。
 
@@ -482,7 +487,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 地面の縦断勾配 | −20〜+20%、1% 刻み | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み | 0% |
 
-中央の道・トラム線路・架線は、全幅のランプと同じく、置いた後でも変えられます。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません（ゲームでは未確認）。
+中央の道・トラム線路・架線は、全幅のランプと同じく、置いた後でも変えられます。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません。幅の違う中央の道に変えると擁壁と笠石の位置が動き、前に敷いた側道と合わなくなるので、必要なら側道を敷き直してください（ゲームでは未確認）。
 
 ゲームで（試験用のツールで）確認したもの：進入路を置けること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って置き、分かれ目と合流を引くこと、左側通行、傾斜地。
 

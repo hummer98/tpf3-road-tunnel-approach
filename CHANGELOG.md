@@ -16,7 +16,8 @@ The first public release is 1.0.0 (`revision` 10000).
   placed ramp, which rebuilds the ramp with the new setting. The street
   tool cannot change or upgrade the ramp's own streets. Only the ramp is
   rebuilt; the flat approach and the median's side streets are ordinary
-  streets once built and are left as they are.
+  streets once built and are not rebuilt with it (change them with the
+  street and tram track tools). Not yet checked in the game.
 
 ## [1.2.3] - 2026-12-05
 
