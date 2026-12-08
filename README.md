@@ -94,6 +94,11 @@ Start a new game with this mod.
 | Ground slope along | −20% to +20% in 1% steps: rise of the ground toward the tunnel (negative = it falls toward the tunnel) | 0% |
 | Ground slope across | −20% to +20% in 1% steps: rise of the ground to the right when facing the tunnel (negative = the left side is higher) | 0% |
 
+Street type, Tram track and Catenary can be changed after placement:
+click the placed ramp and use its settings button. Only the ramp itself
+is rebuilt; the flat approach is an ordinary street once built, so change
+it with the street tool if needed (not yet checked in the game).
+
 The steepest grade with Normal is about 1.5 × depth / length (16 m over
 100 m = 24%). Shallow and Gentle are closer to a straight slope with a small
 step at both ends; Steep and Very steep keep the ends flat for longer and
@@ -246,6 +251,11 @@ coping's outer edge + half the side street):
 | Slope curvature | Shallow, Gentle, Normal, Steep, Very steep | Normal |
 | Ground slope along | −20% to +20% in 1% steps | 0% |
 | Ground slope across | −20% to +20% in 1% steps | 0% |
+
+Centre street, Tram track and Catenary can be changed after placement,
+as on the full-width ramp. The side streets and the centre's flat approach
+are ordinary streets once built and are not part of the change (not yet
+checked in the game).
 
 Checked in the game with the test tool: placing the approach (every entry,
 centre and wall), cars on the centre and on the side streets; the side
@@ -417,6 +427,8 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 地面の縦断勾配 | −20〜+20%、1% 刻み。トンネルへ向かって上る地面が＋（下る地面は−） | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み。トンネルを向いて右側が高いと＋（左側が高いと−） | 0% |
 
+道路種類・トラム線路・架線は、置いた後でも変えられます。置いたランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路なので、必要なら道路のツールで変えてください（ゲームでは未確認）。
+
 標準での最大勾配は、およそ 1.5 × 深さ ÷ 長さ です（深さ 16 m・長さ 100 m で 24%）。ゆるい・なだらかは直線に近く、両端にわずかな勾配の段差があります。急・非常に急は両端を長く平らに保ち、中央を急にします。
 
 傾斜地では、配置カーソルの下の「地面の勾配」の2つの値を、2つの地面の勾配の設定にそのまま入れます。擁壁・笠石・ポータル天蓋がその勾配に沿い、天蓋の脇と先の地面もその勾配に合わせて土手を作ります。ポータルの位置は、その勾配から（ポータル天蓋の低い側の端で）測ったトンネルの上の土の厚さで決まります。道路そのものは接続先の道路と同じ高さで水平のままなので、勾配を入れたときは手前の道路にも接続点から擁壁と笠石が付き、その間の地面を道路の高さまで削るか盛ります。ランプの深さで潜りきれないほど急な下り坂では、下り坂全体が切り通しのままになり、ポータル天蓋と、坑口から 30 m 先までのトンネルの上の地面は、底のトンネルより上に保たれます（天蓋が短いときは、その先を板のない盛土にします）。擁壁・笠石・土手は掘割の始まりから天蓋まで盛土として上がっていきます（急な坂ほど大きな盛土になるので、そういう地面には長いか深いランプが向いています）。
@@ -469,6 +481,8 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 勾配カーブ | ゆるい・なだらか・標準・急・非常に急 | 標準 |
 | 地面の縦断勾配 | −20〜+20%、1% 刻み | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み | 0% |
+
+中央の道・トラム線路・架線は、全幅のランプと同じく、置いた後でも変えられます。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません（ゲームでは未確認）。
 
 ゲームで（試験用のツールで）確認したもの：進入路を置けること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って置き、分かれ目と合流を引くこと、左側通行、傾斜地。
 

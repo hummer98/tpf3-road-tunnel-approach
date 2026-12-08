@@ -9,6 +9,15 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+### Added
+- **Street and tram can be changed after placement** (Road Tunnel
+  Approach and Median Tunnel Approach): Street type (the median's Centre
+  street), Tram track and Catenary now show in the settings window of a
+  placed ramp, which rebuilds the ramp with the new setting. The street
+  tool cannot change or upgrade the ramp's own streets. Only the ramp is
+  rebuilt; the flat approach and the median's side streets are ordinary
+  streets once built and are left as they are.
+
 ## [1.2.3] - 2026-12-05
 
 ### Fixed
