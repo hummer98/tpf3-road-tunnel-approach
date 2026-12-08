@@ -65,7 +65,9 @@ grep -F '[road_tunnel_ramp] placed mark:' <Steam>/userdata/<your id>/3493540/loc
 - 並べられなかったときは 1 行出し、済みの印を付けない（次の読み込みでまた試す）。
 - 印の後は、置いたときと同じく、トラム線路の片側処理が続く。
 
-`placed_scan`・`placed_backlog` はゲームスクリプトの state にあり、GUI の状態の `tf3ctl eval` からは読めない。読む口は、下の `placed_scan.lua`（世界の建設物の印を直接読む）とログ。
+`placed_scan`・`placed_backlog`・`placed_mark_tried` はゲームスクリプトの state にあり、GUI の状態の `tf3ctl eval` からも、`eval --gs`（probe 自身のスクリプトの state で動く）からも読めない。読む口は、下の `placed_scan.lua`（世界の建設物の印を直接読む）とログ（`on load` の行の N と K）。
+
+`placed_scan` が 1 になるのは並べ終えたときで、印が付いたかは見ない。保存すると、そのセーブでは並べ直さない。印のイベントが届かなかったランプは `placed_scan.lua` の `needing` に残るので、e2e はログの N と、数秒後の `needing` が 0 かを合わせて見る。保存せずに読み込み直すと、並べ直す。
 
 ログ（印の要るものが 1 基も無いときは出ない）:
 
@@ -77,6 +79,7 @@ grep -F -e '[road_tunnel_ramp] placed mark: on load' -e '[road_tunnel_ramp] tram
 | 行 | 意味 |
 |---|---|
 | `placed mark: on load, N without the mark, sent for it one at a time (K not again: ...)` | 印の要るもの N 基を送る。K 基は前に送って印が残らなかったので送らない。セーブに 1 回だけ出る |
+| `placed mark: on load, M constructions looked at in S s` | 並べて調べるのに 2 秒以上かかった（建設物の多い世界）。それより速ければ出ない |
 | `placed mark: on load, constructions do not list (...)` | ゲームスクリプトの状態では建設物を並べられなかった（`forEachEntityWithComponent` は GUI の状態でしか測っていない）。印の付け直しはしない。ほかは 1.3.1 と同じ。Lua の状態ごとに 1 行 |
 | `tram approach: subscriptions not renewed: ...` | 購読を消せず、購読し直さなかった。印の付け直しもしない |
 | `tram approach: subscribe failed: ...` | 購読し直しが途中で失敗した。消して、次の `update` でやり直す |

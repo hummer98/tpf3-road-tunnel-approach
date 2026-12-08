@@ -1294,6 +1294,27 @@ test("load: a mark the scan sent that did not stay is not sent at a later scan; 
 	eq(listOf(markIds(fapi.sent)), "{201}", "the number only"); eq(#lines, 0, "quiet")
 end)
 
+test("load: a scan that raises half-way is one line in its Lua state, not one per update; a slow one says how long", function()
+	local d, fapi, newState, run, lines = scriptWith(rampsWorld(2))
+	local st = newState()
+	local realTried = placed.tried
+	placed.tried = function() error("half-way") end
+	local ok, err = pcall(function() for _ = 1, 4 do run(d.update, {}, st, 1) end end)
+	placed.tried = realTried
+	assert(ok, tostring(err))
+	eq(#lines, 1, "one line"); assert(lines[1]:find("on load: ", 1, true) and lines[1]:find("half-way", 1, true), lines[1])
+	eq(st.s.placed_scan, nil, "not noted as done")
+	-- a scan of two seconds or more: one line with the count and the time
+	d, fapi, newState, run, lines = scriptWith(rampsWorld(2))
+	local realTime, t = os.time, 100
+	os.time = function() t = t + 3; return t end
+	ok, err = pcall(run, d.update, {}, newState(), 1)
+	os.time = realTime
+	assert(ok, tostring(err))
+	eq(#lines, 2, "the time and the load line")
+	assert(lines[1]:find("2 constructions looked at in 3 s", 1, true), lines[1])
+end)
+
 test("load: an engine that does not list constructions is one line, the rest as before", function()
 	for _, how in ipairs({ "missing", "raises" }) do
 		local w = world({ params = { rtr_tram = 3, rtr_side = 1 } })

@@ -401,7 +401,9 @@ local function queuedIds(s)
 	end
 	return out
 end
+local SCAN_SLOW = 2 -- s (os.time): a world with many constructions
 local function scan(state)
+	local started = os.time()
 	local ids = {}
 	local ok, err = pcall(function()
 		if api.engine.forEachEntityWithComponent == nil then error("no forEachEntityWithComponent") end
@@ -436,6 +438,8 @@ local function scan(state)
 	s[SCAN_KEY] = SCAN_DONE
 	s[BACKLOG_KEY] = #backlog > 0 and backlog or nil
 	writeState(state, s)
+	local took = os.time() - started
+	if took >= SCAN_SLOW then logMark(string.format("on load, %d constructions looked at in %d s", #ids, took)) end
 	-- (the count is for the e2e; nothing found is quiet)
 	if #backlog > 0 or skipped > 0 then
 		logMark(string.format("on load, %d without the mark, sent for it one at a time (%d not again: a mark sent before did not stay)",
@@ -467,7 +471,12 @@ local function feed(state)
 end
 local function backfill(state)
 	if state == nil then return end
-	if not scanFailed and readState(state)[SCAN_KEY] ~= SCAN_DONE then scan(state) end
+	if not scanFailed and readState(state)[SCAN_KEY] ~= SCAN_DONE then
+		-- (one that raises half-way is not done again in this Lua state, or
+		-- every update would log it)
+		local ok, err = pcall(scan, state)
+		if not ok then scanFailed = true; error(err, 0) end
+	end
 	feed(state)
 end
 

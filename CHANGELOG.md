@@ -10,11 +10,14 @@ The first public release is 1.0.0 (`revision` 10000).
 ## [Unreleased]
 
 ### Fixed
-- **Ramps in a save started with version 1.2 or earlier are now updated
-  automatically when the save is loaded**, so changing them in the settings
-  window no longer crashes the game. This happens once per save, one ramp at a
-  time, in the first seconds after loading. A ramp set to tram track on one
-  side then has the track trimmed to that side, as a new ramp does.
+- **Ramps in a save started with version 1.2 or earlier now get the placed
+  mark when the save is loaded**, so they no longer need to be removed and
+  placed again before changing them in the settings window. Such saves kept
+  the mod's old event list, so the 1.3 mark was never added there. The mod now
+  renews its events at every load and, in the first seconds of play after
+  loading, marks such ramps one at a time. A ramp whose tram track is set to
+  one side but still has it on both sides then has it trimmed, as a new ramp
+  does. Not yet checked in the game.
 
 ## [1.3.1] - 2026-12-08
 
