@@ -119,9 +119,9 @@ end
 -- The constructions a mark was sent for (the state's list), each by id
 -- and by place: a replacement may give the construction a new entity id
 -- [guess], and its build event must still tell a mark that did not stay
--- (sent again, it would loop) from one never sent. A build that shows the
--- mark there forgets the entry (M.forget), so a ramp placed later at the
--- same spot gets its own.
+-- (sent again, it would loop) from one never sent. The mark's callback on
+-- success, and a build that shows the mark there, forget the entry
+-- (M.forget), so a ramp placed later at the same spot gets its own.
 M.NEAR = 1 -- m: the same place
 
 local function origin(info)

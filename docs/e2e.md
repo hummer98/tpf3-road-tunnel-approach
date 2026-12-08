@@ -30,11 +30,11 @@ python3 ~/.local/share/Steam/userdata/51305447/3493540/local/mods/remote_probe_1
 | `fileName` | 建設物のファイル（`road_tunnel_ramp/ramp.con` か `median.con`） |
 | `rtr_placed` / `marked` | 印の値と、印が付いているか |
 | `rtr_approach_hand_over`, `rtr_street`, `rtr_tram` | 印の要否と建て直しに効くパラメータ |
-
-このスクリプトは建設物の `params` を読みます。MOD のスクリプトが印の要否を決めるときは `params_native` を先に読みます。2 つが食い違う場面は見つかっていません【推測】。食い違ったら（`marked` が false なのに建て直しで手前の道路が出ないなど）、`params_native` も読んで比べてください。
 | `frameRead`, `frozenEdges` | 建設物の位置を読めたか、建設物自身の辺の数 |
 | `starts[]` | 建設物の手元の座標で x ≈ 0, z ≈ 0 にある節（下り坂の始まり）ごとに、`node`・`y`・そこにつながる辺の一覧 `edges{edge, frozen, farX}`・`joined` |
 | `starts[].joined` | 建設物の辺でない辺のうち、向こうの端が手前（x < −1）にあるもの = 引き渡した手前の道路。建て直しのあとも、ここに辺があれば下り坂と手前の道路はつながっている |
+
+このスクリプトは建設物の `params` を読みます。MOD のスクリプトが印の要否を決めるときは `params_native` を先に読みます。2 つが食い違う場面は見つかっていません【推測】。食い違ったら（`marked` が false なのに建て直しで手前の道路が出ないなど）、`params_native` も読んで比べてください。
 
 ### 読み方 2: ログ
 

@@ -29,9 +29,10 @@
 -- The placed mark (road_tunnel_ramp/placed_mark.lua) goes the same way:
 -- the build event notes a construction without it (PLACED_KEY), update
 -- sends rtr_placed_mark, and its handler replaces the construction once
--- with the mark. That replacement's own build event then finds it marked
--- and notes the tram lay-again above; so a construction is laid again
--- after its mark, not before (the mark replacement leaves the handed-over
+-- with the mark. That replacement goes with playerInitiated false, so its
+-- build event is not read; the command's callback notes the tram lay-again
+-- above (by place) and forgets the sent mark; so a construction is laid
+-- again after its mark, not before (the mark replacement leaves the handed-over
 -- approach out, and the approach laid again stays). Where the mark is not
 -- made (the engine refuses, or it did not stay), the tram lay-again goes
 -- on without it and one line says so.
@@ -110,6 +111,9 @@ end
 local function noteLay(state, where, forgetCon, info)
 	local ok = pcall(function()
 		local s = readState(state)
+		-- (a state that does not read here would keep the note in this Lua
+		-- state only, which update may never see: a failure, so one line)
+		if s == fallback and state ~= nil then error("the state does not read") end
 		if forgetCon then placed.forget(s, forgetCon, info) end
 		if where then push(s, FOUND_KEY, { where }, FOUND_MAX, log) end
 		writeState(state, s)

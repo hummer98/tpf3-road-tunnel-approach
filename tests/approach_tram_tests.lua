@@ -812,6 +812,16 @@ test("placed mark script: a mark built without Right or Left forgets the tried e
 	eq(#fapi.sent, 2, "marked again"); eq(#lines, 0, "quiet")
 end)
 
+test("placed mark script: a state that does not read in the mark's callback is one line, not a silent loss", function()
+	local d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 3, rtr_side = 1 } }))
+	local st = newState()
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, placed.EVENT_NAME, { construction = 100 })
+	eq(#fapi.sent, 1, "the replacement"); eq(#lines, 0, "quiet")
+	st.get = function() error("not here") end
+	run(fapi.sent[1].cb, {}, true)
+	eq(#lines, 1, "one line"); assert(lines[1]:find("not noted", 1, true), lines[1])
+end)
+
 test("placed mark script: a mark event not sent, or a mark that raises, still lays the tram", function()
 	local w = world({ params = { rtr_tram = 3, rtr_side = 1 } })
 	local d, fapi, newState, run, lines = scriptWith(w)
