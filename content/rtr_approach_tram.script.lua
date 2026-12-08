@@ -303,10 +303,11 @@ local function mark(state, param)
 	writeState(state, s)
 	local proposal, why = placed.proposal(api, con, placed.marked(placed.rawParams(api, con, info)))
 	if not proposal then return without(why) end
-	-- (asked first, as the tram lay-again does: a refusal known here still
-	-- lets the tram be laid)
-	local refused = tram.verdict(api, proposal, nil)
-	if refused then return without("the engine refuses the replacement: " .. refused) end
+	-- (not asked first, as the tram lay-again is: makeProposalData takes
+	-- only a SimpleProposal and raised on this Proposal, so every mark was
+	-- taken as refused [measured 2026-12-08 E-20261208-rtr130b, build
+	-- 40456]; the command's answer below tells a refusal, and lays the tram
+	-- then too)
 	local ok, err = pcall(placed.send, api, proposal, function(success, msg)
 		if success then
 			-- (built: its build event is not the player's and never comes, so

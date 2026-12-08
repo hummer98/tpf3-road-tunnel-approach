@@ -66,6 +66,10 @@ end
 local function fakeApi(world)
 	local sent = {}
 	local api = { sent = sent, world = world }
+	-- (which tables are SimpleProposals: the engine's makeProposalData takes
+	-- only those and raises on the Proposal createProposalReplaceConstruction
+	-- gives [measured 2026-12-08 E-20261208-rtr130b, build 40456])
+	local simple = setmetatable({}, { __mode = "k" })
 	api.type = {
 		ComponentType = { BASE_EDGE = "BASE_EDGE", BASE_NODE = "BASE_NODE", CONSTRUCTION = "CONSTRUCTION",
 			BASE_EDGE_STREET = "BASE_EDGE_STREET", PLAYER_OWNED = "PLAYER_OWNED" },
@@ -75,10 +79,12 @@ local function fakeApi(world)
 		SimpleProposal = { new = function()
 			local store = { edgesToRemove = {}, edgesToAdd = {}, nodeConfigsToAdd = {}, nodeConfigsToRemove = {} }
 			local function copy(v) local c = {} for i, x in ipairs(v) do c[i] = x end return c end
-			return { streetProposal = setmetatable({}, {
+			local p = { streetProposal = setmetatable({}, {
 				__index = function(_, k) return store[k] and copy(store[k]) end,
 				__newindex = function(_, k, v) store[k] = copy(v) end,
 			}) }
+			simple[p] = true
+			return p
 		end },
 		-- (a segment marks a comp given whole: the engine raised on that, TC8)
 		SegmentAndEntity = { new = function()
@@ -147,8 +153,10 @@ local function fakeApi(world)
 				if not world.constructions[con] then error("no construction " .. tostring(con)) end
 				return { replace = con, params = deep(params), streetProposal = { edgesToAdd = {}, edgesToRemove = {} } }
 			end,
-			-- TC8: a new edge given a whole BASE_EDGE raised std::exception
+			-- TC8: a new edge given a whole BASE_EDGE raised std::exception;
+			-- anything but a SimpleProposal raises, with the engine's words
 			makeProposalData = function(p)
+				if not simple[p] then error("bad argument #2 to '?' (SimpleProposal expected, got Proposal)") end
 				for _, seg in ipairs(p.streetProposal.edgesToAdd) do
 					if seg.whole then error("std::exception") end
 				end
@@ -945,16 +953,6 @@ test("placed mark script: a mark that did not stay, refused or raising goes with
 	eq(#fapi.sent, 2, "no second mark, the tram laid instead")
 	assert(same(fapi.sent[2].cmd.proposal.streetProposal.edgesToRemove, { 10 }), "the approach laid again")
 	eq(#lines, 1, "one line"); assert(lines[1]:find("did not stay", 1, true), lines[1])
-	-- the engine refuses the replacement (asked first): one line, the tram laid
-	d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 3, rtr_side = 1 } }))
-	local real = fapi.engine.util.proposal.makeProposalData
-	fapi.engine.util.proposal.makeProposalData = function(p)
-		if p.replace then return { errorState = { critical = true, messages = { "Collision" } } } end
-		return real(p)
-	end
-	run(d.handleEvent, {}, newState(), "", tram.EVENT_ID, placed.EVENT_NAME, { construction = 100 })
-	eq(#fapi.sent, 1, "only the tram"); eq(fapi.sent[1].cmd.proposal.replace, nil, "not the mark")
-	eq(#lines, 1, "one line"); assert(lines[1]:find("refuses", 1, true) and lines[1]:find("Collision", 1, true), lines[1])
 	-- createProposalReplaceConstruction raises, no tram chosen: one line, nothing sent
 	d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 1 } }))
 	fapi.engine.util.proposal.createProposalReplaceConstruction = function() error("boom") end
@@ -978,6 +976,36 @@ test("placed mark script: a mark that did not stay, refused or raising goes with
 	eq(st.s.approach_tram_found[1].construction, 100, "the tram noted")
 	run(d.update, {}, st, 1)
 	eq(fapi.sent[#fapi.sent].cmd.name, tram.EVENT_NAME, "and its event sent")
+end)
+
+test("placed mark script: the mark's Proposal is sent without makeProposalData, which takes only a SimpleProposal", function()
+	-- E-20261208-rtr130b: makeProposalData raised on the Proposal of
+	-- createProposalReplaceConstruction and every mark was taken as refused
+	local d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 3, rtr_side = 1 } }))
+	local asked, real = {}, fapi.engine.util.proposal.makeProposalData
+	fapi.engine.util.proposal.makeProposalData = function(p, ...)
+		asked[#asked + 1] = p
+		return real(p, ...)
+	end
+	-- the stand-in raises as the engine did
+	local okR, errR = pcall(real, fapi.engine.util.proposal.createProposalReplaceConstruction(100, { rtr_placed = 1 }), nil)
+	assert(not okR and tostring(errR):find("SimpleProposal expected, got Proposal", 1, true), tostring(errR))
+	local st = newState()
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, placed.EVENT_NAME, { construction = 100 })
+	eq(#asked, 0, "the mark not asked first")
+	eq(#fapi.sent, 1, "the mark sent"); eq(fapi.sent[1].cmd.proposal.replace, 100, "the replacement")
+	eq(fapi.sent[1].cmd.proposal.params.rtr_placed, 1, "with the mark"); eq(fapi.sent[1].cmd.player, false, "not the player's")
+	eq(#lines, 0, "no \"refuses\" line")
+	-- refused in the command's answer instead: one line, the tram noted
+	run(fapi.sent[1].cb, { resultProposalData = { errorState = { critical = true, messages = { "Collision" } } } }, false)
+	eq(#lines, 1, "one line"); assert(lines[1]:find("refused", 1, true) and lines[1]:find("Collision", 1, true), lines[1])
+	eq(st.s.approach_tram_found[1].construction, 100, "the tram noted")
+	-- the tram lay-again still asks first, with its SimpleProposal
+	run(d.update, {}, st, 1)
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, tram.EVENT_NAME, fapi.sent[#fapi.sent].cmd.param)
+	assert(#asked >= 1, "the tram's way asked")
+	eq(fapi.sent[#fapi.sent].cmd.kind, "build", "the tram laid"); eq(fapi.sent[#fapi.sent].cmd.proposal.replace, nil, "not a replacement")
+	eq(#lines, 1, "still one line")
 end)
 
 -- The e2e scripts, with their placeholders filled, against the stand-in.

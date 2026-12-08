@@ -54,16 +54,22 @@ grep -F '[road_tunnel_ramp] placed mark:' ~/.local/share/Steam/userdata/51305447
 | `marked = false`、ログあり | 印の建て直しが断られた・送れなかった（理由はログの行）。ランプは印なしで、これまでどおり動く（設定ウィンドウの建て直しは通らないことがある） |
 | `marked = false`、ログなし | 印を送っていない（印の要らないランプか、建設の知らせが届いていない） |
 
+## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b【計測】、build 40456）
+
+- 印の建て直しは、事前に `makeProposalData` に聞けない。`createProposalReplaceConstruction` が返すのは Proposal で、`makeProposalData` は SimpleProposal しか受けず `bad argument #2 to '?' (SimpleProposal expected, got Proposal)` を出す（この回の MOD はこれを「断られた」と読み、印が 1 基も付かなかった。いまは聞かずに送り、成否は命令の callback で見る）。
+- 同じ置き換え（`rtr_placed = 1` を足した params）を `makeWorldBuildProposalCmd(p, nil, false, false)` で送ると、4 基とも通った（success、critical なし）。`playerInitiated = false` の置き換えで、所持金は変わらない。
+- 宣言していない `rtr_placed` のパラメータは、建て直しの後も残り、その後の設定ウィンドウと同じ置き換えも全部通った。
+- 証拠: ~/tf3_research/mod_keeper/rtr130b_20261208/data/（`mark_tpl.lua` が手で送った型）
+
 ## ゲームでは未確認のこと（【推測】）
 
 | こと | 読むもの |
 |---|---|
-| 印の建て直しが通る | `marked`、ログの行が無いこと |
-| 宣言していない `rtr_placed` のパラメータが建て直しの後も残る | `marked`（印の後に、設定ウィンドウで別の値に変えてから、もう一度読む） |
+| MOD のスクリプトが送る印の建て直しが通る（手で送った同じ置き換えは通った） | `marked`、ログの行が無いこと |
 | 建て直しで、引き渡した手前の道路と側道が消えずに残る | `starts[].joined` に辺があること、側道が残っていること（`frame`） |
 | 下り坂の端の節が、残った手前の道路の節につながる | `starts[].joined` |
 | 印の建て直しの callback が呼ばれ、そこから印の後のトラムの片側処理が予約される（印の建て直しの建設の知らせは playerInitiated が false で、スクリプトが読まない） | `rtr_tram` が 3（右）か 4（左）のランプで、手前の道路のトラム線路が選んだ側だけになること |
-| 印の建て直し（`playerInitiated = false`）が費用と土ぼこりを出さない | 印の前後の所持金、`frame` |
+| 印の建て直し（`playerInitiated = false`）が土ぼこりを出さない | `frame` |
 | 命令の callback の中からの state の書き込みが効く | 印が付いたとき・断られたときのどちらも、`rtr_tram` が 3 か 4 のランプで線路が選んだ側だけになること |
 | 設定ウィンドウでの建て直しが通る（印の付いたランプ。全幅のランプは道路の種類、中央のランプはトラム線路と架線を変える） | 建て直しの後に `placed_read.lua` で `marked` が true のままで、`starts[].joined` に辺があること。建て直しが断られたときはゲームの画面にエラーが出る（`frame`）。建て直しは、設定ウィンドウと同じ形の置き換え（params を写して上書き → createProposalReplaceConstruction → makeWorldBuildProposalCmd(p,nil,false,true)。gui/gui/construction/construction.tl 1281–1296、build 40456）を `eval` で送って起こす（rtr130 の e2e と同じ送り方。~/tf3_research/mod_keeper/rtr130_20261208/REPORT.md）。その前後をこの表の口で読む |
 | トラム線路の設定を変えた後の、手前の道路の線路 | `approach_lanes.lua` に手前の道路の辺（`starts[].joined`）と建設物の id を入れ、レーンごとの `TRAM` / `ELECTRIC_TRAM` を読む。README のとおり、なし→線路では線路は増えず、線路→なしでは残り、右か左にして両側に線路が残っていれば反対側だけ外れる |

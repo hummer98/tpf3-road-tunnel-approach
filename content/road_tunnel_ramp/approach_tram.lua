@@ -655,7 +655,10 @@ function M.makeProposal(api, plan, opts)
 end
 
 -- The engine's verdict on a proposal: nil when it takes it (no critical
--- error), else why (a raise, or the critical messages).
+-- error), else why (a raise, or the critical messages). A SimpleProposal
+-- only: makeProposalData raised on the Proposal of
+-- createProposalReplaceConstruction, which would read here as a refusal
+-- [measured 2026-12-08 E-20261208-rtr130b, build 40456].
 function M.verdict(api, proposal, context)
 	local ok, data = pcall(api.engine.util.proposal.makeProposalData, proposal, context)
 	if not ok then return "makeProposalData raised: " .. tostring(data) end
