@@ -80,7 +80,46 @@ local function writeState(state, s)
 	if not ok then log("the game-script state does not take the list: " .. tostring(err)) end
 end
 
+-- Adds items to a waiting list in s (one per construction: a second mark
+-- event would find the first one's mark not there yet and take it for
+-- one that did not stay); the oldest goes past max.
+local function push(s, key, items, max, what)
+	local q = type(s[key]) == "table" and s[key] or {}
+	local waiting = {}
+	for _, f in ipairs(q) do
+		if type(f) == "table" and f.construction then waiting[tonumber(f.construction)] = true end
+	end
+	for _, f in ipairs(items) do
+		if f.construction and waiting[f.construction] then
+		elseif #q >= max then
+			local old = table.remove(q, 1)
+			what("too many ramps waiting; " .. tostring(old.construction or "one") .. " dropped")
+			q[#q + 1] = f
+		else
+			q[#q + 1] = f
+		end
+		if f.construction then waiting[f.construction] = true end
+	end
+	if #q > 0 then s[key] = q end
+end
+
+-- The tram lay-again for the next update, where no build event notes it
+-- (the mark's own replacement, a mark that went wrong); quiet for a ramp
+-- without Right or Left (tram.plan). Whether the state takes a write from
+-- a command's callback is not measured.
+local function noteLay(state, where, forgetCon, info)
+	local ok = pcall(function()
+		local s = readState(state)
+		if forgetCon then placed.forget(s, forgetCon, info) end
+		if where then push(s, FOUND_KEY, { where }, FOUND_MAX, log) end
+		writeState(state, s)
+	end)
+	if not ok then log("construction " .. tostring(where and where.construction or forgetCon or "?") .. ": not noted, the track stays on both sides") end
+end
+
 -- 1. The build event: notes the constructions to lay the approach of.
+-- (param[4] is playerInitiated, construction.md: the mark's replacement is
+-- sent with false and so never comes here; its callback notes the tram.)
 local function onBuilt(state, param)
 	if type(param) ~= "table" and type(param) ~= "userdata" then return end
 	if try(function() return param[4] end) == false then return end
@@ -126,35 +165,14 @@ local function onBuilt(state, param)
 		if forgot then writeState(state, s) end
 		return
 	end
-	local function push(key, items, what)
-		local q = type(s[key]) == "table" and s[key] or {}
-		local waiting = {}
-		for _, f in ipairs(q) do
-			if type(f) == "table" and f.construction then waiting[tonumber(f.construction)] = true end
-		end
-		for _, f in ipairs(items) do
-			-- (one per construction: a second mark event would find the first
-			-- one's mark not there yet and take it for one that did not stay)
-			if f.construction and waiting[f.construction] then
-			elseif #q >= FOUND_MAX then
-				local old = table.remove(q, 1)
-				what("too many ramps waiting; " .. tostring(old.construction or "one") .. " dropped")
-				q[#q + 1] = f
-			else
-				q[#q + 1] = f
-			end
-			if f.construction then waiting[f.construction] = true end
-		end
-		if #q > 0 then s[key] = q end
-	end
-	push(FOUND_KEY, found, log)
-	push(placed.QUEUE_KEY, marks, logMark)
+	push(s, FOUND_KEY, found, FOUND_MAX, log)
+	push(s, placed.QUEUE_KEY, marks, placed.QUEUE_MAX, logMark)
 	writeState(state, s)
 end
 
 -- 2. update: the event for each noted construction (no callback), the
 -- marks' and the tram lay-agains'.
-local function sendQueue(state, key, max, name, what, fails)
+local function sendQueue(state, key, max, name, what, fails, onFail)
 	local s = readState(state)
 	local q = s[key]
 	if q == nil then return end
@@ -168,11 +186,14 @@ local function sendQueue(state, key, max, name, what, fails)
 		end)
 		if not ok then
 			what("construction " .. tostring(param.construction or "?") .. ": event not sent, " .. fails .. ": " .. tostring(err))
+			if onFail then onFail(param) end
 		end
 	end
 end
 local function sendFound(state)
-	sendQueue(state, placed.QUEUE_KEY, placed.QUEUE_MAX, placed.EVENT_NAME, logMark, "not marked")
+	-- (a mark not sent still lets the tram be laid: the tram list goes next)
+	sendQueue(state, placed.QUEUE_KEY, placed.QUEUE_MAX, placed.EVENT_NAME, logMark, "not marked",
+		function(param) noteLay(state, param) end)
 	sendQueue(state, FOUND_KEY, FOUND_MAX, tram.EVENT_NAME, log, "the track stays on both sides")
 end
 
@@ -283,20 +304,19 @@ local function mark(state, param)
 	local refused = tram.verdict(api, proposal, nil)
 	if refused then return without("the engine refuses the replacement: " .. refused) end
 	local ok, err = pcall(placed.send, api, proposal, function(success, msg)
-		if success then return end
-		logMark("construction " .. con .. ": the replacement refused, not marked:" .. msg)
-		-- (the tram lay-again for the next update, as a build event notes it:
-		-- whether the state takes a write from a callback is not measured)
-		if tram.choice(info.fileName, info.params) then
-			local okW = pcall(function()
-				local st = readState(state)
-				local q = type(st[FOUND_KEY]) == "table" and st[FOUND_KEY] or {}
-				q[#q + 1] = { construction = con }
-				st[FOUND_KEY] = q
-				writeState(state, st)
-			end)
-			if not okW then log("construction " .. con .. ": not noted after the refused mark, the track stays on both sides") end
+		if success then
+			-- (built: its build event is not the player's and never comes, so
+			-- the tram is noted here, by place, as the replacement may have a
+			-- new id [guess]; the tried entry goes, the mark has stayed)
+			local m, where = info.m, nil
+			if tram.choice(info.fileName, info.params) then
+				where = m and { x = m[13], y = m[14], z = m[15] } or { construction = con }
+			end
+			noteLay(state, where, con, info)
+			return
 		end
+		logMark("construction " .. con .. ": the replacement refused, not marked:" .. tostring(msg))
+		if tram.choice(info.fileName, info.params) then noteLay(state, { construction = con }) end
 	end)
 	if not ok then return without("not sent: " .. tostring(err)) end
 end
@@ -348,7 +368,12 @@ function data()
 				if not ok then log("error: " .. tostring(err)) end
 			elseif id == tram.EVENT_ID and name == placed.EVENT_NAME and type(param) == "table" then
 				local ok, err = pcall(mark, state, param)
-				if not ok then logMark("error: " .. tostring(err)) end
+				if not ok then
+					logMark("error: " .. tostring(err))
+					-- (the mark went wrong half-way: the tram still goes)
+					local okL, errL = pcall(lay, param)
+					if not okL then log("error: " .. tostring(errL)) end
+				end
 			end
 		end,
 	}

@@ -30,6 +30,8 @@ python3 ~/.local/share/Steam/userdata/51305447/3493540/local/mods/remote_probe_1
 | `fileName` | 建設物のファイル（`road_tunnel_ramp/ramp.con` か `median.con`） |
 | `rtr_placed` / `marked` | 印の値と、印が付いているか |
 | `rtr_approach_hand_over`, `rtr_street`, `rtr_tram` | 印の要否と建て直しに効くパラメータ |
+
+このスクリプトは建設物の `params` を読みます。MOD のスクリプトが印の要否を決めるときは `params_native` を先に読みます。2 つが食い違う場面は見つかっていません【推測】。食い違ったら（`marked` が false なのに建て直しで手前の道路が出ないなど）、`params_native` も読んで比べてください。
 | `frameRead`, `frozenEdges` | 建設物の位置を読めたか、建設物自身の辺の数 |
 | `starts[]` | 建設物の手元の座標で x ≈ 0, z ≈ 0 にある節（下り坂の始まり）ごとに、`node`・`y`・そこにつながる辺の一覧 `edges{edge, frozen, farX}`・`joined` |
 | `starts[].joined` | 建設物の辺でない辺のうち、向こうの端が手前（x < −1）にあるもの = 引き渡した手前の道路。建て直しのあとも、ここに辺があれば下り坂と手前の道路はつながっている |
@@ -58,6 +60,6 @@ grep -F '[road_tunnel_ramp] placed mark:' ~/.local/share/Steam/userdata/51305447
 | 宣言していない `rtr_placed` のパラメータが建て直しの後も残る | `marked`（印の後に、設定ウィンドウで別の値に変えてから、もう一度読む） |
 | 建て直しで、引き渡した手前の道路と側道が消えずに残る | `starts[].joined` に辺があること、側道が残っていること（`frame`） |
 | 下り坂の端の節が、残った手前の道路の節につながる | `starts[].joined` |
-| スクリプトの建て直しでも建設の知らせが来て、印の後にトラムの線路が敷かれる | `rtr_tram` が 1 のランプで、手前の道路にトラムの線路があること |
+| 印の建て直しの callback が呼ばれ、そこから印の後のトラムの片側処理が予約される（印の建て直しの建設の知らせは playerInitiated が false で、スクリプトが読まない） | `rtr_tram` が 3（右）か 4（左）のランプで、手前の道路のトラム線路が選んだ側だけになること |
 | 印の建て直し（`playerInitiated = false`）が費用と土ぼこりを出さない | 印の前後の所持金、`frame` |
-| 命令の callback の中からの state の書き込みが効く | 断られたときに、トラムの線路が敷かれること |
+| 命令の callback の中からの state の書き込みが効く | 印が付いたとき・断られたときのどちらも、`rtr_tram` が 3 か 4 のランプで線路が選んだ側だけになること |

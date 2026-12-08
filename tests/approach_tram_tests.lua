@@ -744,7 +744,7 @@ local function builtEvent(id, fileName)
 		{ errorState = { critical = false } }, { id }, true }
 end
 
-test("placed mark script: an unmarked build gets one mark (not the tram yet), its replacement then the tram", function()
+test("placed mark script: an unmarked build gets one mark (not the tram yet), its callback then the tram", function()
 	local w = world({ params = { rtr_tram = 3, rtr_side = 1 } })
 	local d, fapi, newState, run, lines = scriptWith(w)
 	local st = newState()
@@ -776,16 +776,65 @@ test("placed mark script: an unmarked build gets one mark (not the tram yet), it
 	eq(w.constructions[100].params.rtr_placed, nil, "the construction's own params not written")
 	assert(type(fapi.sent[2].cb) == "function", "with a callback")
 	eq(placed.tried(st.s, 100, nil), true, "noted as tried")
-	run(fapi.sent[2].cb, {}, true)
-	eq(#lines, 0, "quiet on the way")
-	-- the engine built it: the replacement's own build event (a new id) sees the mark
+	-- the engine built it (a new id): the callback notes the tram by place
+	-- and forgets the tried entry
 	w.constructions[101] = deep(w.constructions[100]); w.constructions[100] = nil
 	w.constructions[101].params.rtr_placed = 1
-	run(d.handleEvent, {}, st, "", "", "onPostBuildProposal", builtEvent(101))
-	eq(st.s[placed.QUEUE_KEY], nil, "no second mark")
-	eq(st.s.approach_tram_found[1].construction, 101, "now the tram")
-	eq(placed.tried(st.s, 100, nil), false, "the tried entry forgotten (same place)")
+	run(fapi.sent[2].cb, {}, true)
+	eq(#lines, 0, "quiet on the way")
+	eq(placed.tried(st.s, 100, nil), false, "the tried entry forgotten")
+	local f = st.s.approach_tram_found
+	eq(#f, 1, "the tram noted"); eq(f[1].x, 1000, "by place"); eq(f[1].y, 2000, "by place (y)")
+	-- the replacement's own build event is not the player's (param[4] =
+	-- playerInitiated false, as it was sent): nothing more from it
+	local ev = builtEvent(101); ev[4] = false
+	run(d.handleEvent, {}, st, "", "", "onPostBuildProposal", ev)
+	eq(st.s[placed.QUEUE_KEY], nil, "no second mark"); eq(#st.s.approach_tram_found, 1, "still one tram")
+	run(d.update, {}, st, 1)
+	eq(#fapi.sent, 3, "the tram event"); eq(fapi.sent[3].cmd.name, tram.EVENT_NAME, "the tram's")
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, tram.EVENT_NAME, fapi.sent[3].cmd.param)
+	assert(#fapi.sent >= 4, "the new construction found by place and its approach laid again")
+	eq(fapi.sent[4].cmd.kind, "build", "a build")
 	eq(#lines, 0, "quiet")
+end)
+
+test("placed mark script: a mark built without Right or Left forgets the tried entry and notes no tram", function()
+	local w = world({ params = { rtr_tram = 1 } })
+	local d, fapi, newState, run, lines = scriptWith(w)
+	local st = newState()
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, placed.EVENT_NAME, { construction = 100 })
+	eq(#fapi.sent, 1, "the replacement"); eq(placed.tried(st.s, 100, nil), true, "tried")
+	run(fapi.sent[1].cb, {}, true)
+	eq(placed.tried(st.s, 100, nil), false, "forgotten"); eq(st.s.approach_tram_found, nil, "no tram")
+	eq(#lines, 0, "quiet")
+	-- the same place built again later: marked again, not "did not stay"
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, placed.EVENT_NAME, { construction = 100 })
+	eq(#fapi.sent, 2, "marked again"); eq(#lines, 0, "quiet")
+end)
+
+test("placed mark script: a mark event not sent, or a mark that raises, still lays the tram", function()
+	local w = world({ params = { rtr_tram = 3, rtr_side = 1 } })
+	local d, fapi, newState, run, lines = scriptWith(w)
+	local st = newState()
+	run(d.handleEvent, {}, st, "", "", "onPostBuildProposal", builtEvent(100))
+	local realSend = fapi.cmd.sendCommand
+	fapi.cmd.sendCommand = function(cmd, cb)
+		if cmd.name == placed.EVENT_NAME then error("std::exception") end
+		return realSend(cmd, cb)
+	end
+	run(d.update, {}, st, 1)
+	eq(#lines, 1, "one line"); assert(lines[1]:find("not marked", 1, true), lines[1])
+	eq(#fapi.sent, 1, "the tram event in the same update"); eq(fapi.sent[1].cmd.name, tram.EVENT_NAME, "the tram's")
+	eq(fapi.sent[1].cmd.param.construction, 100, "for the construction")
+	-- the mark raising past its own guards: one line, and the tram laid
+	d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 3, rtr_side = 1 } }))
+	local realRead = placed.rawParams
+	placed.rawParams = function() error("boom") end
+	local ok, err = pcall(run, d.handleEvent, {}, newState(), "", tram.EVENT_ID, placed.EVENT_NAME, { construction = 100 })
+	placed.rawParams = realRead
+	assert(ok, tostring(err))
+	assert(#lines >= 1 and lines[1]:find("placed mark: error", 1, true), tostring(lines[1]))
+	assert(#fapi.sent >= 1 and fapi.sent[1].cmd.kind == "build" and not fapi.sent[1].cmd.proposal.replace, "the tram laid")
 end)
 
 test("placed mark script: no mark for other mods, refused builds, marked or kept ramps; the median gets one", function()
@@ -804,8 +853,8 @@ test("placed mark script: no mark for other mods, refused builds, marked or kept
 	eq(marksFor({ rtr_tram = 1 }, nil, MEDIAN), 1, "median")
 	local other = builtEvent(100); other[1].toAdd[1].fileName = "::/station/x.con"
 	eq(marksFor({ rtr_tram = 1 }, other), 0, "another mod's build")
-	local refused = builtEvent(100); refused[4] = false
-	eq(marksFor({ rtr_tram = 1 }, refused), 0, "a refused build")
+	local notPlayers = builtEvent(100); notPlayers[4] = false
+	eq(marksFor({ rtr_tram = 1 }, notPlayers), 0, "a build not the player's (playerInitiated false)")
 	local critical = builtEvent(100); critical[2].errorState.critical = true
 	eq(marksFor({ rtr_tram = 1 }, critical), 0, "a critical build")
 	eq(marksFor({}), 0, "empty params")
