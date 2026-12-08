@@ -29,7 +29,7 @@ A tunnel approach across a whole town street leaves no street for houses to fron
 - Centre street: two lanes for motor vehicles only (initial setting), Small Street, Country Road or One-Lane Highway.
 - The side streets are as long as the walls and the portal cover together, so they follow the ramp length, depth and slopes. Once built they are ordinary streets: the town builds houses on their outer side, none on the wall side.
 - **You draw the fork and the merge yourself.** I wanted this to be one piece that joins a four-lane street cleanly at both ends. I tried every way I could find and the game would not have it. Sorry: this part is yours to draw. Nothing joins the side streets to the road: draw an S-curve from the road out to each side street's near end, and join their far ends back past the portal cover. The street menu has the one-lane side street for this: **Side street (one-way, one sidewalk)**, with the small streets. Draw it the way its traffic runs and its sidewalk is on the right, the outside of the trench with right-hand traffic. (With entry 6 the side streets have two lanes; join them with an ordinary street.)
-- Tram track, catenary and the centre street can be changed after placement, as on the full-width ramp. The centre street can be changed to one no wider than the one placed; a wider one would reach the side streets, so the centre stays as placed. Narrowed, the ground freed beside the walls is graded from the copings up to the side streets.
+- Tram track, catenary and the centre street can be changed after placement, as on the full-width ramp. The centre street can be changed to any street whose walls and copings stay off the side streets; if one would reach them, the centre stays as placed. When it is narrowed, the ground freed beside the walls is graded from the copings up to the side streets, and the walls, copings and parapets start 3 m in from where the approach street meets the trench.
 - Tram track on the side streets: after placement, the Tram Track Tool can lay a track on the side streets, on the lane next to the sidewalk, with or without catenary. The Tram track setting itself lays none there.
 - Retaining wall, ramp length, approach length (30–50 m, room for the fork), depth, slope curvature, traffic side, traffic direction (highway centre) and ground slope as on the full-width ramp.
 
@@ -68,7 +68,7 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 - 中央の道：2車線の車専用（初期設定）、街道（小）、田舎道（小）、1車線高速道路。
 - 側道は擁壁とポータル天蓋を合わせた長さで建ち、ランプの長さ・深さ・勾配に合わせて伸び縮みします。建設後はふつうの道路になり、町は側道の外側に建物を建てます。擁壁の側には建ちません。
 - **分かれ目と合流は自分で引きます。**本当は、4車線の道の前後にそのままきれいにつながる、ひとまとまりの形にしたかったのですが、どうやってもできませんでした。すみませんが、ここは自分で引いてください。 側道はどこにもつながっていません。道路から各側道の手前の端へ S 字に道を引き、天蓋の先で遠い端どうしを道路に戻してください。そのための1車線の側道が、道路のメニューの「街道（小）」の並びにあります：**側道（片側歩道の一方通行）**。車の進む向きに引くと歩道が右に来て、右側通行では掘り割りの外側になります（入口 6 の側道は2車線なので、ふつうの道路でつないでください）。
-- トラム線路・架線・中央の道は、全幅のものと同じく、設置した後でも変えられます。中央の道は、設置したときより広くない道に変えられます。広い道は側道にぶつかるので、選んでも中央の道は設置したときのままです。狭めると、擁壁の脇に空いた地面は、笠石の脇から側道の高さまでならします。
+- トラム線路・架線・中央の道は、全幅のものと同じく、設置した後でも変えられます。中央の道は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。側道にぶつかる道を選んだときは、中央の道は設置したときのままです。狭めると、擁壁の脇に空いた地面は、笠石の脇から側道の高さまでならし、擁壁・笠石・壁高欄は手前の道路との継ぎ目から 3 m 奥で始まります。
 - 側道のトラム線路：設置した後で、トラム線路ツールで側道に線路を敷けます。線路は歩道の隣の車線に付き、架線のあり・なしを選べます。トラム線路の設定では、側道に線路は付きません。
 - 擁壁・ランプの長さ・手前の道路の長さ（30〜50 m。分かれ目を引く余地）・地下深度・勾配カーブ・通行区分・進行方向（中央が高速道路のとき）・地面の勾配は、全幅のものと同じです。
 

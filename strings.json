@@ -80,7 +80,7 @@
 		"rtr_descent_desc": "The descent of a road tunnel approach: the lanes of the chosen street, with narrow shoulders and without sidewalks. Pedestrians cannot use it.",
 		"rtr_median_ground_along_tooltip": "Slope of the ground along the ramp, in % rise toward the tunnel (negative when the ground falls toward it). The retaining walls, coping, portal cover, the banks beside them and the side streets follow this slope; the centre street stays level with the road it snaps to. The measured slope is shown under the build cursor.",
 		"rtr_median_street_name": "Centre street",
-		"rtr_median_street_tooltip": "The street that goes down into the tunnel, one of the full-width ramp's two-lane streets. Two lanes for motor vehicles only (initial setting) has no sidewalks. The highway is one-way (see Traffic direction). The flat approach becomes an ordinary street of yours; nothing is built beside the walls. After placement it can be changed to a street no wider than the one placed; a wider one would reach the side streets, so the centre stays as placed.",
+		"rtr_median_street_tooltip": "The street that goes down into the tunnel, one of the full-width ramp's two-lane streets. Two lanes for motor vehicles only (initial setting) has no sidewalks. The highway is one-way (see Traffic direction). The flat approach becomes an ordinary street of yours; nothing is built beside the walls. After placement it can be changed to any street whose walls and copings stay off the side streets; if one would reach them, the centre stays as placed.",
 		"rtr_median_direction_tooltip": "Only with the highway centre (one-way): whether its traffic goes down into the tunnel or comes up out of it. Ignored for two-way centres."
 	},
 	"ja": {
@@ -164,7 +164,7 @@
 		"rtr_descent_desc": "道路地下進入路の下り坂の車道。選んだ道路の車線に細い路肩が付き、歩道はありません。歩行者は通れません。",
 		"rtr_median_ground_along_tooltip": "ランプ方向の地面の勾配 (%)。トンネルへ向かって上る地面が＋、下る地面が−です。擁壁・笠石・ポータル天蓋と脇の盛土・切土、側道がこの勾配に沿います。中央の道は接続先の道路と同じ高さのままです。測った勾配は配置カーソルの下に表示されます。",
 		"rtr_median_street_name": "中央の道",
-		"rtr_median_street_tooltip": "トンネルへ下る道。全幅のランプの2車線の道から選びます。「2車線 車専用 歩道なし」（初期設定）には歩道がありません。高速道路は一方通行です（「進行方向」を見てください）。手前の平らな道路は、ふつうの道路として手放します。擁壁の脇には何も建ちません。設置した後は、設置したときより広くない道に変えられます。広い道は側道にぶつかるので、選んでも中央の道は設置したときのままです。",
+		"rtr_median_street_tooltip": "トンネルへ下る道。全幅のランプの2車線の道から選びます。「2車線 車専用 歩道なし」（初期設定）には歩道がありません。高速道路は一方通行です（「進行方向」を見てください）。手前の平らな道路は、ふつうの道路として手放します。擁壁の脇には何も建ちません。設置した後は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。側道にぶつかる道を選んだときは、中央の道は設置したときのままです。",
 		"rtr_median_direction_tooltip": "中央が高速道路（一方通行）のときだけ: その交通がトンネルへ下る向きか、トンネルから上ってくる向きかを選びます。対面通行の中央では使いません。"
 	},
 	"de": {

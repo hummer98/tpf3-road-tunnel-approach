@@ -264,11 +264,12 @@ coping's outer edge + half the side street):
 | Ground slope across | −20% to +20% in 1% steps | 0% |
 
 Tram track, Catenary and Centre street can be changed after placement,
-as on the full-width ramp. The Centre street can be changed to a street
-no wider than the one placed: the walls and the copings then stay off the
-side streets, and a narrower centre grades the ground it frees beside
-its walls from the copings to the side streets. A wider one would reach the side streets, so
-the centre stays as placed. The side streets and the
+as on the full-width ramp. The Centre street can be changed to any street
+whose walls and copings stay off the side streets; with a narrower
+centre, the ground it frees beside its walls is graded from the copings
+to the side streets, and the walls, copings and parapets start 3 m in
+from where the approach street meets the trench. If the chosen centre
+would reach the side streets, the centre stays as placed. The side streets and the
 centre's flat approach are ordinary streets once built and are not part
 of the change; on sloped ground the approach's walls stay beside it as
 placed.
@@ -501,7 +502,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 地面の縦断勾配 | −20〜+20%、1% 刻み | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み | 0% |
 
-トラム線路・架線・中央の道は、全幅のランプと同じく、設置した後でも変えられます。中央の道は、設置したときより広くない道に変えられます。擁壁と笠石は側道にぶつからず、狭めたときは、擁壁の脇に空いた地面を笠石の脇から側道の高さまでならします。広い道は側道にぶつかるので、選んでも中央の道は設置したときのままです。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません。傾斜地では、手前の道路の脇の擁壁も設置したときの位置のままです。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
+トラム線路・架線・中央の道は、全幅のランプと同じく、設置した後でも変えられます。中央の道は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。狭めたときは、擁壁の脇に空いた地面を笠石の脇から側道の高さまでならし、擁壁・笠石・壁高欄は、手前の道路との継ぎ目から 3 m 奥で始まります。側道にぶつかる道を選んだときは、中央の道は設置したときのままです。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません。傾斜地では、手前の道路の脇の擁壁も設置したときの位置のままです。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
 
 ゲームで（試験用のツールで）確認したもの：進入路を設置できること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。
 
