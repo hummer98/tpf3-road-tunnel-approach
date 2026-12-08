@@ -9,6 +9,8 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-08
+
 ### Added
 - **Street and tram can be changed after placement** (Road Tunnel
   Approach and Median Tunnel Approach): Street type (full-width ramp
