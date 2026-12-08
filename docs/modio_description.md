@@ -16,7 +16,7 @@ Snap it to the end of a street. It lays a flat approach street, the descent in a
 - Only the flat approach keeps the sidewalks: the descent into the tunnel has the same lanes with narrow shoulders and no sidewalks, and the retaining walls take that width, so the ramp is no wider.
 - Up to three streets side by side (a divided highway or 2+1 with the one-way highways).
 - Tram track: none, both outer lanes, or only the right or left lane, with or without catenary, on the approach, the descent and the tunnel stub alike.
-- Street type, tram track and catenary can be changed after placement: click the placed ramp and use its settings button. Only the ramp itself is rebuilt; the flat approach is an ordinary street once built and keeps its street type and its track (change them with the street tool and the base game's tram track tool). Ramps placed with a version before 1.3.0 cannot be changed this way: remove one and place it again.
+- Street type, tram track and catenary can be changed after placement: click the placed ramp and use its settings button. Only the ramp itself is rebuilt; the flat approach is an ordinary street once built and keeps its street type; a Tram track change does not lay track there (lay it with the Tram Track Tool) (not yet checked in the game).
 - Ramp length 40–100 m, approach length 4–50 m, underground depth 13–25 m in 0.5 m steps, slope curvature (five shapes), retaining wall 1.5 m (with a parapet) or 3.4 m, traffic side and direction.
 - Portal cover length 12–24 m (18 m initially; it starts 6 m in front of the portal). The mod setting **Initial portal cover length** picks the value new ramps start on.
 - Ground slope along and across (−20 to +20%): the walls, coping and cover follow sloped ground. The steepest grade of the settings and the measured slope of the ground under the cursor are shown under the build cursor.
@@ -29,15 +29,15 @@ A tunnel approach across a whole town street leaves no street for houses to fron
 - Centre street: two lanes for motor vehicles only (initial setting), Small Street, Country Road or One-Lane Highway.
 - The side streets are as long as the walls and the portal cover together, so they follow the ramp length, depth and slopes. Once built they are ordinary streets: the town builds houses on their outer side, none on the wall side.
 - **You draw the fork and the merge yourself.** I wanted this to be one piece that joins a four-lane street cleanly at both ends. I tried every way I could find and the game would not have it. Sorry: this part is yours to draw. Nothing joins the side streets to the road: draw an S-curve from the road out to each side street's near end, and join their far ends back past the portal cover. The street menu has the one-lane side street for this: **Side street (one-way, one sidewalk)**, with the small streets. Draw it the way its traffic runs and its sidewalk is on the right, the outside of the trench with right-hand traffic. (With entry 6 the side streets have two lanes; join them with an ordinary street.)
-- Tram track and catenary can be changed after placement, as on the full-width ramp. The centre street cannot: a centre of another width would move the walls off the side streets.
-- Tram track on the side streets: once the approach is built, the game's Tram Track Tool can lay a track on the side streets, on the lane next to the sidewalk, with or without catenary. The Tram track setting itself lays none there.
+- Tram track and catenary can be changed after placement, as on the full-width ramp. The centre street's type cannot be changed: a centre of another width would move the walls off the side streets (not yet checked in the game).
+- Tram track on the side streets: after placement, the Tram Track Tool can lay a track on the side streets, on the lane next to the sidewalk, with or without catenary. The Tram track setting itself lays none there (not yet checked in the game).
 - Retaining wall, ramp length, approach length (30–50 m, room for the fork), depth, slope curvature, traffic side, traffic direction (highway centre) and ground slope as on the full-width ramp.
 
 ### Notes
 
 - Start a new game with this mod.
 - Removing it from a save with placed ramps gives a warning: the ramps, the median's side streets, the streets with a tram track and the cars-only street are this mod's constructions and street types.
-- Checked in the game with test tools: placing both constructions, cars on the centre and the side streets, the side streets' length, and the fork and the merge drawn with the menu's side street. Not yet checked: placing it and drawing the fork and the merge by hand with the game's own build menu and road tool, left-hand traffic, the median on sloped ground, changing the settings of a placed ramp, and the game's Tram Track Tool on the side streets.
+- Checked in the game with test tools: placing both constructions, cars on the centre and the side streets, the side streets' length, and the fork and the merge drawn with the menu's side street. Not yet checked: placing it and drawing the fork and the merge by hand with the game's own build menu and road tool, left-hand traffic, the median on sloped ground, changing the settings of a placed ramp, and the Tram Track Tool on the side streets.
 
 Credits: the ramp's shape (the descent's curve, the portal position, the retaining walls, their top, the portal cover and the terrain cut) follows Railway Tunnel Approach by Enivia (mod.io 6497196), rescaled for roads. Thank you, Enivia. The code and the wall meshes are this mod's own; the walls use the base game's light concrete.
 
@@ -55,7 +55,7 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 - 歩道が残るのは手前の平らな道路だけです。トンネルへの下り坂は、同じ車線に細い路肩が付いた歩道のない道路になり、その幅は擁壁にあてるので、ランプの幅は広がりません。
 - 3本まで並べられます（一方通行の高速道路で、上下線のそろった道路や 2+1）。
 - トラム線路：なし・各方向の外側の車線・右か左の車線だけ。架線のあり・なし。手前の道路・下り坂・底のトンネルの全部に通します。
-- 道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類と線路はそのまま残ります（道路のツールと、バニラのトラム線路のツールで変えてください）。v1.3.0 より前に設置したランプは、この方法では変えられません。撤去して設置し直してください。
+- 道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類は残ります。トラム線路の設定を変えても手前の道路には線路が付かないので、トラム線路ツールで敷いてください（ゲームでは未確認）。
 - ランプの長さ 40〜100 m、手前の道路の長さ 4〜50 m、地下深度 13〜25 m（0.5 m 刻み）、勾配カーブ（5種類）、擁壁 1.5 m（壁高欄付き）か 3.4 m、通行区分、進行方向。
 - ポータル天蓋の長さ 12〜24 m（初期設定 18 m。天蓋は坑口の 6 m 手前から始まります）。MOD の設定「天蓋の長さの初期値」で、新しく設置するときの値を選べます。
 - 地面の縦断・横断勾配（−20〜+20%）：傾斜地で擁壁・笠石・天蓋が地面に沿います。いまの設定での最大勾配と、カーソルの下の地面の勾配を、配置カーソルの下に出します。
@@ -68,15 +68,15 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 - 中央の道：2車線の車専用（初期設定）、街道（小）、田舎道（小）、1車線高速道路。
 - 側道は擁壁とポータル天蓋を合わせた長さで建ち、ランプの長さ・深さ・勾配に合わせて伸び縮みします。建設後はふつうの道路になり、町は側道の外側に建物を建てます。擁壁の側には建ちません。
 - **分かれ目と合流は自分で引きます。**本当は、4車線の道の前後にそのままきれいにつながる、ひとまとまりの形にしたかったのですが、どうやってもできませんでした。すみませんが、ここは自分で引いてください。 側道はどこにもつながっていません。道路から各側道の手前の端へ S 字に道を引き、天蓋の先で遠い端どうしを道路に戻してください。そのための1車線の側道が、道路のメニューの「街道（小）」の並びにあります：**側道（片側歩道の一方通行）**。車の進む向きに引くと歩道が右に来て、右側通行では掘り割りの外側になります（入口 6 の側道は2車線なので、ふつうの道路でつないでください）。
-- トラム線路・架線は、全幅のものと同じく、設置した後でも変えられます。中央の道は変えられません（幅が変わると擁壁が側道からずれるため）。
-- 側道のトラム線路：進入路を建てたあとで、ゲームのトラム線路ツールで側道に線路を敷けます。線路は歩道の隣の車線に付き、架線のあり・なしを選べます。トラム線路の設定では、側道に線路は付きません。
+- トラム線路・架線は、全幅のものと同じく、設置した後でも変えられます。中央の道の種類は、幅が変わると擁壁が側道からずれるので、変えられません（ゲームでは未確認）。
+- 側道のトラム線路：設置した後で、トラム線路ツールで側道に線路を敷けます。線路は歩道の隣の車線に付き、架線のあり・なしを選べます。トラム線路の設定では、側道に線路は付きません（ゲームでは未確認）。
 - 擁壁・ランプの長さ・手前の道路の長さ（30〜50 m。分かれ目を引く余地）・地下深度・勾配カーブ・通行区分・進行方向（中央が高速道路のとき）・地面の勾配は、全幅のものと同じです。
 
 ### 注意
 
 - 新しいゲームで始めてください。
 - ランプを設置したセーブからこの MOD を外すと警告が出ます。ランプ、中央の地下進入路の側道、トラムの線路付きの道路、車専用の道路は、この MOD の建設物と道路だからです。
-- ゲームで（試験用のツールで）確認したもの：2つの建設物を設置できること、中央と側道を車が通ること、側道の長さ、メニューの側道で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って設置し、分かれ目と合流を引くこと、左側通行、傾斜地での中央の地下進入路、設置したランプの設定の変更、側道へのゲームのトラム線路ツール。
+- ゲームで（試験用のツールで）確認したもの：2つの建設物を設置できること、中央と側道を車が通ること、側道の長さ、メニューの側道で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って設置し、分かれ目と合流を引くこと、左側通行、傾斜地での中央の地下進入路、設置したランプの設定の変更、側道へのトラム線路ツール。
 
 クレジット：ランプの形（降り方の曲線、ポータルの位置、擁壁、笠石、ポータル天蓋、地形の掘り下げ）は Enivia さんの Railway Tunnel Approach（mod.io 6497196）にならって道路向けに作り直しました。Enivia さん、ありがとうございます。コードと擁壁のメッシュはこの MOD のもので、擁壁の素材はバニラの明るいコンクリートを使います。
 

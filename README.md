@@ -94,25 +94,22 @@ Start a new game with this mod.
 | Ground slope along | −20% to +20% in 1% steps: rise of the ground toward the tunnel (negative = it falls toward the tunnel) | 0% |
 | Ground slope across | −20% to +20% in 1% steps: rise of the ground to the right when facing the tunnel (negative = the left side is higher) | 0% |
 
-Street type, Tram track and Catenary can be changed after placement:
-click the placed ramp and use its settings button. Only the ramp itself
-is rebuilt; the flat approach is an ordinary street once built and keeps
-its street type. Change its street with the street tool, and its tram
-track with the base game's tram track tool. Right after placement the
-mod rebuilds the ramp once by itself to mark it as placed, so that later
-rebuilds leave the approach out. With parallel streets a new width moves
-the carriageways, so the approaches built before no longer meet them
-(not yet checked in the game).
+Street type, Tram track and Catenary can be changed after placement (not
+yet checked in the game): click the placed ramp and use its settings
+button. Only the ramp itself is rebuilt; the flat approach is an
+ordinary street once built and keeps its street type. Change its street
+with the street tool, and its tram track with the Tram Track Tool. Right
+after placement the mod rebuilds the ramp once by itself to mark it as
+placed, so that later rebuilds leave the approach out. With parallel
+streets a new width moves the carriageways, so the approaches built
+before no longer meet them (not yet checked in the game).
 
-- Ramps placed with a version before 1.3.0 carry no mark: a change in
-  their settings window cannot be built. To change one, remove it and
-  place it again.
 - A Tram track change does not lay the approach's track. From None to
-  Both, Right or Left, lay the track on the approach with the tram track
-  tool. From a track to None, the approach keeps its track; remove it
+  Both, Right or Left, lay the track on the approach with the Tram Track
+  Tool. From a track to None, the approach keeps its track; remove it
   there if it is not wanted. Only when Right or Left is chosen and the
   approach still has the track on both sides does the mod take the other
-  side's track off, as it does after placement. The tram track tool lays
+  side's track off, as it does after placement. The Tram Track Tool lays
   the track on both sides; for Right or Left, lay it first, then build
   the ramp once more from its settings window.
 
@@ -263,19 +260,18 @@ coping's outer edge + half the side street):
 | Underground depth | 13–25 m in 0.5 m steps | 16 m |
 | Traffic direction | Into tunnel / Out of tunnel; the highway centre only | Into tunnel |
 | Traffic side | Right-hand / Left-hand: set it to your game's driving side; it sets which way each side street runs, so the sidewalk is on the outside | Right-hand |
-| Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp. The side streets get none from this setting; lay it on them afterwards with the game's Tram Track Tool | None |
+| Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp. The side streets get none from this setting; lay it on them after placement with the Tram Track Tool (not yet checked in the game) | None |
 | Catenary | Yes / No, as on the full-width ramp | Yes |
 | Slope curvature | Shallow, Gentle, Normal, Steep, Very steep | Normal |
 | Ground slope along | −20% to +20% in 1% steps | 0% |
 | Ground slope across | −20% to +20% in 1% steps | 0% |
 
 Tram track and Catenary can be changed after placement, as on the
-full-width ramp. The Centre street cannot: a centre of another width
-would move the walls and the copings off the side streets. The side
-streets and the centre's flat approach are ordinary streets once built
-and are not part of the change (not yet checked in the game). Ramps
-placed before 1.3.0 and the approach's track work as on the full-width
-ramp (see above).
+full-width ramp. The Centre street's type cannot be changed: a centre of
+another width would move the walls and the copings off the side streets.
+The side streets and the centre's flat approach are ordinary streets
+once built and are not part of the change (not yet checked in the game).
+The approach's track works as on the full-width ramp (see above).
 
 Checked in the game with the test tool: placing the approach (every entry,
 centre and wall), cars on the centre and on the side streets; the side
@@ -284,7 +280,7 @@ and the merge drawn with the menu's Side street type; side streets laid as
 S-curves from a street's end out to 12–16 m over 15–40 m, and a merge of
 two one-lane side streets into a Medium Street. Not yet checked: placing it
 and drawing the fork and the merge by hand with the game's own build menu
-and road tool, left-hand traffic, sloped ground, the game's Tram Track Tool on the side streets.
+and road tool, left-hand traffic, sloped ground, the Tram Track Tool on the side streets.
 
 ## Compatibility
 
@@ -326,7 +322,7 @@ and road tool, left-hand traffic, sloped ground, the game's Tram Track Tool on t
 | `content/road_tunnel_ramp/median.con.lua` | The Median Tunnel Approach construction: build-menu entry and parameters |
 | `content/road_tunnel_ramp/median.script.lua` | Its `updateFn`: reads the menu and the tunnel resource, and builds with `median_geometry.lua` |
 | `content/road_tunnel_ramp/median_geometry.lua` | The median's layout: the centre street choices, the entry table (side street types), where the side streets lie, and the result (the ramp body plus the side streets); no engine access |
-| `content/road_tunnel_ramp/streets/` | The side streets (one and two lanes, sidewalk left / right; the one-lane right one also in the street menu) and their hidden tram copies (`median_*_tram`, `median_*_tram_electrified`, for the game's Tram Track Tool), the invisible wall-side decoration that keeps house plots off the trench side, and the full-width ramp's cars-only street |
+| `content/road_tunnel_ramp/streets/` | The side streets (one and two lanes, sidewalk left / right; the one-lane right one also in the street menu) and their hidden tram copies (`median_*_tram`, `median_*_tram_electrified`, for the Tram Track Tool), the invisible wall-side decoration that keeps house plots off the trench side, and the full-width ramp's cars-only street |
 | `content/road_tunnel_ramp/placed_mark.lua` | The mark a placed ramp gets (`rtr_placed`): which builds need it, the marked parameters and the one replacement the game script sends; no engine access of its own (the script hands in `api`) |
 | `tools/e2e/placed_read.lua` | A read-only `tf3ctl eval` script that reads a placed ramp's mark and how its descent meets the approach (see [docs/e2e.md](docs/e2e.md)) |
 | `content/road_tunnel_ramp/grade.lua` | Pure helpers for the cursor lines (steepest grade of the settings, ground slope fit, formatting), no engine access |
@@ -449,10 +445,9 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 地面の縦断勾配 | −20〜+20%、1% 刻み。トンネルへ向かって上る地面が＋（下る地面は−） | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み。トンネルを向いて右側が高いと＋（左側が高いと−） | 0% |
 
-道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はバニラのトラム線路のツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります（ゲームでは未確認）。
+道路種類・トラム線路・架線は、設置した後でも変えられます（ゲームでは未確認）。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります（ゲームでは未確認）。
 
-- v1.3.0 より前に設置したランプには印がありません。設定ウィンドウで変えると、建設できません。変えたいときは、撤去して設置し直してください。
-- トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路のツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。トラム線路のツールは両側に線路を敷くので、右か左にするときは、線路を敷いてから、設定ウィンドウでもう一度ランプを建て直してください。
+- トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路ツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。トラム線路ツールは両側に線路を敷くので、右か左にするときは、線路を敷いてから、設定ウィンドウでもう一度ランプを建て直してください。
 
 標準での最大勾配は、およそ 1.5 × 深さ ÷ 長さ です（深さ 16 m・長さ 100 m で 24%）。ゆるい・なだらかは直線に近く、両端にわずかな勾配の段差があります。急・非常に急は両端を長く平らに保ち、中央を急にします。
 
@@ -501,15 +496,15 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 地下深度 | 13〜25 m、0.5 m 刻み | 16 m |
 | 進行方向 | トンネルへ下る／トンネルから上る。中央が高速道路のときだけ | トンネルへ下る |
 | 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。各側道の向きが決まり、歩道が外側になります | 右側通行 |
-| トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道にはこの設定では付きません。建てたあとで、ゲームのトラム線路ツールで敷きます | なし |
+| トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道にはこの設定では付きません。設置した後で、トラム線路ツールで敷きます（ゲームでは未確認） | なし |
 | 架線 | あり／なし（全幅のランプと同じ） | あり |
 | 勾配カーブ | ゆるい・なだらか・標準・急・非常に急 | 標準 |
 | 地面の縦断勾配 | −20〜+20%、1% 刻み | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み | 0% |
 
-トラム線路・架線は、全幅のランプと同じく、設置した後でも変えられます。中央の道は変えられません（幅が変わると擁壁と笠石が側道からずれるため）。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません（ゲームでは未確認）。v1.3.0 より前に設置したものと、手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
+トラム線路・架線は、全幅のランプと同じく、設置した後でも変えられます。中央の道の種類は変えられません（幅が変わると擁壁と笠石が側道からずれるため）。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません（ゲームでは未確認）。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
 
-ゲームで（試験用のツールで）確認したもの：進入路を設置できること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って設置し、分かれ目と合流を引くこと、左側通行、傾斜地、側道へのゲームのトラム線路ツール。
+ゲームで（試験用のツールで）確認したもの：進入路を設置できること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。まだ確認していないもの：ゲームの建設メニューと道路のツールを手で使って設置し、分かれ目と合流を引くこと、左側通行、傾斜地、側道へのトラム線路ツール。
 
 ### 互換性
 
