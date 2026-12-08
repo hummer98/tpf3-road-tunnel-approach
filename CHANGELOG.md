@@ -18,6 +18,12 @@ The first public release is 1.0.0 (`revision` 10000).
   rebuilt; the flat approach and the median's side streets are ordinary
   streets once built and are not rebuilt with it (change them with the
   street and tram track tools). Not yet checked in the game.
+- **Tram track on the side streets** (Median Tunnel Approach): the game's
+  Tram Track Tool can now be used on the side streets after the approach
+  is built. Each side street has a tram version with the track on the
+  lane next to its sidewalk, with or without catenary, and otherwise the
+  same lanes, sidewalk and look. The Tram track setting itself still lays
+  no track on the side streets.
 
 ## [1.2.3] - 2026-12-05
 
