@@ -26,11 +26,22 @@
 -- Only failures are logged; nothing to do (no track chosen, Both, already
 -- one side) is silent.
 --
+-- The placed mark (road_tunnel_ramp/placed_mark.lua) goes the same way:
+-- the build event notes a construction without it (PLACED_KEY), update
+-- sends rtr_placed_mark, and its handler replaces the construction once
+-- with the mark. That replacement's own build event then finds it marked
+-- and notes the tram lay-again above; so a construction is laid again
+-- after its mark, not before (the mark replacement leaves the handed-over
+-- approach out, and the approach laid again stays). Where the mark is not
+-- made (the engine refuses, or it did not stay), the tram lay-again goes
+-- on without it and one line says so.
+--
 -- By hand (tf3ctl script-event road_tunnel_ramp rtr_approach_tram
 -- '{"construction": ID}'): the same step 3 for a placed one; dry_run = 1
 -- asks the engine (makeProposalData) instead and logs its verdict.
 
 local tram = require "road_tunnel_ramp::/road_tunnel_ramp/approach_tram.lua"
+local placed = require "road_tunnel_ramp::/road_tunnel_ramp/placed_mark.lua"
 
 local TAG = "[road_tunnel_ramp] "
 local BUILD_EVENT = "onPostBuildProposal"
@@ -39,6 +50,9 @@ local FOUND_MAX = 8 -- a build places one; more is a stuck list
 
 local function log(msg)
 	print(TAG .. "tram approach: " .. msg)
+end
+local function logMark(msg)
+	print(TAG .. "placed mark: " .. msg)
 end
 
 local function try(fn)
@@ -78,57 +92,88 @@ local function onBuilt(state, param)
 	end
 	-- (most builds stop here: no construction of this mod)
 	if #ours == 0 then return end
-	local found, seen = {}, {}
+	local found, marks, seen = {}, {}, {}
+	local s = readState(state)
+	local forgot = false
+	-- what a construction of this mod needs after its build: the mark
+	-- first (placed_mark.needs), then the tram lay-again
+	local function sort(fileName, params, info, where)
+		if placed.needs(fileName, params) then
+			marks[#marks + 1] = where
+		else
+			if placed.isPlaced(params) and placed.forget(s, where.construction, info) then forgot = true end
+			if tram.choice(fileName, params) then found[#found + 1] = where end
+		end
+	end
 	local made = list(try(function() return param[3] end))
 	for _, e in ipairs(made) do
 		local id = tonumber(e)
 		local info = id and not seen[id] and tram.constructionInfo(api, id)
-		if info and tram.choice(info.fileName, info.params) then
+		if info and tram.kindOf(info.fileName) then
 			seen[id] = true
-			found[#found + 1] = { construction = id }
+			sort(info.fileName, info.params, info, { construction = id })
 		end
 	end
-	if #made == 0 then
+	if next(seen) == nil then
 		-- the made entities do not read: where the construction stands
 		for _, ce in ipairs(ours) do
 			local params = tram.plainParams(try(function() return ce.construction.params end))
 			local m = tram.matrix16(try(function() return ce.transf end))
-			if m and tram.choice(tostring(ce.fileName), params) then
-				found[#found + 1] = { x = m[13], y = m[14], z = m[15] }
+			if m then sort(tostring(ce.fileName), params, { m = m }, { x = m[13], y = m[14], z = m[15] }) end
+		end
+	end
+	if #found == 0 and #marks == 0 then
+		if forgot then writeState(state, s) end
+		return
+	end
+	local function push(key, items, what)
+		local q = type(s[key]) == "table" and s[key] or {}
+		local waiting = {}
+		for _, f in ipairs(q) do
+			if type(f) == "table" and f.construction then waiting[tonumber(f.construction)] = true end
+		end
+		for _, f in ipairs(items) do
+			-- (one per construction: a second mark event would find the first
+			-- one's mark not there yet and take it for one that did not stay)
+			if f.construction and waiting[f.construction] then
+			elseif #q >= FOUND_MAX then
+				local old = table.remove(q, 1)
+				what("too many ramps waiting; " .. tostring(old.construction or "one") .. " dropped")
+				q[#q + 1] = f
+			else
+				q[#q + 1] = f
 			end
+			if f.construction then waiting[f.construction] = true end
 		end
+		if #q > 0 then s[key] = q end
 	end
-	if #found == 0 then return end
-	local s = readState(state)
-	local q = type(s[FOUND_KEY]) == "table" and s[FOUND_KEY] or {}
-	for _, f in ipairs(found) do
-		if #q >= FOUND_MAX then
-			local old = table.remove(q, 1)
-			log("too many ramps waiting; " .. tostring(old.construction or "one") .. " dropped")
-		end
-		q[#q + 1] = f
-	end
-	s[FOUND_KEY] = q
+	push(FOUND_KEY, found, log)
+	push(placed.QUEUE_KEY, marks, logMark)
 	writeState(state, s)
 end
 
--- 2. update: the event for each noted construction (no callback).
-local function sendFound(state)
+-- 2. update: the event for each noted construction (no callback), the
+-- marks' and the tram lay-agains'.
+local function sendQueue(state, key, max, name, what, fails)
 	local s = readState(state)
-	local q = s[FOUND_KEY]
+	local q = s[key]
 	if q == nil then return end
-	s[FOUND_KEY] = nil
+	s[key] = nil
 	writeState(state, s)
 	if type(q) ~= "table" then return end
-	for k = 1, math.min(#q, FOUND_MAX) do
+	for k = 1, math.min(#q, max) do
 		local param = q[k]
 		local ok, err = pcall(function()
-			api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd(tram.SCRIPT, tram.EVENT_ID, tram.EVENT_NAME, param))
+			api.cmd.sendCommand(api.cmd.makeScriptingSendEventCmd(tram.SCRIPT, tram.EVENT_ID, name, param))
 		end)
 		if not ok then
-			log("construction " .. tostring(param.construction or "?") .. ": event not sent, the track stays on both sides: " .. tostring(err))
+			what("construction " .. tostring(param.construction or "?") .. ": event not sent, " .. fails .. ": " .. tostring(err))
 		end
 	end
+end
+local function sendFound(state)
+	sendQueue(state, placed.QUEUE_KEY, placed.QUEUE_MAX, placed.EVENT_NAME, logMark, "not marked")
+	sendQueue(state, FOUND_KEY, FOUND_MAX, tram.EVENT_NAME, log, "the track stays on both sides")
 end
 
 -- One approach edge's lay-again (plan with one edge): the ways in turn.
@@ -203,13 +248,66 @@ local function lay(param)
 	end
 end
 
+-- 3b. The mark event: replaces the construction once with the mark
+-- (placed_mark.lua). What it costs when it goes wrong is only the old
+-- way (a rebuild from the settings window is refused), so every failure
+-- is one line and the tram lay-again goes on without the mark.
+local function mark(state, param)
+	local con = tonumber(param.construction)
+	if not con and tonumber(param.x) and tonumber(param.y) then
+		local near = tram.constructionNear(api, tonumber(param.x), tonumber(param.y), tonumber(param.z))
+		con = near and near.entity
+		if not con then
+			return logMark(string.format("no ramp found at %.1f, %.1f; not marked", tonumber(param.x), tonumber(param.y)))
+		end
+	end
+	if not con then return logMark("event without a construction; nothing done") end
+	local info = tram.constructionInfo(api, con)
+	if not info then return logMark("construction " .. con .. " does not read; not marked") end
+	-- (marked meanwhile, or not ours: nothing to do)
+	if not placed.needs(info.fileName, info.params) then return end
+	local function without(why)
+		logMark("construction " .. con .. ": " .. why .. "; not marked, a rebuild from the settings window may be refused")
+		if tram.choice(info.fileName, info.params) then lay({ construction = con }) end
+	end
+	local s = readState(state)
+	-- (sent once already and it did not stay: sending it again would go
+	-- round for ever)
+	if placed.tried(s, con, info) then return without("the mark sent before did not stay") end
+	placed.noteTried(s, con, info)
+	writeState(state, s)
+	local proposal, why = placed.proposal(api, con, placed.marked(placed.rawParams(api, con, info)))
+	if not proposal then return without(why) end
+	-- (asked first, as the tram lay-again does: a refusal known here still
+	-- lets the tram be laid)
+	local refused = tram.verdict(api, proposal, nil)
+	if refused then return without("the engine refuses the replacement: " .. refused) end
+	local ok, err = pcall(placed.send, api, proposal, function(success, msg)
+		if success then return end
+		logMark("construction " .. con .. ": the replacement refused, not marked:" .. msg)
+		-- (the tram lay-again for the next update, as a build event notes it:
+		-- whether the state takes a write from a callback is not measured)
+		if tram.choice(info.fileName, info.params) then
+			local okW = pcall(function()
+				local st = readState(state)
+				local q = type(st[FOUND_KEY]) == "table" and st[FOUND_KEY] or {}
+				q[#q + 1] = { construction = con }
+				st[FOUND_KEY] = q
+				writeState(state, st)
+			end)
+			if not okW then log("construction " .. con .. ": not noted after the refused mark, the track stays on both sides") end
+		end
+	end)
+	if not ok then return without("not sent: " .. tostring(err)) end
+end
+
 -- Subscribed from update only, asking the engine whether this load has the
 -- subscriptions (state:hasEventSubscriptions), as the base game's
 -- landmarks.script.tl does from update [source]; never from handleEvent,
 -- where subscribeToEvent hit "Assertion '!m_betweenChanges' failed"
 -- [measured 2026-11-23, the median branch's 4f71da0]. The Lua flag is the
 -- fallback only where the engine cannot say.
-local EVENTS = { BUILD_EVENT, tram.EVENT_NAME }
+local EVENTS = { BUILD_EVENT, tram.EVENT_NAME, placed.EVENT_NAME }
 local subscribed, failLogged = false, false
 local function engineHasSubscriptions(state)
 	local ok, has = pcall(function() return state:hasEventSubscriptions() end)
@@ -248,6 +346,9 @@ function data()
 			elseif id == tram.EVENT_ID and name == tram.EVENT_NAME and type(param) == "table" then
 				local ok, err = pcall(lay, param)
 				if not ok then log("error: " .. tostring(err)) end
+			elseif id == tram.EVENT_ID and name == placed.EVENT_NAME and type(param) == "table" then
+				local ok, err = pcall(mark, state, param)
+				if not ok then logMark("error: " .. tostring(err)) end
 			end
 		end,
 	}
