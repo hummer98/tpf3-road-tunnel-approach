@@ -6639,6 +6639,124 @@ test("approach min: grade.lua falls back to ug_require when require fails, as ge
 end)
 
 ------------------------------------------------------------------------
+-- Settings changeable after placement (postConstructionModifiable): the
+-- street and the tram on both the full-width ramp and the median, nothing
+-- else. Changing one in the settings window rebuilds the construction
+-- from its stored params with that key changed (gui construction.tl
+-- createProposalReplaceConstruction), so the rebuild must be the same as
+-- a fresh build with those params, hidden keys included.
+------------------------------------------------------------------------
+local MODIFIABLE = { rtr_street = true, rtr_tram = true, rtr_tram_wire = true }
+
+local function rampSpecFresh()
+	local saved = data
+	data = false
+	assert(loadfile(root .. "/content/road_tunnel_ramp/ramp.con.lua"))()
+	local spec = data()
+	data = saved
+	return spec
+end
+
+test("modifiable: exactly street, tram and catenary are changeable after placement, on the ramp and the median", function()
+	for name, spec in pairs({ ramp = rampSpecFresh(), median = medianSpec }) do
+		local found = {}
+		for _, prm in ipairs(spec.params) do
+			if MODIFIABLE[prm.key] then
+				eq(prm.postConstructionModifiable, true, name .. " " .. prm.key)
+				found[prm.key] = true
+			else
+				eq(prm.postConstructionModifiable, nil, name .. " " .. prm.key .. " stays fixed")
+			end
+		end
+		for key in pairs(MODIFIABLE) do assert(found[key], name .. ": " .. key .. " missing") end
+	end
+end)
+
+-- The params a placed construction holds: every menu key at a value
+-- (not the initial one, so a dropped key would show), the hidden ones the
+-- mod or the e2e may have set, and a key the engine adds.
+local function placedParams(spec, extra)
+	local p = { seed = 12345 }
+	for _, prm in ipairs(spec.params) do
+		p[prm.key] = prm.numbers[prm.defaultIndex % #prm.numbers + 1]
+	end
+	-- a two-way street, so every tram option differs (on a one-way
+	-- street "both" and one side are the same lane)
+	p.rtr_street = 2
+	for k, v in pairs(extra or {}) do p[k] = v end
+	return p
+end
+local function edgeTypes(r)
+	local t = {}
+	for _, e in ipairs(r.edgeLists) do t[#t + 1] = tostring(e.params.type) end
+	return table.concat(t, ",")
+end
+
+test("modifiable: a changed street or tram rebuilds as a fresh build with those params; the hidden keys carry over", function()
+	local cap = defaultCap()
+	local cases = {
+		{ "ramp", rampSpecFresh(), function(p) return script.updateFn(cap, p) end, { rtr_approach_hand_over = 2 } },
+		{ "ramp kept", rampSpecFresh(), function(p) return script.updateFn(cap, p) end, { rtr_approach_hand_over = 0 } },
+		{ "median", medianSpec, function(p) return median.updateFn(medianCap, p) end, {} },
+	}
+	local n = 0
+	for _, c in ipairs(cases) do
+		local name, spec, build, hidden = c[1], c[2], c[3], c[4]
+		local before = placedParams(spec, hidden)
+		local first = build(copy(before))
+		for _, prm in ipairs(spec.params) do
+			if MODIFIABLE[prm.key] then
+				for _, v in ipairs(prm.numbers) do
+					local after = copy(before)
+					after[prm.key] = v
+					local fresh = copy(after)
+					fresh.seed = nil
+					local ok, why = sameValue(build(after), build(fresh), name .. " " .. prm.key .. "=" .. v)
+					assert(ok, why)
+					if v ~= before[prm.key] then
+						-- every option shows in the edges' types (street
+						-- templates or their tram copies)
+						assert(edgeTypes(build(after)) ~= edgeTypes(first), name .. " " .. prm.key .. "=" .. v .. " changes nothing")
+					end
+					n = n + 1
+				end
+			end
+		end
+		-- the stored params are not changed by a build
+		local held = copy(before)
+		build(held)
+		local ok, why = sameValue(held, before, name .. " params")
+		assert(ok, why)
+	end
+	assert(n >= 2 * (8 + 4 + 2), "cases: " .. n)
+end)
+
+test("modifiable: a changed key that is missing or junk reads as the menu's initial setting", function()
+	local cap = defaultCap()
+	local ramp = rampSpecFresh()
+	for name, c in pairs({
+		ramp = { ramp, function(p) return script.updateFn(cap, p) end },
+		median = { medianSpec, function(p) return median.updateFn(medianCap, p) end } }) do
+		local spec, build = c[1], c[2]
+		for _, prm in ipairs(spec.params) do
+			if MODIFIABLE[prm.key] then
+				local base = placedParams(spec)
+				local initial = copy(base)
+				initial[prm.key] = prm.numbers[prm.defaultIndex]
+				for _, junk in ipairs({ false, "x", 0 / 0 }) do
+					local p = copy(base)
+					if junk == false then p[prm.key] = nil else p[prm.key] = junk end
+					local ok, why = sameValue(build(p), build(initial), name .. " " .. prm.key .. " " .. tostring(junk))
+					assert(ok, why)
+				end
+			end
+		end
+		-- an empty set of params still builds
+		assert(#build({}).edgeLists > 0, name .. " empty params")
+	end
+end)
+
+------------------------------------------------------------------------
 -- The flat approach's tram track Right / Left: laid again after the build
 -- with the other side's track off (tests/approach_tram_tests.lua)
 ------------------------------------------------------------------------

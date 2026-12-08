@@ -84,6 +84,12 @@ return {
 			},
 			numbers = { 1, 2, 3, 4, 5, 6, 7, 8 },
 			defaultIndex = 3,
+			-- Changeable after placement (the construction's settings button):
+			-- the ramp's own edges are part of the construction, so the street
+			-- upgrade tool cannot reach them (the user: 「道路改修ツールでは
+			-- どうしょうもない」). Only the ramp is rebuilt; the handed-over
+			-- approach and side streets are ordinary streets and keep their type.
+			postConstructionModifiable = true,
 		},
 		{
 			key = "rtr_length",
@@ -199,6 +205,8 @@ return {
 			values = { _("rtr_tram_none"), _("rtr_tram_both"), _("rtr_tram_right"), _("rtr_tram_left") },
 			numbers = { 1, 2, 3, 4 },
 			defaultIndex = 1,
+			-- Changeable after placement, for the same reason as rtr_street.
+			postConstructionModifiable = true,
 		},
 		{
 			-- The track's catenary: with it the base game's electric trams,
@@ -211,6 +219,8 @@ return {
 			values = { _("rtr_tram_wire_yes"), _("rtr_tram_wire_no") },
 			numbers = { 1, 2 },
 			defaultIndex = 1,
+			-- Changeable after placement, for the same reason as rtr_street.
+			postConstructionModifiable = true,
 		},
 		{
 			-- The vertical profile mixes a straight line with a smoothstep
