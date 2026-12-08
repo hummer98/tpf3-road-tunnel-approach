@@ -24,13 +24,27 @@ The first public release is 1.0.0 (`revision` 10000).
   would move the walls off the side streets. If the mark cannot be
   made, a line starting `[road_tunnel_ramp] placed mark:` goes to the
   game's log and the ramp works as before without the settings change.
-  Not yet checked in the game.
+  Ramps placed with an earlier version carry no mark: remove one and
+  place it again to change its settings. A Tram track change does not
+  lay or take up the flat approach's track (lay it there with the tram
+  track tool); only when Right or Left is chosen and the approach still
+  has the track on both sides does the mod take the other side off, as
+  after placement. Not yet checked in the game.
 - **Tram track on the side streets** (Median Tunnel Approach): the game's
   Tram Track Tool can now be used on the side streets after the approach
   is built. Each side street has a tram version with the track on the
   lane next to its sidewalk, with or without catenary, and otherwise the
   same lanes, sidewalk and look. The Tram track setting itself still lays
   no track on the side streets.
+
+### Changed
+- After a build, the game script (the mark and the tram lay-again)
+  falls back to finding the ramp by its place whenever none of the built entities reads as this mod's
+  construction (before: only when the build event listed no entities).
+- An approach whose chosen side has no track (only the other side has,
+  as after a Right to Left change) is left as it is without a line in
+  the game's log; the line said the track stays on both sides, which it
+  did not.
 
 ## [1.2.3] - 2026-12-05
 
