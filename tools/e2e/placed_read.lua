@@ -9,7 +9,8 @@
 --
 -- __CONSTRUCTION__: the construction id. Gives fileName, the params the
 -- mark depends on (rtr_placed, rtr_approach_hand_over, rtr_street,
--- rtr_tram), and per node of the construction's own (frozen) edges at its
+-- rtr_tram, read as the mod reads them; params_* the plain params' same
+-- keys), and per node of the construction's own (frozen) edges at its
 -- local x = 0, z = 0 (a descent's start): the street edges there, each
 -- frozen or not and its far end's local x. joined = an edge not the
 -- construction's whose far end lies in front (x < -1): the approach,
@@ -44,12 +45,28 @@ if not c then
 	return out
 end
 out.fileName = tostring(try(function() return c.fileName end))
--- (params as the settings window takes them; an engine table read as a
--- plain one where it can be)
-local p = try(function() return c.params end)
-local plain = type(p) == "userdata" and try(function() return p:asTable() end) or p
-for _, k in ipairs({ "rtr_placed", "rtr_approach_hand_over", "rtr_street", "rtr_tram" }) do
-	out[k] = try(function() return plain[k] end)
+-- (an engine table read as a plain one where it can be; nil or empty
+-- gives an empty table)
+local function plainOf(field)
+	local p = try(function() return c[field] end)
+	local t = type(p) == "userdata" and try(function() return p:asTable() end) or p
+	if type(t) ~= "table" then return {} end
+	return t
+end
+local KEYS = { "rtr_placed", "rtr_approach_hand_over", "rtr_street", "rtr_tram" }
+-- The values the mod decides by: params_native first, params when that
+-- is empty, as approach_tram.lua's constructionInfo (and so
+-- placed_mark.needs) reads them; paramsFrom names which. The plain params
+-- (what the mark's replacement starts from, placed_mark.rawParams) also
+-- go out as params_*, so a difference between the two shows.
+local native, plainP = plainOf("params_native"), plainOf("params")
+local used = native
+out.paramsFrom = "params_native"
+if next(native) == nil then used, out.paramsFrom = plainP, "params" end
+if next(used) == nil then out.paramsFrom = nil end
+for _, k in ipairs(KEYS) do
+	out[k] = try(function() return used[k] end)
+	out["params_" .. k] = try(function() return plainP[k] end)
 end
 out.marked = tonumber(out.rtr_placed) == 1
 

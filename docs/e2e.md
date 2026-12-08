@@ -30,11 +30,13 @@ python3 ~/.local/share/Steam/userdata/51305447/3493540/local/mods/remote_probe_1
 | `fileName` | 建設物のファイル（`road_tunnel_ramp/ramp.con` か `median.con`） |
 | `rtr_placed` / `marked` | 印の値と、印が付いているか |
 | `rtr_approach_hand_over`, `rtr_street`, `rtr_tram` | 印の要否と建て直しに効くパラメータ |
+| `paramsFrom` | 上の値を読んだ所。MOD と同じく `params_native` を先に読み、空なら `params`（`"params_native"` か `"params"`。どちらも空なら無し） |
+| `params_rtr_placed` など（`params_` + 上の 4 つ） | 建設物の `params` の同じ値。印の建て直しは `params` から作る（`placed_mark.lua` の `rawParams`）。上の値と食い違ったら、その行を報告に書く |
 | `frameRead`, `frozenEdges` | 建設物の位置を読めたか、建設物自身の辺の数 |
 | `starts[]` | 建設物の手元の座標で x ≈ 0, z ≈ 0 にある節（下り坂の始まり）ごとに、`node`・`y`・そこにつながる辺の一覧 `edges{edge, frozen, farX}`・`joined` |
 | `starts[].joined` | 建設物の辺でない辺のうち、向こうの端が手前（x < −1）にあるもの = 引き渡した手前の道路。建て直しのあとも、ここに辺があれば下り坂と手前の道路はつながっている |
 
-このスクリプトは建設物の `params` を読みます。MOD のスクリプトが印の要否を決めるときは `params_native` を先に読みます。2 つが食い違う場面は見つかっていません【推測】。食い違ったら（`marked` が false なのに建て直しで手前の道路が出ないなど）、`params_native` も読んで比べてください。
+`rtr_placed`・`marked` などは、MOD のスクリプトが印の要否を決めるのと同じ読み方（`approach_tram.lua` の `constructionInfo`: `params_native` を先に、空なら `params`）で読みます。`params` と食い違う場面は見つかっていません【推測】。
 
 ### 読み方 2: ログ
 
@@ -63,3 +65,6 @@ grep -F '[road_tunnel_ramp] placed mark:' ~/.local/share/Steam/userdata/51305447
 | 印の建て直しの callback が呼ばれ、そこから印の後のトラムの片側処理が予約される（印の建て直しの建設の知らせは playerInitiated が false で、スクリプトが読まない） | `rtr_tram` が 3（右）か 4（左）のランプで、手前の道路のトラム線路が選んだ側だけになること |
 | 印の建て直し（`playerInitiated = false`）が費用と土ぼこりを出さない | 印の前後の所持金、`frame` |
 | 命令の callback の中からの state の書き込みが効く | 印が付いたとき・断られたときのどちらも、`rtr_tram` が 3 か 4 のランプで線路が選んだ側だけになること |
+| 設定ウィンドウでの建て直しが通る（印の付いたランプ。全幅のランプは道路の種類、中央のランプはトラム線路と架線を変える） | 建て直しの後に `placed_read.lua` で `marked` が true のままで、`starts[].joined` に辺があること。建て直しが断られたときはゲームの画面にエラーが出る（`frame`） |
+| トラム線路の設定を変えた後の、手前の道路の線路 | `approach_lanes.lua` に手前の道路の辺（`starts[].joined`）と建設物の id を入れ、レーンごとの `TRAM` / `ELECTRIC_TRAM` を読む。README のとおり、なし→線路では線路は増えず、線路→なしでは残り、右か左にして両側に線路が残っていれば反対側だけ外れる |
+| 印の建て直しの後も、中央のランプの側道の地面と、プレイヤーがトラム線路ツールで敷いた側道の線路が残る | 中央のランプの側道の辺を `approach_lanes.lua` で印の前後に読み、`TRAM` / `ELECTRIC_TRAM` が同じこと。地面は `frame` |

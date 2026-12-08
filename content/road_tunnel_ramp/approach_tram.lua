@@ -47,10 +47,15 @@
 -- Nothing is done (the track stays on both sides) when: Tram track is not
 -- Right or Left, the approach is kept in the construction (the e2e's
 -- rtr_approach_hand_over 0 / 2), no approach edge is found, the street is
--- one-way (its track is one lane set already), the chosen side has no
--- track, or the engine refuses the proposal. Only failures are logged
--- (rtr_approach_tram.script.lua), and a build answered yes that left the
--- track on both sides (stillBoth).
+-- one-way (its track is one lane set already), or the engine refuses the
+-- proposal. Only failures are logged (rtr_approach_tram.script.lua), and
+-- a build answered yes that left the track on both sides (stillBoth).
+-- An approach whose chosen side has no track (only the other side has)
+-- is left as it is too, quietly: after a settings window rebuild of a
+-- marked ramp (placed_mark.lua) the approach is the player's street and
+-- keeps the track it had (Right changed to Left, say), which the README
+-- tells the player to lay by hand; a line there would read as a failure
+-- and its "both sides" would not be so.
 --
 -- Engine-free but for the functions that take `api` (the game's, or the
 -- tests' stand-in), so the choice and the proposal are tested offline.
@@ -144,6 +149,7 @@ end
 -- is its lane set, not a direction) or a chosen side without track (taking
 -- the other off would leave none) is left as it is. Nothing to take off
 -- is an empty list without a why.
+M.CHOSEN_BARE = "the chosen side has no track"
 function M.lanesToStrip(lanes, tram, side, runsIn)
 	local keepInto = M.keepsInto(tram, side)
 	local dirs, keptTrack = {}, false
@@ -164,7 +170,7 @@ function M.lanesToStrip(lanes, tram, side, runsIn)
 			out[#out + 1] = i
 		end
 	end
-	if #out > 0 and not keptTrack then return {}, "the chosen side has no track" end
+	if #out > 0 and not keptTrack then return {}, M.CHOSEN_BARE end
 	return out
 end
 
@@ -387,12 +393,15 @@ function M.plan(api, con)
 	if not choice then return nil, why, false end
 	local approaches = M.findApproaches(api, info)
 	if #approaches == 0 then return nil, "no approach edge found", true end
-	local edges, notes = {}, {}
+	local edges, notes, bare = {}, {}, false
 	for _, a in ipairs(approaches) do
 		local strip, whyNot = M.lanesToStrip(a.lanes, choice.tram, choice.side, a.runsIn)
 		if #strip > 0 then
 			a.strip = strip
 			edges[#edges + 1] = a
+		elseif whyNot == M.CHOSEN_BARE then
+			-- (the player's track as it is, not a failure: header)
+			bare = true
 		elseif whyNot then
 			notes[#notes + 1] = "edge " .. a.edge .. ": " .. whyNot
 		end
@@ -416,7 +425,7 @@ function M.plan(api, con)
 	edges = kept
 	if #edges == 0 then
 		if #notes > 0 then return nil, table.concat(notes, "; "), true end
-		return nil, "nothing to take off", false
+		return nil, bare and M.CHOSEN_BARE or "nothing to take off", false
 	end
 	return { construction = info.entity, choice = choice, params = info.params, edges = edges, notes = notes }
 end

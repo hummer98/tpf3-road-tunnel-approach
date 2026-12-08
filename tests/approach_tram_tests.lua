@@ -307,6 +307,10 @@ test("approach tram: plan picks the handed-over approach, not the descent or the
 	eq(p, nil, "both"); eq(worth, false, "both is quiet")
 	p, why, worth = tram.plan(fakeApi(world({ lanes = { lane(false, 0.15, 3, SW), lane(false, -0.5, 5, CAR), lane(true, 0.5, 5, CAR_TRACK), lane(true, -0.15, 3, SW) } })), 100)
 	eq(p, nil, "trimmed"); eq(worth, false, "trimmed is quiet")
+	-- the chosen side bare (Right changed to Left on a marked ramp, say):
+	-- quiet, and says so rather than "both sides"
+	p, why, worth = tram.plan(fakeApi(world({ lanes = { lane(false, 0.15, 3, SW), lane(false, -0.5, 5, CAR_TRACK), lane(true, 0.5, 5, CAR), lane(true, -0.15, 3, SW) } })), 100)
+	eq(p, nil, "chosen side bare"); eq(worth, false, "chosen side bare is quiet"); eq(why, tram.CHOSEN_BARE, "says the chosen side")
 	local w = world(); w.edges[10] = nil
 	p, why, worth = tram.plan(fakeApi(w), 100)
 	eq(p, nil, "no approach"); eq(worth, true, "no approach is logged"); assert(why:find("no approach", 1, true), why)
@@ -812,6 +816,52 @@ test("placed mark script: a mark built without Right or Left forgets the tried e
 	eq(#fapi.sent, 2, "marked again"); eq(#lines, 0, "quiet")
 end)
 
+test("placed mark script: a marked ramp rebuilt from the settings window lays the tram and forgets its tried entry", function()
+	-- the settings window's rebuild is the player's (param[4] true) and
+	-- the construction already carries the mark
+	local w = world({ params = { rtr_tram = 3, rtr_side = 1, rtr_placed = 1 } })
+	local d, fapi, newState, run, lines = scriptWith(w)
+	local st = newState()
+	placed.noteTried(st.s, 100, tram.constructionInfo(fapi, 100))
+	run(d.handleEvent, {}, st, "", "", "onPostBuildProposal", builtEvent(100))
+	eq(st.s[placed.QUEUE_KEY], nil, "no mark")
+	eq(st.s.approach_tram_found and #st.s.approach_tram_found, 1, "the tram noted")
+	eq(st.s.approach_tram_found[1].construction, 100, "for the construction")
+	eq(placed.tried(st.s, 100, nil), false, "the tried entry forgotten")
+	run(d.update, {}, st, 1)
+	eq(#fapi.sent, 1, "the tram event"); eq(fapi.sent[1].cmd.name, tram.EVENT_NAME, "the tram's")
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, tram.EVENT_NAME, fapi.sent[1].cmd.param)
+	eq(#fapi.sent, 2, "laid again"); assert(same(fapi.sent[2].cmd.proposal.streetProposal.edgesToRemove, { 10 }), "edge 10")
+	eq(#lines, 0, "quiet")
+	-- params_native read first, as the engine gives it: the same
+	w = world({ params = { rtr_tram = 1 } })
+	w.constructions[100].params_native = { rtr_tram = 3, rtr_side = 1, rtr_placed = 1 }
+	d, fapi, newState, run, lines = scriptWith(w)
+	st = newState()
+	run(d.handleEvent, {}, st, "", "", "onPostBuildProposal", builtEvent(100))
+	eq(st.s[placed.QUEUE_KEY], nil, "params_native: no mark")
+	eq(st.s.approach_tram_found and #st.s.approach_tram_found, 1, "params_native: the tram noted")
+	-- without Right or Left: only the tried entry goes (the state written
+	-- though nothing is queued)
+	w = world({ params = { rtr_tram = 1, rtr_placed = 1 } })
+	d, fapi, newState, run, lines = scriptWith(w)
+	st = newState()
+	placed.noteTried(st.s, 100, tram.constructionInfo(fapi, 100))
+	-- (the engine's state:get gives a copy: only a set keeps the change)
+	st.get = function(self) return deep(self.s) end
+	run(d.handleEvent, {}, st, "", "", "onPostBuildProposal", builtEvent(100))
+	eq(placed.tried(st.s, 100, nil), false, "forgotten and written")
+	eq(st.s.approach_tram_found, nil, "no tram"); eq(st.s[placed.QUEUE_KEY], nil, "no mark")
+	eq(#lines, 0, "quiet")
+end)
+
+test("approach tram script: a chosen side without track is left quietly, not \"both sides\"", function()
+	local w = world({ lanes = { lane(false, 0.15, 3, SW), lane(false, -0.5, 5, CAR_TRACK), lane(true, 0.5, 5, CAR), lane(true, -0.15, 3, SW) } })
+	local d, fapi, newState, run, lines = scriptWith(w)
+	run(d.handleEvent, {}, newState(), "", tram.EVENT_ID, tram.EVENT_NAME, { construction = 100 })
+	eq(#fapi.sent, 0, "nothing sent"); eq(#lines, 0, "no line")
+end)
+
 test("placed mark script: a state that does not read in the mark's callback is one line, not a silent loss", function()
 	local d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 3, rtr_side = 1 } }))
 	local st = newState()
@@ -1037,4 +1087,19 @@ test("placed e2e script: the mark and the descent's start joined to the approach
 	local okG, gone = pcall(e2eChunk("placed_read.lua", { __CONSTRUCTION__ = "100" }))
 	api = oldApi
 	assert(okG, tostring(gone)); eq(gone.starts[1].joined, nil, "not joined")
+	eq(out.paramsFrom, "params", "no params_native: params"); eq(out.params_rtr_placed, 1, "params' own value")
+	-- params_native first, as the mod reads it; params' values beside
+	api = fakeApi(world({ params = { rtr_tram = 3 } }))
+	api.world.constructions[100].params_native = { rtr_tram = 4, rtr_placed = 1 }
+	local okN, native = pcall(e2eChunk("placed_read.lua", { __CONSTRUCTION__ = "100" }))
+	api = oldApi
+	assert(okN, tostring(native))
+	eq(native.paramsFrom, "params_native", "from params_native"); eq(native.marked, true, "marked as the mod reads it")
+	eq(native.rtr_tram, 4, "params_native's tram"); eq(native.params_rtr_tram, 3, "params' tram beside")
+	eq(native.params_rtr_placed, nil, "params' mark missing shows")
+	-- an empty params_native: params, as the mod
+	api = fakeApi(world()); api.world.constructions[100].params_native = {}
+	local okE, empty = pcall(e2eChunk("placed_read.lua", { __CONSTRUCTION__ = "100" }))
+	api = oldApi
+	assert(okE, tostring(empty)); eq(empty.paramsFrom, "params", "empty native: params"); eq(empty.marked, true, "marked")
 end)
