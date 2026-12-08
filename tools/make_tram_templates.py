@@ -33,6 +33,10 @@ The copies are the sources as they are, but hidden from the build menu
 simBuildable); they keep the sources' names, so a handed-over approach still
 reads as a Small Street.
 
+It also writes the median's side streets' tram copies
+(<side stem>_tram and _tram_electrified, SIDE_SOURCES below), for the game's
+Tram Track Tool rather than for the Tram track setting.
+
 Usage: python3 tools/make_tram_templates.py [--check] [street.zip]
 (street.zip defaults to the installed game's; without it only the copies of
 the mod's own templates are written or checked.)
@@ -132,7 +136,7 @@ def drop_block(text, key):
     raise ValueError(key + " not closed")
 
 
-def make(text, lanes, modes, source):
+def make(text, lanes, modes, source, lock=True):
     block, start, end = laneblock(text)
     want = set(track_lanes(text, lanes))
     out, last = [], 0
@@ -152,7 +156,7 @@ def make(text, lanes, modes, source):
     text = re.sub(r"\n[ \t]*simBuildable\s*=\s*true,", "", text)
     text = re.sub(r"availability\s*=\s*\{[^}]*\}",
                   "availability = { yearFrom = 0, yearTo = 0, }", text, count=1)
-    if "initiallyLocked" not in text:
+    if lock and "initiallyLocked" not in text:
         text = text.replace("availability = { yearFrom = 0, yearTo = 0, }",
                             "availability = { yearFrom = 0, yearTo = 0, },\n"
                             "\t\tinitiallyLocked = true", 1)
@@ -190,6 +194,60 @@ def outputs(street_zip=STREET_ZIP, with_base=True):
     return out
 
 
+# The median's side streets (the user, 2026-12-08: 案 A, so the game's Tram
+# Track Tool can lay track on them after the build). Named and styled as the
+# base game's tram streets are (town_old_small -> town_old_small_tram and
+# _tram_electrified, the same streetStyle): the tool's params name no
+# template (it hands the engine tramTrackType, symmetricLanes and
+# overrideLaneConfigs only; construction_react_util.tl, build 40456), so
+# how the engine finds the tram street is not in any script, and these
+# copies give it what the base game's streets have [source]. Whether the
+# engine then takes them is unmeasured.
+# (stem, lanes): the track on the car lane next to the sidewalk, as on the
+# base one-way tram streets (town_new_one_way_*_tram_electrified: on the
+# last car lane, by the right-hand sidewalk); f the last car lane, k the
+# first, as above.
+SIDE_SOURCES = [
+    ("median_side_r", "f"),
+    ("median_side_l", "k"),
+    ("median_c_side_r", "f"),
+    ("median_c_side_l", "k"),
+]
+SIDE_POWERS = (("tram", ("TRAM",)),
+               ("tram_electrified", ("TRAM", "ELECTRIC_TRAM")))
+
+
+def side_name(stem, power):
+    return "%s_%s.street_template.lua" % (stem, power)
+
+
+def make_side(text, lanes, modes, stem):
+    """The side street as it is, with the track on one lane: out of the
+    build menu (median_side_r's own menu entry and the comment on it go) and
+    not locked, as the side streets are not, so the street laid by the tool
+    is the side street with track and nothing else."""
+    # the source's file comment says what the source is, not the copy
+    text = text[text.index("function data()"):]
+    m = re.search(r"((?:\n[ \t]*--[^\n]*)+)(\n[ \t]*menuCategory\s*=)", text)
+    if m:
+        text = text[:m.start()] + m.group(2) + text[m.end():]
+    text = text.replace("-- Hidden (no menuCategory): only the median ramp builds it.",
+                        "-- Hidden (no menuCategory): the Tram Track Tool lays it.")
+    out = make(text, lanes, modes, "mod:" + stem, lock=False)
+    assert not re.search(r"menuCategory\s*=", out), stem + ": menuCategory left"
+    return out
+
+
+def side_outputs():
+    """{ file name: text } for the side streets' tram copies."""
+    out = {}
+    for stem, lanes in SIDE_SOURCES:
+        text = read_source("mod:" + stem)
+        for power, modes in SIDE_POWERS:
+            out[side_name(stem, power)] = make_side(text, lanes, modes, stem)
+    return out
+
+
 def main(argv):
     if "-h" in argv or "--help" in argv:
         print(__doc__)
@@ -201,7 +259,9 @@ def main(argv):
     if not with_base:
         print("street.zip not found: only the mod's own templates")
     bad = 0
-    for fname, text in sorted(outputs(street_zip, with_base).items()):
+    files = outputs(street_zip, with_base)
+    files.update(side_outputs())
+    for fname, text in sorted(files.items()):
         path = os.path.join(STREETS, fname)
         old = None
         if os.path.exists(path):

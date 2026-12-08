@@ -3218,6 +3218,75 @@ test("median: median_side_r is in the street menu with the base one-way small st
 	end
 end)
 
+-- The side streets' tram copies (2026-12-08, 案 A: the game's Tram Track
+-- Tool on a side street after the build). Written by
+-- tools/make_tram_templates.py, named and styled as the base game's tram
+-- streets are (X -> X_tram, X_tram_electrified, X's streetStyle): the
+-- side street as it is, with the track on the car lane by the sidewalk.
+test("median: each side street has a tram and an electrified tram copy: its style, lanes, sidewalk and wall-side decoration, the track on the car lane by the sidewalk, hidden", function()
+	local STREETS = "road_tunnel_ramp::/road_tunnel_ramp/streets/"
+	-- (stem, the 1-based lane with the track)
+	local cases = { { "median_side_r", 1 }, { "median_side_l", 2 }, { "median_c_side_r", 2 }, { "median_c_side_l", 2 } }
+	local n = 0
+	for _, c in ipairs(cases) do
+		local stem, track = c[1], c[2]
+		local src = templateOf(STREETS .. stem .. ".street_template")
+		for _, power in ipairs({ "tram", "tram_electrified" }) do
+			local name = stem .. "_" .. power
+			local t = templateOf(STREETS .. name .. ".street_template")
+			n = n + 1
+			eq(t.streetStyle, src.streetStyle, name .. ": the side street's style")
+			eq(t.streetStyle, STREETS .. stem .. ".street", name .. ": the style is the side street's own")
+			eq(t.roadType, src.roadType, name .. ": roadType")
+			eq(#t.laneConfigs, #src.laneConfigs, name .. ": lane count")
+			near(laneWidth(t), laneWidth(src), 1e-9, name .. ": width")
+			for i, lane in ipairs(t.laneConfigs) do
+				local o = src.laneConfigs[i]
+				local tag = name .. " lane " .. i
+				for _, f in ipairs({ "forward", "height", "offset", "speed", "width" }) do
+					eq(lane[f], o[f], tag .. " " .. f)
+				end
+				-- the source's modes, in order, then the track's on that lane only
+				local want = {}
+				for _, m in ipairs(o.transportModes) do want[#want + 1] = m end
+				if i == track then
+					assert(hasMode(o, "CAR") and not hasMode(o, "PERSON"), tag .. ": the track goes on a car lane")
+					want[#want + 1] = "TRAM"
+					if power == "tram_electrified" then want[#want + 1] = "ELECTRIC_TRAM" end
+				end
+				eq(table.concat(lane.transportModes, ","), table.concat(want, ","), tag .. " modes")
+			end
+			-- the car lane with the track is the one next to the sidewalk
+			local sw
+			for i, lane in ipairs(t.laneConfigs) do if hasMode(lane, "PERSON") then sw = i end end
+			assert(sw == 1 or sw == #t.laneConfigs, name .. ": the sidewalk on an outer lane")
+			eq(math.abs(sw - track), 1, name .. ": the track by the sidewalk")
+			eq(hasMode(t.laneConfigs[track], "ELECTRIC_TRAM"), power == "tram_electrified", name .. ": catenary")
+			-- the wall side keeps its no-houses decoration (the tool's
+			-- modifier overrides edge decorations, construction_react_util.tl)
+			eq(#t.defaultEdgeDecorations, 1, name .. ": one decoration")
+			eq(t.defaultEdgeDecorations[1][1], STREETS .. "median_inner.edge", name .. ": decoration")
+			eq(t.defaultEdgeDecorations[1][2], src.defaultEdgeDecorations[1][2], name .. ": decoration side")
+			-- hidden and not locked: as the hidden side streets
+			eq(t.menuCategory, nil, name .. ": hidden")
+			eq(t.availability.yearFrom, 0, name .. ": yearFrom"); eq(t.availability.yearTo, 0, name .. ": yearTo")
+			eq(t.initiallyLocked, nil, name .. ": not locked")
+			eq(t.simBuildable, nil, name .. ": towns do not build it")
+			for _, f in ipairs({ "cost", "maintenanceCost", "priority", "borderGroundTex", "fillGroundTex", "sidewalkFillGroundTex", "builderAudioRes" }) do
+				eq(t[f], src[f], name .. ": " .. f)
+			end
+			eq(t.description.name, src.description.name, name .. ": name key")
+			eq(t.description.description, src.description.description, name .. ": description key")
+			eq(t.description.icon, src.description.icon, name .. ": icon")
+		end
+		-- the source keeps no track
+		for _, lane in ipairs(src.laneConfigs) do
+			assert(not hasMode(lane, "TRAM") and not hasMode(lane, "ELECTRIC_TRAM"), stem .. ": no track on the side street itself")
+		end
+	end
+	eq(n, 8, "eight copies")
+end)
+
 -- 2026-11-24: 「プリセット設置が不可能ならスクリプト接続は無し。」 The game
 -- script that laid the fork and the merge, its layout module, its settings
 -- and its streets are gone; nothing in the mod names them any more.
@@ -4614,7 +4683,11 @@ test("street templates: every laneConfigs of this mod passes the engine's Valid"
 	-- the find really saw the templates (7 after the test streets went before 1.0.0), the menu one among them
 	assert(n >= 7, "found only " .. n .. " templates")
 	for _, stem in ipairs({ "ramp_car_only", "ramp_car_only_bare", "ramp_car_only_town_style",
-		"median_side_r", "median_side_l", "median_c_side_r", "median_c_side_l" }) do
+		"median_side_r", "median_side_l", "median_c_side_r", "median_c_side_l",
+		-- the side streets' tram copies (a sidewalk stays outermost)
+		"median_side_r_tram", "median_side_l_tram", "median_c_side_r_tram", "median_c_side_l_tram",
+		"median_side_r_tram_electrified", "median_side_l_tram_electrified",
+		"median_c_side_r_tram_electrified", "median_c_side_l_tram_electrified" }) do
 		assert(seen[stem], stem .. " not found")
 	end
 end)
