@@ -1059,8 +1059,8 @@ test("placed mark script: the mark's Proposal is sent without makeProposalData, 
 end)
 
 -- A save begun before 1.3.0 keeps its two subscriptions, so the engine
--- never gave rtr_placed_mark to the script (BUG.md 2026-12-09 01:07)
-test("load: a save's old subscriptions are renewed once per load, rtr_placed_mark with them", function()
+-- never gave rtr_placed_mark to the script
+test("load: a save's old subscriptions are renewed once per Lua state, rtr_placed_mark with them", function()
 	local d, fapi, newState, run, lines = scriptWith(world())
 	local st = newState()
 	st.subs = { "onPostBuildProposal", tram.EVENT_NAME }
@@ -1071,7 +1071,7 @@ test("load: a save's old subscriptions are renewed once per load, rtr_placed_mar
 	eq(cleared, 1, "cleared once")
 	eq(listOf(st.subs), listOf({ "onPostBuildProposal", tram.EVENT_NAME, placed.EVENT_NAME }), "each once, the mark's too")
 	run(d.update, {}, st, 1); run(d.update, {}, st, 1)
-	eq(cleared, 1, "not again in the same load"); eq(#st.subs, 3, "still three")
+	eq(cleared, 1, "not again in the same Lua state"); eq(#st.subs, 3, "still three")
 	-- the next load (a new Lua state of the script, the same save state)
 	d, fapi, newState, run, lines = scriptWith(world())
 	run(d.update, {}, st, 1)
@@ -1152,12 +1152,14 @@ test("load: twelve ramps without the mark all reach the mark's replacement, none
 	local q = {}
 	for i = 1, placed.QUEUE_MAX do q[i] = { construction = 900 + i } end
 	st.s[placed.QUEUE_KEY] = q
-	local most = 0
-	for _ = 1, 30 do
-		run(d.update, {}, st, 1)
-		local n = st.s[placed.QUEUE_KEY] and #st.s[placed.QUEUE_KEY] or 0
+	-- (every write seen: sendFound empties the list within the same update)
+	local most, realSet = 0, st.set
+	st.set = function(self, v)
+		local n = type(v[placed.QUEUE_KEY]) == "table" and #v[placed.QUEUE_KEY] or 0
 		if n > most then most = n end
+		return realSet(self, v)
 	end
+	for _ = 1, 30 do run(d.update, {}, st, 1) end
 	local got = markIds(fapi.sent)
 	local mine, seen = {}, {}
 	for _, id in ipairs(got) do
@@ -1171,7 +1173,8 @@ test("load: twelve ramps without the mark all reach the mark's replacement, none
 	local builds = 0
 	for _, id in ipairs(got) do if id > 900 then builds = builds + 1 end end
 	eq(builds, placed.QUEUE_MAX, "the builds' marks still sent")
-	assert(most <= placed.QUEUE_MAX, "the list never past its room: " .. most)
+	assert(most > 0 and most <= placed.QUEUE_MAX, "the list never past its room: " .. most)
+	eq(st.s.placed_backlog, nil, "nothing left to go"); eq(st.s.placed_scan, 1, "the scan noted in the state")
 	eq(#lines, 1, "one line on load"); assert(lines[1]:find("on load, 12 without the mark", 1, true), lines[1])
 	-- each event reaches the replacement
 	local before = #fapi.sent
@@ -1208,11 +1211,17 @@ test("load: no mark sent for marked, other mods', kept-approach, empty-params, t
 	for _ = 1, 10 do run(d.update, {}, st, 1) end
 	eq(listOf(markIds(fapi.sent)), "{206,204}", "the listed one once, then the median")
 	eq(#lines, 1, "one line"); assert(lines[1]:find("1 without the mark", 1, true) and lines[1]:find("(1 not again", 1, true), lines[1])
-	-- the next load: the tried one still not sent
+	-- the next load: the scan is not done again (the state has it), quiet
 	d, fapi, newState, run, lines = scriptWith(w)
 	c[204].params.rtr_placed = 1; c[206].params.rtr_placed = 1
 	for _ = 1, 5 do run(d.update, {}, st, 1) end
-	eq(#markIds(fapi.sent), 0, "nothing sent again"); eq(#lines, 1, "the tried one counted")
+	eq(#markIds(fapi.sent), 0, "nothing sent again"); eq(#lines, 0, "quiet")
+	-- a scan that runs again (a later version's) still leaves the tried one
+	st.s.placed_scan = nil
+	d, fapi, newState, run, lines = scriptWith(w)
+	for _ = 1, 5 do run(d.update, {}, st, 1) end
+	eq(#markIds(fapi.sent), 0, "the tried one not sent"); eq(#lines, 1, "counted")
+	assert(lines[1]:find("0 without the mark", 1, true) and lines[1]:find("(1 not again", 1, true), lines[1])
 	-- nothing to do: quiet
 	d, fapi, newState, run, lines = scriptWith(world())
 	run(d.update, {}, newState(), 1)
@@ -1227,6 +1236,62 @@ test("load: no mark sent for marked, other mods', kept-approach, empty-params, t
 	for _ = 1, 5 do run(d.update, {}, st, 1) end
 	eq(listOf(markIds(fapi.sent)), "{200}", "only the one still without it")
 	eq(#lines, 1, "the load line only")
+end)
+
+-- update runs in several Lua states (one per worker thread), each with its
+-- own locals, all on the one state of the save
+test("load: two Lua states of update on one save state: the scan once, each ramp sent once, three subscriptions", function()
+	local w = rampsWorld(5)
+	local d1, f1, newState, run1, lines1 = scriptWith(w)
+	local d2, f2, _, run2, lines2 = scriptWith(w)
+	local st = newState()
+	st.subs = { "onPostBuildProposal", tram.EVENT_NAME }
+	for _ = 1, 10 do run1(d1.update, {}, st, 1); run2(d2.update, {}, st, 1) end
+	eq(listOf(st.subs), listOf({ "onPostBuildProposal", tram.EVENT_NAME, placed.EVENT_NAME }), "three, none twice")
+	local all, seen = {}, {}
+	for _, id in ipairs(markIds(f1.sent)) do all[#all + 1] = id end
+	for _, id in ipairs(markIds(f2.sent)) do all[#all + 1] = id end
+	for _, id in ipairs(all) do assert(not seen[id], "sent twice: " .. id); seen[id] = true end
+	eq(#all, 5, "each of the five once")
+	eq(#lines1 + #lines2, 1, "one load line between them")
+end)
+
+test("load: a mark the scan sent that did not stay is not sent at a later scan; no scan without the renewed set or a state", function()
+	local w = rampsWorld(1)
+	local d, fapi, newState, run, lines = scriptWith(w)
+	local st = newState()
+	run(d.update, {}, st, 1)
+	eq(listOf(markIds(fapi.sent)), "{200}", "sent")
+	-- the replacement sent, its answer never came (the mark did not stay)
+	st.inHandle = true
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, placed.EVENT_NAME, { construction = 200 })
+	st.inHandle = false
+	assert(placed.tried(st.s, 200, tram.constructionInfo(fapi, 200)), "tried noted")
+	st.s.placed_scan = nil
+	d, fapi, newState, run, lines = scriptWith(w)
+	for _ = 1, 3 do run(d.update, {}, st, 1) end
+	eq(#markIds(fapi.sent), 0, "not again"); assert(lines[1]:find("(1 not again", 1, true), tostring(lines[1]))
+	-- the old set left as it was (the clear raised): no scan, nothing sent
+	d, fapi, newState, run, lines = scriptWith(rampsWorld(2))
+	st = newState()
+	st.subs = { "onPostBuildProposal" }
+	st.subscribeToNoEvents = function() error("not here") end
+	for _ = 1, 3 do run(d.update, {}, st, 1) end
+	eq(#markIds(fapi.sent), 0, "no mark sent unread"); eq(st.s.placed_scan, nil, "not scanned")
+	eq(#lines, 1, "the not-renewed line only")
+	-- no state: nothing raises, nothing sent
+	d, fapi, newState, run, lines = scriptWith(rampsWorld(2))
+	run(d.update, {}, nil, 1)
+	eq(#fapi.sent, 0, "nothing"); eq(#lines, 0, "quiet")
+	-- a backlog that is not a list, an id that is not a number: dropped quietly
+	d, fapi, newState, run, lines = scriptWith(rampsWorld(2))
+	st = newState()
+	st.s.placed_scan = 1
+	st.s.placed_backlog = "x"
+	run(d.update, {}, st, 1)
+	st.s.placed_backlog = { "y", 201 }
+	for _ = 1, 3 do run(d.update, {}, st, 1) end
+	eq(listOf(markIds(fapi.sent)), "{201}", "the number only"); eq(#lines, 0, "quiet")
 end)
 
 test("load: an engine that does not list constructions is one line, the rest as before", function()
@@ -1247,7 +1312,17 @@ test("load: an engine that does not list constructions is one line, the rest as 
 		st.inHandle = false
 		run(d.update, {}, st, 1)
 		eq(listOf(markIds(fapi.sent)), "{100}", how .. ": the build's mark")
+		eq(st.s.placed_scan, nil, how .. ": the scan not noted as done")
 	end
+	-- the next load lists them: the scan goes then
+	local w = rampsWorld(1)
+	local d, fapi, newState, run, lines = scriptWith(w)
+	fapi.engine.forEachEntityWithComponent = nil
+	local st = newState()
+	run(d.update, {}, st, 1)
+	d, fapi, newState, run, lines = scriptWith(w)
+	run(d.update, {}, st, 1)
+	eq(listOf(markIds(fapi.sent)), "{200}", "sent at the next load")
 end)
 
 -- The e2e scripts, with their placeholders filled, against the stand-in.

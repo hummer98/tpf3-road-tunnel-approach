@@ -328,19 +328,22 @@ end
 
 -- Subscribed from update only, never from handleEvent, where
 -- subscribeToEvent hit "Assertion '!m_betweenChanges' failed" [measured
--- 2026-11-23, the median branch's 4f71da0]. Once per load, all of them
--- again: the subscriptions are kept in the save [measured 2026-12-09,
+-- 2026-11-23, the median branch's 4f71da0]. All of them again, whatever is
+-- there: the subscriptions are kept in the save [measured 2026-12-09,
 -- build 40456, tf3_kb script.md], so asking hasEventSubscriptions and
 -- leaving a save that has some as it is (as the base game's scripts do)
 -- never added rtr_placed_mark (1.3.0) to a save begun before it, and the
 -- engine dropped every mark event unread. Cleared first
--- (subscribeToNoEvents) and then each name once, since what a second
--- subscribeToEvent of a name already there does is not measured. "Once
--- per load" is this Lua state's flag: the game script is loaded afresh
--- with a save [measured 2026-11-15, tf3_kb script.md]. All from one
--- update, so no event comes in between.
+-- (subscribeToNoEvents) and then each name once, all in one update call,
+-- since what a second subscribeToEvent of a name already there does is
+-- not measured: so the set ends the same however often it is done. It is
+-- done once per Lua state (the flag is this file's local), and update
+-- runs in several Lua states, one per worker thread [measured 2026-11-15,
+-- tf3_kb script.md]: a few renewals per load, each ending in the same
+-- three. Whatever must happen once per save (the scan below) is kept in
+-- the state instead.
 local EVENTS = { BUILD_EVENT, tram.EVENT_NAME, placed.EVENT_NAME }
-local subscribed, failLogged = false, false
+local subscribed, renewed, failLogged = false, false, false
 local function engineHasSubscriptions(state)
 	local ok, has = pcall(function() return state:hasEventSubscriptions() end)
 	if ok then return has and true or false end
@@ -360,7 +363,7 @@ local function subscribe(state)
 		for _, name in ipairs(EVENTS) do state:subscribeToEvent(name) end
 	end)
 	if ok then
-		subscribed, failLogged = true, false
+		subscribed, renewed, failLogged = true, true, false
 	else
 		if not failLogged then log("subscribe failed: " .. tostring(err)) end
 		failLogged = true
@@ -369,22 +372,36 @@ local function subscribe(state)
 	end
 end
 
--- Once per load, the constructions of this mod still without the mark
+-- Once per save, the constructions of this mod still without the mark
 -- (placed_mark.needs): those placed where the mark event never came (a
 -- save begun before 1.3.0, see subscribe) or before 1.3.0. Rebuilt from
 -- the settings window, such a ramp lays its approach again on top of the
--- one in the world, and the engine crashed on one [measured 2026-12-09,
--- BUG.md 01:07]; the mark's own replacement does not [measured]. They go
--- one per update into the mark list the build event fills (placed_mark_
--- queue: sendFound sends it), never past it, so none is dropped however
--- many there are. One a mark was sent for before (placed.tried: it did not
--- stay or was refused) is not sent again, or every load would repeat the
--- same failure. The engine call that lists them is measured in the GUI
--- state only, so a failure is one line and the rest goes on as before.
+-- one in the world, and the engine crashed on one [measured 2026-12-09];
+-- the mark's own replacement does not [measured on ramps built with the
+-- mark's version]. The scan's flag (SCAN_KEY) and the ids still to go
+-- (BACKLOG_KEY) are in the state, which every Lua state of update shares
+-- and the save keeps: done once, and the rest goes on after a save and
+-- load. They go one per update into the mark list the build event fills
+-- (placed_mark_queue: sendFound sends it), never past it, so none is
+-- dropped however many there are. One a mark was sent for before
+-- (placed.tried: it did not stay or was refused) is not sent again, or
+-- every load would repeat the same failure. The engine call that lists
+-- them is measured in the GUI state only, so a failure is one line (per
+-- Lua state) and the rest goes on as before; the scan is tried at the
+-- next load again.
+local SCAN_KEY = "placed_scan"
+local SCAN_DONE = 1 -- a later version that must look again counts it up
+local BACKLOG_KEY = "placed_backlog"
 local BACKFILL_STEP = 1 -- per update: a few replacements at a time
-local scanned, backlog = false, {}
+local scanFailed = false
+local function queuedIds(s)
+	local out = {}
+	for _, f in ipairs(type(s[placed.QUEUE_KEY]) == "table" and s[placed.QUEUE_KEY] or {}) do
+		if type(f) == "table" and tonumber(f.construction) then out[tonumber(f.construction)] = true end
+	end
+	return out
+end
 local function scan(state)
-	scanned = true
 	local ids = {}
 	local ok, err = pcall(function()
 		if api.engine.forEachEntityWithComponent == nil then error("no forEachEntityWithComponent") end
@@ -392,18 +409,21 @@ local function scan(state)
 		api.engine.forEachEntityWithComponent(function(e) ids[#ids + 1] = e end, api.type.ComponentType.CONSTRUCTION)
 	end)
 	if not ok then
+		scanFailed = true
 		return logMark("on load, constructions do not list (" .. tostring(err) .. "); those without the mark stay so")
 	end
 	local s = readState(state)
-	local queued = {}
-	for _, f in ipairs(type(s[placed.QUEUE_KEY]) == "table" and s[placed.QUEUE_KEY] or {}) do
-		if type(f) == "table" and tonumber(f.construction) then queued[tonumber(f.construction)] = true end
-	end
-	local skipped = 0
+	local queued = queuedIds(s)
+	local backlog, skipped = {}, 0
 	table.sort(ids, function(a, b) return (tonumber(a) or 0) < (tonumber(b) or 0) end)
 	for _, e in ipairs(ids) do
 		local id = tonumber(e)
-		local info = id and not queued[id] and tram.constructionInfo(api, id)
+		-- (the file name first: the whole of every construction's
+		-- parameters is not read for the game's own)
+		local fileName = id and not queued[id] and try(function()
+			return api.engine.getComponent(id, api.type.ComponentType.CONSTRUCTION).fileName
+		end)
+		local info = fileName and tram.kindOf(tostring(fileName)) and tram.constructionInfo(api, id)
 		if info and placed.needs(info.fileName, info.params) then
 			if placed.tried(s, id, info) then
 				skipped = skipped + 1
@@ -413,6 +433,9 @@ local function scan(state)
 			end
 		end
 	end
+	s[SCAN_KEY] = SCAN_DONE
+	s[BACKLOG_KEY] = #backlog > 0 and backlog or nil
+	writeState(state, s)
 	-- (the count is for the e2e; nothing found is quiet)
 	if #backlog > 0 or skipped > 0 then
 		logMark(string.format("on load, %d without the mark, sent for it one at a time (%d not again: a mark sent before did not stay)",
@@ -420,25 +443,31 @@ local function scan(state)
 	end
 end
 local function feed(state)
-	if #backlog == 0 then return end
 	local s = readState(state)
+	local backlog = type(s[BACKLOG_KEY]) == "table" and s[BACKLOG_KEY] or nil
+	if not backlog or #backlog == 0 then return end
 	local q = type(s[placed.QUEUE_KEY]) == "table" and s[placed.QUEUE_KEY] or {}
-	local moved = 0
+	local queued = queuedIds(s)
+	local moved, took = 0, 0
 	while #backlog > 0 and moved < BACKFILL_STEP and #q < placed.QUEUE_MAX do
-		local id = table.remove(backlog, 1)
-		-- (marked, gone or tried since the scan: dropped quietly)
-		local info = tram.constructionInfo(api, id)
+		local id = tonumber(table.remove(backlog, 1))
+		took = took + 1
+		-- (marked, gone, tried or listed since the scan: dropped quietly)
+		local info = id and not queued[id] and tram.constructionInfo(api, id)
 		if info and placed.needs(info.fileName, info.params) and not placed.tried(s, id, info) then
 			q[#q + 1] = { construction = id }
+			queued[id] = true
 			moved = moved + 1
 		end
 	end
-	if moved == 0 then return end
-	s[placed.QUEUE_KEY] = q
+	if took == 0 then return end
+	if moved > 0 then s[placed.QUEUE_KEY] = q end
+	s[BACKLOG_KEY] = #backlog > 0 and backlog or nil
 	writeState(state, s)
 end
 local function backfill(state)
-	if not scanned then scan(state) end
+	if state == nil then return end
+	if not scanFailed and readState(state)[SCAN_KEY] ~= SCAN_DONE then scan(state) end
 	feed(state)
 end
 
@@ -446,9 +475,9 @@ function data()
 	return {
 		update = function(_userParams, state, _dt)
 			subscribe(state)
-			-- (after the mark event is subscribed: before, a mark sent would
-			-- go unread)
-			if subscribed then
+			-- (only once the mark event is subscribed: before, or where the
+			-- old set was left, a mark sent would go unread)
+			if renewed then
 				local okB, errB = pcall(backfill, state)
 				if not okB then logMark("on load: " .. tostring(errB)) end
 			end
