@@ -19,7 +19,7 @@
 
 ```sh
 sed -e 's/__CONSTRUCTION__/12345/' tools/e2e/placed_read.lua > "$SCRATCH/placed.lua"
-python3 ~/.local/share/Steam/userdata/51305447/3493540/local/mods/remote_probe_1/tools/tf3ctl.py \
+python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ctl.py \
   --owner <担当> eval --file "$SCRATCH/placed.lua"
 ```
 
@@ -43,7 +43,7 @@ python3 ~/.local/share/Steam/userdata/51305447/3493540/local/mods/remote_probe_1
 印を付けられなかったときだけ、`stdout.txt`（TF3）に 1 行出ます。
 
 ```sh
-grep -F '[road_tunnel_ramp] placed mark:' ~/.local/share/Steam/userdata/51305447/3493540/local/crash_dump/stdout.txt
+grep -F '[road_tunnel_ramp] placed mark:' <Steam>/userdata/<your id>/3493540/local/crash_dump/stdout.txt
 ```
 
 ### 結果の読み分け
