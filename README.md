@@ -94,8 +94,7 @@ Start a new game with this mod.
 | Ground slope along | −20% to +20% in 1% steps: rise of the ground toward the tunnel (negative = it falls toward the tunnel) | 0% |
 | Ground slope across | −20% to +20% in 1% steps: rise of the ground to the right when facing the tunnel (negative = the left side is higher) | 0% |
 
-Street type, Tram track and Catenary can be changed after placement (not
-yet checked in the game): click the placed ramp and use its settings
+Street type, Tram track and Catenary can be changed after placement: click the placed ramp and use its settings
 button. Only the ramp itself is rebuilt; the flat approach is an
 ordinary street once built and keeps its street type. Change its street
 with the street tool, and its tram track with the Tram Track Tool. Right
@@ -445,7 +444,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 地面の縦断勾配 | −20〜+20%、1% 刻み。トンネルへ向かって上る地面が＋（下る地面は−） | 0% |
 | 地面の横断勾配 | −20〜+20%、1% 刻み。トンネルを向いて右側が高いと＋（左側が高いと−） | 0% |
 
-道路種類・トラム線路・架線は、設置した後でも変えられます（ゲームでは未確認）。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります（ゲームでは未確認）。
+道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります（ゲームでは未確認）。
 
 - トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路ツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。トラム線路ツールは両側に線路を敷くので、右か左にするときは、線路を敷いてから、設定ウィンドウでもう一度ランプを建て直してください。
 
