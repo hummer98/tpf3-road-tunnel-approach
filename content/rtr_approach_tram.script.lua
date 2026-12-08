@@ -326,12 +326,19 @@ local function mark(state, param)
 	if not ok then return without("not sent: " .. tostring(err)) end
 end
 
--- Subscribed from update only, asking the engine whether this load has the
--- subscriptions (state:hasEventSubscriptions), as the base game's
--- landmarks.script.tl does from update [source]; never from handleEvent,
--- where subscribeToEvent hit "Assertion '!m_betweenChanges' failed"
--- [measured 2026-11-23, the median branch's 4f71da0]. The Lua flag is the
--- fallback only where the engine cannot say.
+-- Subscribed from update only, never from handleEvent, where
+-- subscribeToEvent hit "Assertion '!m_betweenChanges' failed" [measured
+-- 2026-11-23, the median branch's 4f71da0]. Once per load, all of them
+-- again: the subscriptions are kept in the save [measured 2026-12-09,
+-- build 40456, tf3_kb script.md], so asking hasEventSubscriptions and
+-- leaving a save that has some as it is (as the base game's scripts do)
+-- never added rtr_placed_mark (1.3.0) to a save begun before it, and the
+-- engine dropped every mark event unread. Cleared first
+-- (subscribeToNoEvents) and then each name once, since what a second
+-- subscribeToEvent of a name already there does is not measured. "Once
+-- per load" is this Lua state's flag: the game script is loaded afresh
+-- with a save [measured 2026-11-15, tf3_kb script.md]. All from one
+-- update, so no event comes in between.
 local EVENTS = { BUILD_EVENT, tram.EVENT_NAME, placed.EVENT_NAME }
 local subscribed, failLogged = false, false
 local function engineHasSubscriptions(state)
@@ -340,27 +347,111 @@ local function engineHasSubscriptions(state)
 	return nil
 end
 local function subscribe(state)
-	if not state then return end
-	local has = engineHasSubscriptions(state)
-	if has == true or (has == nil and subscribed) then return end
+	if not state or subscribed then return end
+	local cleared = pcall(function() state:subscribeToNoEvents() end)
+	-- (not cleared and some there: subscribing again would lean on the
+	-- unmeasured second subscribeToEvent; left as it is, one line)
+	if not cleared and engineHasSubscriptions(state) ~= false then
+		subscribed = true
+		log("subscriptions not renewed: subscribeToNoEvents failed")
+		return
+	end
 	local ok, err = pcall(function()
 		for _, name in ipairs(EVENTS) do state:subscribeToEvent(name) end
 	end)
 	if ok then
 		subscribed, failLogged = true, false
 	else
-		subscribed = false
 		if not failLogged then log("subscribe failed: " .. tostring(err)) end
 		failLogged = true
-		-- drop a partial set, or hasEventSubscriptions would answer true
+		-- drop a partial set; the next update tries them all again
 		pcall(function() state:subscribeToNoEvents() end)
 	end
+end
+
+-- Once per load, the constructions of this mod still without the mark
+-- (placed_mark.needs): those placed where the mark event never came (a
+-- save begun before 1.3.0, see subscribe) or before 1.3.0. Rebuilt from
+-- the settings window, such a ramp lays its approach again on top of the
+-- one in the world, and the engine crashed on one [measured 2026-12-09,
+-- BUG.md 01:07]; the mark's own replacement does not [measured]. They go
+-- one per update into the mark list the build event fills (placed_mark_
+-- queue: sendFound sends it), never past it, so none is dropped however
+-- many there are. One a mark was sent for before (placed.tried: it did not
+-- stay or was refused) is not sent again, or every load would repeat the
+-- same failure. The engine call that lists them is measured in the GUI
+-- state only, so a failure is one line and the rest goes on as before.
+local BACKFILL_STEP = 1 -- per update: a few replacements at a time
+local scanned, backlog = false, {}
+local function scan(state)
+	scanned = true
+	local ids = {}
+	local ok, err = pcall(function()
+		if api.engine.forEachEntityWithComponent == nil then error("no forEachEntityWithComponent") end
+		-- (ids only inside the engine's loop; read after it)
+		api.engine.forEachEntityWithComponent(function(e) ids[#ids + 1] = e end, api.type.ComponentType.CONSTRUCTION)
+	end)
+	if not ok then
+		return logMark("on load, constructions do not list (" .. tostring(err) .. "); those without the mark stay so")
+	end
+	local s = readState(state)
+	local queued = {}
+	for _, f in ipairs(type(s[placed.QUEUE_KEY]) == "table" and s[placed.QUEUE_KEY] or {}) do
+		if type(f) == "table" and tonumber(f.construction) then queued[tonumber(f.construction)] = true end
+	end
+	local skipped = 0
+	table.sort(ids, function(a, b) return (tonumber(a) or 0) < (tonumber(b) or 0) end)
+	for _, e in ipairs(ids) do
+		local id = tonumber(e)
+		local info = id and not queued[id] and tram.constructionInfo(api, id)
+		if info and placed.needs(info.fileName, info.params) then
+			if placed.tried(s, id, info) then
+				skipped = skipped + 1
+			else
+				queued[id] = true
+				backlog[#backlog + 1] = id
+			end
+		end
+	end
+	-- (the count is for the e2e; nothing found is quiet)
+	if #backlog > 0 or skipped > 0 then
+		logMark(string.format("on load, %d without the mark, sent for it one at a time (%d not again: a mark sent before did not stay)",
+			#backlog, skipped))
+	end
+end
+local function feed(state)
+	if #backlog == 0 then return end
+	local s = readState(state)
+	local q = type(s[placed.QUEUE_KEY]) == "table" and s[placed.QUEUE_KEY] or {}
+	local moved = 0
+	while #backlog > 0 and moved < BACKFILL_STEP and #q < placed.QUEUE_MAX do
+		local id = table.remove(backlog, 1)
+		-- (marked, gone or tried since the scan: dropped quietly)
+		local info = tram.constructionInfo(api, id)
+		if info and placed.needs(info.fileName, info.params) and not placed.tried(s, id, info) then
+			q[#q + 1] = { construction = id }
+			moved = moved + 1
+		end
+	end
+	if moved == 0 then return end
+	s[placed.QUEUE_KEY] = q
+	writeState(state, s)
+end
+local function backfill(state)
+	if not scanned then scan(state) end
+	feed(state)
 end
 
 function data()
 	return {
 		update = function(_userParams, state, _dt)
 			subscribe(state)
+			-- (after the mark event is subscribed: before, a mark sent would
+			-- go unread)
+			if subscribed then
+				local okB, errB = pcall(backfill, state)
+				if not okB then logMark("on load: " .. tostring(errB)) end
+			end
 			local ok, err = pcall(sendFound, state)
 			if not ok then log("error: " .. tostring(err)) end
 		end,

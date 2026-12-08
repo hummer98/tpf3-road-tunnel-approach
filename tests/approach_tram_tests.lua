@@ -108,6 +108,18 @@ local function fakeApi(world)
 		get = function(i) return { laneConfigs = copyLanes(i == 1 and "f" or "k"), streetStyle = "town_new.street" } end,
 	} }
 	api.engine = {
+		-- (the constructions in id order; world.listed, when given, instead:
+		-- {} for a test about one build that wants no load scan)
+		forEachEntityWithComponent = function(fn, ct)
+			if ct ~= "CONSTRUCTION" then error("not listed: " .. tostring(ct)) end
+			local ids = world.listed
+			if not ids then
+				ids = {}
+				for e in pairs(world.constructions) do ids[#ids + 1] = e end
+				table.sort(ids)
+			end
+			for _, e in ipairs(ids) do fn(e) end
+		end,
 		getComponent = function(e, ct)
 			if ct == "BASE_EDGE" then return world.edges[e] and edgeComp(world.edges[e]) or nil end
 			if ct == "BASE_NODE" then return world.nodes[e] and { position = deep(world.nodes[e]) } or nil end
@@ -772,6 +784,7 @@ end
 
 test("placed mark script: the median's mark replacement carries the centre", function()
 	local w = world({ params = { rtr_street = 2, rtr_tram = 1 }, fileName = MEDIAN })
+	w.listed = {} -- (the build event's mark; the load scan has its tests)
 	local d, fapi, newState, run, lines = scriptWith(w)
 	local st = newState()
 	run(d.update, {}, st, 1)
@@ -791,6 +804,7 @@ end)
 
 test("placed mark script: an unmarked build gets one mark (not the tram yet), its callback then the tram", function()
 	local w = world({ params = { rtr_tram = 3, rtr_side = 1 } })
+	w.listed = {} -- (the build event's own mark; the load scan has its tests)
 	local d, fapi, newState, run, lines = scriptWith(w)
 	local st = newState()
 	run(d.update, {}, st, 1)
@@ -1015,7 +1029,9 @@ end)
 test("placed mark script: the mark's Proposal is sent without makeProposalData, which takes only a SimpleProposal", function()
 	-- E-20261208-rtr130b: makeProposalData raised on the Proposal of
 	-- createProposalReplaceConstruction and every mark was taken as refused
-	local d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 3, rtr_side = 1 } }))
+	local wq = world({ params = { rtr_tram = 3, rtr_side = 1 } })
+	wq.listed = {} -- (no load scan: the tram's update below is not a first one)
+	local d, fapi, newState, run, lines = scriptWith(wq)
 	local asked, real = {}, fapi.engine.util.proposal.makeProposalData
 	fapi.engine.util.proposal.makeProposalData = function(p, ...)
 		asked[#asked + 1] = p
@@ -1040,6 +1056,198 @@ test("placed mark script: the mark's Proposal is sent without makeProposalData, 
 	assert(#asked >= 1, "the tram's way asked")
 	eq(fapi.sent[#fapi.sent].cmd.kind, "build", "the tram laid"); eq(fapi.sent[#fapi.sent].cmd.proposal.replace, nil, "not a replacement")
 	eq(#lines, 1, "still one line")
+end)
+
+-- A save begun before 1.3.0 keeps its two subscriptions, so the engine
+-- never gave rtr_placed_mark to the script (BUG.md 2026-12-09 01:07)
+test("load: a save's old subscriptions are renewed once per load, rtr_placed_mark with them", function()
+	local d, fapi, newState, run, lines = scriptWith(world())
+	local st = newState()
+	st.subs = { "onPostBuildProposal", tram.EVENT_NAME }
+	local cleared = 0
+	local realClear = st.subscribeToNoEvents
+	st.subscribeToNoEvents = function(self) cleared = cleared + 1; return realClear(self) end
+	run(d.update, {}, st, 1)
+	eq(cleared, 1, "cleared once")
+	eq(listOf(st.subs), listOf({ "onPostBuildProposal", tram.EVENT_NAME, placed.EVENT_NAME }), "each once, the mark's too")
+	run(d.update, {}, st, 1); run(d.update, {}, st, 1)
+	eq(cleared, 1, "not again in the same load"); eq(#st.subs, 3, "still three")
+	-- the next load (a new Lua state of the script, the same save state)
+	d, fapi, newState, run, lines = scriptWith(world())
+	run(d.update, {}, st, 1)
+	eq(cleared, 2, "renewed again"); eq(#st.subs, 3, "three, none twice")
+	eq(#lines, 0, "quiet")
+	-- the mark event now reaches handleEvent's branch
+	st.inHandle = true
+	d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 1 } }))
+	run(d.handleEvent, {}, st, "", tram.EVENT_ID, placed.EVENT_NAME, { construction = 100 })
+	eq(#fapi.sent, 1, "the mark's replacement")
+end)
+
+test("load: a clear that raises with subscriptions there is one line and no second subscribe; with none, subscribed", function()
+	local d, fapi, newState, run, lines = scriptWith(world())
+	local st = newState()
+	st.subs = { "onPostBuildProposal" }
+	st.subscribeToNoEvents = function() error("not here") end
+	run(d.update, {}, st, 1); run(d.update, {}, st, 1)
+	eq(listOf(st.subs), "{onPostBuildProposal}", "left as it was")
+	eq(#lines, 1, "one line"); assert(lines[1]:find("not renewed", 1, true), lines[1])
+	-- none there: the clear's failure does not matter
+	d, fapi, newState, run, lines = scriptWith(world())
+	st = newState()
+	st.subscribeToNoEvents = function() error("not here") end
+	run(d.update, {}, st, 1)
+	eq(#st.subs, 3, "subscribed"); eq(#lines, 0, "quiet")
+	-- hasEventSubscriptions raising too: left, one line
+	d, fapi, newState, run, lines = scriptWith(world())
+	st = newState()
+	st.subscribeToNoEvents = function() error("not here") end
+	st.hasEventSubscriptions = function() error("nor this") end
+	run(d.update, {}, st, 1)
+	eq(st.subs, nil, "not subscribed"); eq(#lines, 1, "one line")
+	-- a subscribe that raises: one line, the partial set cleared, tried again
+	d, fapi, newState, run, lines = scriptWith(world())
+	st = newState()
+	local fail = true
+	local realSub = st.subscribeToEvent
+	st.subscribeToEvent = function(self, name)
+		if fail and name == placed.EVENT_NAME then error("boom") end
+		return realSub(self, name)
+	end
+	run(d.update, {}, st, 1); run(d.update, {}, st, 1)
+	eq(st.subs, nil, "the partial set cleared"); eq(#lines, 1, "logged once")
+	fail = false
+	run(d.update, {}, st, 1)
+	eq(#st.subs, 3, "all three next time")
+	-- no state: nothing raises
+	d, fapi, newState, run, lines = scriptWith(world({ params = { rtr_tram = 1 } }))
+	run(d.update, {}, nil, 1)
+	eq(#fapi.sent, 0, "nothing sent without a state")
+end)
+
+-- n unmarked ramps side by side (ids 200..), each its own place
+local function rampsWorld(n, params)
+	local w = world()
+	w.constructions = {}
+	for i = 1, n do
+		w.constructions[199 + i] = { fileName = "road_tunnel_ramp/ramp.con", params = deep(params or { rtr_tram = 1 }),
+			transf = { 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 1000 + 100 * i, 2000, 50, 1 }, frozenEdges = {} }
+	end
+	return w
+end
+local function markIds(sent, from)
+	local out = {}
+	for k = from or 1, #sent do
+		local c = sent[k].cmd
+		if c.kind == "event" and c.name == placed.EVENT_NAME then out[#out + 1] = c.param.construction end
+	end
+	return out
+end
+
+test("load: twelve ramps without the mark all reach the mark's replacement, none dropped past the list's room", function()
+	local w = rampsWorld(12)
+	local d, fapi, newState, run, lines = scriptWith(w)
+	local st = newState()
+	-- the list already full from builds: the scan waits for room
+	local q = {}
+	for i = 1, placed.QUEUE_MAX do q[i] = { construction = 900 + i } end
+	st.s[placed.QUEUE_KEY] = q
+	local most = 0
+	for _ = 1, 30 do
+		run(d.update, {}, st, 1)
+		local n = st.s[placed.QUEUE_KEY] and #st.s[placed.QUEUE_KEY] or 0
+		if n > most then most = n end
+	end
+	local got = markIds(fapi.sent)
+	local mine, seen = {}, {}
+	for _, id in ipairs(got) do
+		if id >= 200 and id < 900 then
+			assert(not seen[id], "sent twice: " .. id)
+			seen[id] = true; mine[#mine + 1] = id
+		end
+	end
+	eq(#mine, 12, "every ramp sent once")
+	eq(mine[1], 200, "in id order"); eq(mine[12], 211, "the last")
+	local builds = 0
+	for _, id in ipairs(got) do if id > 900 then builds = builds + 1 end end
+	eq(builds, placed.QUEUE_MAX, "the builds' marks still sent")
+	assert(most <= placed.QUEUE_MAX, "the list never past its room: " .. most)
+	eq(#lines, 1, "one line on load"); assert(lines[1]:find("on load, 12 without the mark", 1, true), lines[1])
+	-- each event reaches the replacement
+	local before = #fapi.sent
+	st.inHandle = true
+	for _, id in ipairs(mine) do run(d.handleEvent, {}, st, "", tram.EVENT_ID, placed.EVENT_NAME, { construction = id }) end
+	st.inHandle = false
+	local replaced = {}
+	for k = before + 1, #fapi.sent do
+		local p = fapi.sent[k].cmd.proposal
+		if p and p.replace then replaced[#replaced + 1] = p.replace; eq(p.params.rtr_placed, 1, "with the mark") end
+	end
+	eq(#replaced, 12, "twelve replacements"); eq(fapi.sent[before + 1].cmd.player, false, "not the player's")
+	-- one per update: the first update sends one only
+	d, fapi, newState, run, lines = scriptWith(rampsWorld(12))
+	st = newState()
+	run(d.update, {}, st, 1)
+	eq(#markIds(fapi.sent), 1, "one in the first update")
+end)
+
+test("load: no mark sent for marked, other mods', kept-approach, empty-params, tried or already listed ones", function()
+	local w = rampsWorld(7)
+	local c = w.constructions
+	c[200].params = { rtr_tram = 1, rtr_placed = 1 }                       -- marked
+	c[201].fileName = "station/rail/x.con"                                  -- another mod's / the game's
+	c[202].params = { rtr_tram = 3, rtr_approach_hand_over = 0 }            -- kept approach
+	c[203].params = {}                                                      -- empty params
+	c[204].fileName = "road_tunnel_ramp/median.con"                         -- a median: sent
+	c[204].params = { rtr_street = 2, rtr_tram = 1 }
+	-- 205: tried before (a mark that failed), 206: in the list already
+	local d, fapi, newState, run, lines = scriptWith(w)
+	local st = newState()
+	placed.noteTried(st.s, 205, tram.constructionInfo(fapi, 205))
+	st.s[placed.QUEUE_KEY] = { { construction = 206 } }
+	for _ = 1, 10 do run(d.update, {}, st, 1) end
+	eq(listOf(markIds(fapi.sent)), "{206,204}", "the listed one once, then the median")
+	eq(#lines, 1, "one line"); assert(lines[1]:find("1 without the mark", 1, true) and lines[1]:find("(1 not again", 1, true), lines[1])
+	-- the next load: the tried one still not sent
+	d, fapi, newState, run, lines = scriptWith(w)
+	c[204].params.rtr_placed = 1; c[206].params.rtr_placed = 1
+	for _ = 1, 5 do run(d.update, {}, st, 1) end
+	eq(#markIds(fapi.sent), 0, "nothing sent again"); eq(#lines, 1, "the tried one counted")
+	-- nothing to do: quiet
+	d, fapi, newState, run, lines = scriptWith(world())
+	run(d.update, {}, newState(), 1)
+	eq(#fapi.sent, 0, "nothing"); eq(#lines, 0, "quiet")
+	-- marked between the scan and its turn: dropped quietly
+	w = rampsWorld(3)
+	d, fapi, newState, run, lines = scriptWith(w)
+	st = newState()
+	run(d.update, {}, st, 1)
+	w.constructions[201].params.rtr_placed = 1
+	w.constructions[202] = nil
+	for _ = 1, 5 do run(d.update, {}, st, 1) end
+	eq(listOf(markIds(fapi.sent)), "{200}", "only the one still without it")
+	eq(#lines, 1, "the load line only")
+end)
+
+test("load: an engine that does not list constructions is one line, the rest as before", function()
+	for _, how in ipairs({ "missing", "raises" }) do
+		local w = world({ params = { rtr_tram = 3, rtr_side = 1 } })
+		local d, fapi, newState, run, lines = scriptWith(w)
+		if how == "missing" then fapi.engine.forEachEntityWithComponent = nil
+		else fapi.engine.forEachEntityWithComponent = function() error("only in the GUI") end end
+		local st = newState()
+		run(d.update, {}, st, 1); run(d.update, {}, st, 1)
+		eq(#lines, 1, how .. ": one line"); assert(lines[1]:find("do not list", 1, true), lines[1])
+		if how == "raises" then assert(lines[1]:find("only in the GUI", 1, true), lines[1]) end
+		eq(#st.subs, 3, how .. ": subscribed")
+		eq(#fapi.sent, 0, how .. ": nothing sent")
+		-- a build still gets its mark
+		st.inHandle = true
+		run(d.handleEvent, {}, st, "", "", "onPostBuildProposal", builtEvent(100))
+		st.inHandle = false
+		run(d.update, {}, st, 1)
+		eq(listOf(markIds(fapi.sent)), "{100}", how .. ": the build's mark")
+	end
 end)
 
 -- The e2e scripts, with their placeholders filled, against the stand-in.
@@ -1168,4 +1376,38 @@ test("placed e2e script: the mark and the descent's start joined to the approach
 	local okE, empty = pcall(e2eChunk("placed_read.lua", { __CONSTRUCTION__ = "100" }))
 	api = oldApi
 	assert(okE, tostring(empty)); eq(empty.paramsFrom, "params", "empty native: params"); eq(empty.marked, true, "marked")
+end)
+
+test("placed scan e2e script: every construction of the mod with its mark and need, as placed_mark.needs, read only", function()
+	local w = rampsWorld(5)
+	local c = w.constructions
+	c[200].params = { rtr_tram = 1, rtr_placed = 1 }
+	c[201].fileName = "station/rail/x.con"
+	c[202].params = { rtr_tram = 3, rtr_approach_hand_over = 0 }
+	c[203].params = {}
+	c[204].fileName = "road_tunnel_ramp/median.con"; c[204].params = { rtr_street = 2 }
+	c[205] = deep(c[200]); c[205].params = { rtr_tram = 1 }; c[205].params_native = { rtr_tram = 1, rtr_placed = 1 }
+	local oldApi = api
+	api = fakeApi(w)
+	local ok, out = pcall(e2eChunk("placed_scan.lua", {}))
+	local fapi = api
+	api = oldApi
+	assert(ok, tostring(out))
+	eq(out.listed, true, "listed"); eq(out.count, 5, "the mod's five, not the station")
+	eq(out.needing, 1, "one needs it"); eq(out.marked, 2, "two marked")
+	local by = {}
+	for _, it in ipairs(out.items) do by[it.construction] = it end
+	eq(by[201], nil, "the station left out")
+	for _, id in ipairs({ 200, 202, 203, 204, 205 }) do
+		local info = tram.constructionInfo(fapi, id)
+		eq(by[id].needs, placed.needs(info.fileName, info.params) and true or false, id .. ": as the mod decides")
+	end
+	eq(by[204].kind, "median", "kind"); eq(by[205].paramsFrom, "params_native", "params_native first")
+	eq(by[202].why, "the approach is kept in the construction", "why")
+	eq(#fapi.sent, 0, "nothing sent")
+	-- an engine that does not list: said so
+	api = fakeApi(w); api.engine.forEachEntityWithComponent = nil
+	local okN, none = pcall(e2eChunk("placed_scan.lua", {}))
+	api = oldApi
+	assert(okN, tostring(none)); eq(none.listed, false, "not listed"); assert(none.why, "why")
 end)

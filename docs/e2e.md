@@ -55,6 +55,43 @@ grep -F '[road_tunnel_ramp] placed mark:' <Steam>/userdata/<your id>/3493540/loc
 | `marked = false`、ログあり | 印の建て直しが断られた・送れなかった（理由はログの行）。ランプは印なしで、これまでどおり動く（設定ウィンドウの建て直しは通らないことがある） |
 | `marked = false`、ログなし | 印を送っていない（印の要らないランプか、建設の知らせが届いていない） |
 
+### 読み込んだときの印の付け直し（1.3.2）
+
+1.3.0 より前に始めたセーブは、このスクリプトの購読（`onPostBuildProposal` と `rtr_approach_tram` の 2 つ）をセーブに持っていて、1.3.1 までのスクリプトは購読があると何もしなかった。そのため印のイベント `rtr_placed_mark` が購読されず、どのランプにも印が付かなかった（BUG.md 2026-12-09 01:07）。1.3.2 からは次のとおり。
+
+- 読み込むたびに、最初の `update` で購読を `subscribeToNoEvents` で消してから、3 つを 1 回ずつ購読し直す（同じ名前の 2 回目の `subscribeToEvent` の振る舞いは測っていないので、それに頼らない）。消すのが失敗し、購読が残っているときは、購読し直さずに 1 行出す。
+- 購読のあと 1 回だけ、世界の建設物を `api.engine.forEachEntityWithComponent(fn, CONSTRUCTION)` で並べ、印の要るもの（`placed_mark.needs`）を `update` 1 回に 1 基ずつ、印のリスト `placed_mark_queue` に空きがあるだけ入れる。前に印を送ったもの（`placed_mark_tried`。印が残らなかった・断られた）は送らない。
+- 印の後は、置いたときと同じく、トラム線路の片側処理が続く。
+
+ログ（印の要るものが 1 基も無いときは出ない）:
+
+```sh
+grep -F '[road_tunnel_ramp] placed mark: on load' <Steam>/userdata/<your id>/3493540/local/crash_dump/stdout.txt
+```
+
+| 行 | 意味 |
+|---|---|
+| `on load, N without the mark, sent for it one at a time (K not again: ...)` | 印の要るもの N 基を送る。K 基は前に送って印が残らなかったので送らない |
+| `on load, constructions do not list (...)` | ゲームスクリプトの状態では建設物を並べられなかった（`forEachEntityWithComponent` は GUI の状態でしか測っていない）。印の付け直しはしない。ほかは 1.3.1 と同じ |
+| `subscriptions not renewed: ...`（`[road_tunnel_ramp]` の行） | 購読を消せず、購読し直さなかった |
+
+### 読み方 3: `tools/e2e/placed_scan.lua`
+
+読むだけの `tf3ctl eval`（GUI の状態）で、世界のこの MOD の建設物を全部、id の順に並べます。MOD のコードに頼りません。置き換えるものはありません。
+
+```sh
+python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ctl.py \
+  --owner <担当> eval --file tools/e2e/placed_scan.lua
+```
+
+| 項目 | 意味 |
+|---|---|
+| `listed` / `why` | 建設物を並べられたか。false なら理由 |
+| `count`, `marked`, `needing` | この MOD の建設物の数、印の付いた数、印の要る数（`placed_mark.needs` と同じ判定） |
+| `items[]` | 1 基ずつ `construction`・`kind`（`ramp` か `median`）・`marked`・`needs`・`why`（要らない理由）・`paramsFrom`・`rtr_approach_hand_over` |
+
+読み込んで数秒（印の要る数 + 数回の `update`）動かした後、`needing` が 0 になれば、全部に印が付いた。0 にならないものは、ログの `not again` の数か、印の行（`refused` など）と照らし合わせる。
+
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 
 - 印の建て直しは、事前に `makeProposalData` に聞けない。`createProposalReplaceConstruction` が返すのは Proposal で、`makeProposalData` は SimpleProposal しか受けず `bad argument #2 to '?' (SimpleProposal expected, got Proposal)` を出す（この回の MOD はこれを「断られた」と読み、印が 1 基も付かなかった。いまは聞かずに送り、成否は命令の callback で見る）【計測】。
@@ -71,6 +108,9 @@ grep -F '[road_tunnel_ramp] placed mark:' <Steam>/userdata/<your id>/3493540/loc
 | 下り坂の端の節が、残った手前の道路の節につながる | `starts[].joined` |
 | 印の建て直しの callback が呼ばれ、そこから印の後のトラムの片側処理が予約される（印の建て直しの建設の知らせは playerInitiated が false で、スクリプトが読まない） | `rtr_tram` が 3（右）か 4（左）のランプで、手前の道路のトラム線路が選んだ側だけになること |
 | 印の建て直し（`playerInitiated = false`）が土ぼこりを出さない | `frame` |
+| 1.3.0 より前のセーブを読み込むと、印の付いていないランプに印が付く（購読し直しと、読み込んだときの付け直し） | 読み込む前と数秒後の `placed_scan.lua` の `needing`、ログの `on load` の行が 1 行 |
+| ゲームスクリプトの状態で `forEachEntityWithComponent` が建設物を並べる（GUI の状態では並べた） | ログに `constructions do not list` が無いこと |
+| `subscribeToNoEvents` のあと同じ `update` で購読し直すと、購読が 3 つになる | 印の付け直しが進むこと（`needing` が減る）。購読そのものは読む口が無い |
 | 印の建て直しが断られたとき（事前に聞かずに送る）、ゲームの画面にエラーが出ない | 断られたランプで `frame`、ログの「the replacement refused」の行 |
 | 命令の callback の中からの state の書き込みが効く | 印が付いたとき・断られたときのどちらも、`rtr_tram` が 3 か 4 のランプで線路が選んだ側だけになること |
 | 設定ウィンドウでの建て直しが通る（印の付いたランプ。全幅のランプは道路の種類、中央のランプはトラム線路と架線を変える） | 建て直しの後に `placed_read.lua` で `marked` が true のままで、`starts[].joined` に辺があること。建て直しが断られたときはゲームの画面にエラーが出る（`frame`）。建て直しは、設定ウィンドウと同じ形の置き換え（params を写して上書き → createProposalReplaceConstruction → makeWorldBuildProposalCmd(p,nil,false,true)。gui/gui/construction/construction.tl 1281–1296、build 40456）を `eval` で送って起こす（rtr130 の e2e と同じ送り方。~/tf3_research/mod_keeper/rtr130_20261208/REPORT.md）。その前後をこの表の口で読む |

@@ -36,7 +36,10 @@ M.EVENT_NAME = "rtr_placed_mark"
 M.QUEUE_KEY = "placed_mark_queue"
 M.QUEUE_MAX = 8 -- a build places one; more is a stuck list
 M.TRIED_KEY = "placed_mark_tried"
-M.TRIED_MAX = 32
+-- (the load scan sends one for every ramp still without it, and one that
+-- failed is kept here so the next load does not send it again: room for
+-- every ramp of a large map, not only a few builds)
+M.TRIED_MAX = 256
 
 local function value(p, key, default, lo, hi)
 	local n = tonumber(p and p[key])

@@ -9,6 +9,16 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+### Fixed
+- **Ramps placed in a save started with version 1.2 or earlier now get their
+  placed mark**, so rebuilding them from the settings window no longer crashes
+  the game. Such saves kept the mod's old event list, so the 1.3 placement
+  step never ran there. The mod now renews its events every time a save is
+  loaded. After loading, it marks every ramp and median still without the
+  mark, a few seconds apart. Their tram track is then trimmed to the chosen
+  side, as for a new ramp. A ramp the mark failed on before is not tried
+  again.
+
 ## [1.3.1] - 2026-12-08
 
 ### Changed
