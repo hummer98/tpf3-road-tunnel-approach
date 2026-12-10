@@ -9,6 +9,13 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+### Added
+- **Ramp length and underground depth can be changed with keys while
+  placing**: the length with O / P and the depth with the two keys after them
+  (the game's construction option keys). Both sliders moved to the bottom
+  bar, where those keys reach them; a key press moves one option and stops
+  at the ends. Ramps placed before keep their length and depth.
+
 ## [1.3.2] - 2026-12-09
 
 ### Fixed

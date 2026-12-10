@@ -5,6 +5,11 @@
 -- unterfuehrung_simple.con.lua].
 local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
 
+-- Length and depth sit in the bottom bar (location Toolbar), where the
+-- construction keys step them (ramp_geometry.lua LENGTH_KEY); the step
+-- script walks their numbers one option at a time (why there).
+local STEP_SCRIPT = "road_tunnel_ramp::/road_tunnel_ramp/param_step.script@stepNumbersFn"
+
 -- Evenly stepped slider options: labels "<n>m" and matching numbers.
 -- A step under 1m (the depth's 0.5m) labels the halves "13.5m" and the
 -- whole metres "13m"; each number is lo + k * step, counted in whole steps,
@@ -95,7 +100,7 @@ return {
 			postConstructionModifiable = true,
 		},
 		{
-			key = "rtr_length",
+			key = geometry.LENGTH_KEY,  -- constructOpt5 / 6 step it (ramp_geometry.lua)
 			name = _("rtr_length_name"),
 			tooltip = _("rtr_length_tooltip"),
 			uiType = "Slider",
@@ -104,6 +109,8 @@ return {
 			-- grade line under the build cursor).
 			values = lengthValues,
 			numbers = lengthNumbers,
+			location = "Toolbar",
+			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = lengthNumbers } },
 			defaultIndex = #lengthNumbers,  -- 100m, the gentlest
 		},
 		{
@@ -121,12 +128,14 @@ return {
 			-- The script enforces a minimum of (tunnelHeight + 2) = 12.55m so
 			-- there is always clearance above the tunnel ceiling; the UI
 			-- starts at 13m so no option is silently raised.
-			key = "rtr_depth",
+			key = geometry.DEPTH_KEY,  -- constructOpt7 / 8 step it (ramp_geometry.lua)
 			name = _("rtr_depth_name"),
 			tooltip = _("rtr_depth_tooltip"),
 			uiType = "Slider",
 			values = depthValues,
 			numbers = depthNumbers,
+			location = "Toolbar",
+			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = depthNumbers } },
 			defaultIndex = 7,  -- 16m (13, 13.5, ... 1-based)
 		},
 		{

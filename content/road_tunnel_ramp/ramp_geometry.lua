@@ -309,8 +309,19 @@ function M.tramLanes(tram, side, oneWay)
 	return nil
 end
 
+-- The length and depth sliders step with the construction keys (O / P and
+-- the two keys after them) only when their keys are literally constructOpt56
+-- / constructOpt78 [source: 40456 gui construction_react_util.tl 3731-3745].
+-- Ramps placed before 1.4 hold them under their old keys, so those are read
+-- when the new one is missing.
+M.LENGTH_KEY = "constructOpt56"
+M.DEPTH_KEY = "constructOpt78"
+M.OLD_KEYS = { [M.LENGTH_KEY] = "rtr_length", [M.DEPTH_KEY] = "rtr_depth" }
+
 function M.value(p, key, default, lo, hi)
-	local n = tonumber(p[key])
+	local v = p[key]
+	if v == nil and M.OLD_KEYS[key] then v = p[M.OLD_KEYS[key]] end
+	local n = tonumber(v)
 	if not n or n ~= n then n = default end
 	return math.max(lo, math.min(hi, n))
 end
@@ -403,8 +414,8 @@ function M.spec(cap, p)
 		street = street,
 		-- The UI stops at 100m, but ramps placed before that kept up to
 		-- 400m; clamping them would shorten them on rebuild.
-		L = value(p, "rtr_length", 100, 40, 400),
-		D = value(p, "rtr_depth", 16, 10, 25),
+		L = value(p, M.LENGTH_KEY, 100, 40, 400),
+		D = value(p, M.DEPTH_KEY, 16, 10, 25),
 		curvature = math.floor(value(p, "rtr_curvature", 3, 1, 5) + 0.5),
 		count = math.floor(value(p, "rtr_count", 1, 1, 3) + 0.5),
 		-- 1 = traffic descends into the tunnel, 2 = climbs out of it.

@@ -70,6 +70,14 @@ local function readParam(params, key)
 	return nil
 end
 
+-- A ramp placed before 1.4 holds its length and depth under the old keys
+-- (grade.OLD_KEYS); its settings window rebuilds from those params.
+local function readRampParam(params, key, grade)
+	local v = readParam(params, key)
+	if v == nil and grade.OLD_KEYS[key] then v = readParam(params, grade.OLD_KEYS[key]) end
+	return v
+end
+
 local function text(key, fallback)
 	local ok, v = pcall(_, key)
 	if ok and type(v) == "string" and v ~= "" and v ~= key then return v end
@@ -90,17 +98,17 @@ end
 local function gradeLine(source)
 	if not M.isRamp(source) then return nil end
 	local params = source.params
+	local grade = getGrade()
 	local p = {}
-	for _, key in ipairs({ "rtr_length", "rtr_depth", "rtr_curvature" }) do
-		p[key] = readParam(params, key)
+	for _, key in ipairs({ grade.LENGTH_KEY, grade.DEPTH_KEY, "rtr_curvature" }) do
+		p[key] = readRampParam(params, key, grade)
 	end
 	-- A grade computed from defaults would look right but be wrong, so
 	-- show nothing when the engine's params can't be read.
-	if p.rtr_length == nil then
+	if p[grade.LENGTH_KEY] == nil then
 		report("noparams", "grade line: params not readable, line skipped")
 		return nil
 	end
-	local grade = getGrade()
 	return grade.formatLine(label(), grade.maxGrade(p))
 end
 
@@ -114,8 +122,10 @@ end
 local function groundLine(source, proposal)
 	if proposal == nil then return nil end
 	local params = source.params
-	local p = { rtr_length = readParam(params, "rtr_length"), rtr_approach = readParam(params, "rtr_approach") }
-	if p.rtr_length == nil then return nil end  -- gradeLine reports it
+	local grade = getGrade()
+	if grade == nil then return nil end
+	local p = { [grade.LENGTH_KEY] = readRampParam(params, grade.LENGTH_KEY, grade), rtr_approach = readParam(params, "rtr_approach") }
+	if p[grade.LENGTH_KEY] == nil then return nil end  -- gradeLine reports it
 	-- Nothing to place yet (cursor off the map): no line, and not a failure.
 	local okSize, size = pcall(function() return proposal.toAdd_native:size() end)
 	if okSize and type(size) == "number" and size < 1 then return nil end
@@ -134,7 +144,6 @@ local function groundLine(source, proposal)
 			return nil
 		end
 	end
-	local grade = getGrade()
 	local heightAt = heightFn()
 	local pts = grade.groundSamples(p)
 	local zs = {}

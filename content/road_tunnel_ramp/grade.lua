@@ -23,16 +23,24 @@ M.peakSlope = { 1.25, 1.375, 1.5, 1.6875, 1.875 }
 
 -- Same fallbacks and clamps as ramp_geometry.spec, so the line
 -- matches what is actually built when a param is missing or odd.
+-- Keys as in ramp_geometry.lua (LENGTH_KEY, DEPTH_KEY, OLD_KEYS), written
+-- out here because that file may not load in the proposal script state.
+local LENGTH_KEY, DEPTH_KEY = "constructOpt56", "constructOpt78"
+local OLD_KEYS = { [LENGTH_KEY] = "rtr_length", [DEPTH_KEY] = "rtr_depth" }
+M.LENGTH_KEY, M.DEPTH_KEY, M.OLD_KEYS = LENGTH_KEY, DEPTH_KEY, OLD_KEYS
+
 local function value(p, key, default, lo, hi)
-	local n = tonumber(p and p[key])
+	local v = p and p[key]
+	if v == nil and p and OLD_KEYS[key] then v = p[OLD_KEYS[key]] end
+	local n = tonumber(v)
 	if not n or n ~= n then n = default end
 	return math.max(lo, math.min(hi, n))
 end
 
 -- Steepest grade (fraction, 0.24 = 24%) of the ramp built from params p.
 function M.maxGrade(p, tunnelHeight)
-	local L = value(p, "rtr_length", 100, 40, 400)
-	local D = value(p, "rtr_depth", 16, 10, 25)
+	local L = value(p, LENGTH_KEY, 100, 40, 400)
+	local D = value(p, DEPTH_KEY, 16, 10, 25)
 	D = math.max(D, (tunnelHeight or 10.55) + 2)
 	local c = math.floor(value(p, "rtr_curvature", 3, 1, 5) + 0.5)
 	return (M.peakSlope[c] or M.peakSlope[3]) * D / L
@@ -48,7 +56,7 @@ end
 -- The median approach places its centre as the full-width ramp places its
 -- street (the same snap point and approach), so both sample alike.
 function M.groundSamples(p)
-	local L = value(p, "rtr_length", 100, 40, 400)
+	local L = value(p, LENGTH_KEY, 100, 40, 400)
 	local approach = geometry
 		and value(p, "rtr_approach", geometry.APPROACH_DEFAULT, geometry.APPROACH_MIN, geometry.APPROACH_MAX)
 		or value(p, "rtr_approach", 20, 2, 50)

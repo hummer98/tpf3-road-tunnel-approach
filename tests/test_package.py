@@ -53,7 +53,9 @@ class PackageTest(unittest.TestCase):
                 # script that lays it again after the build, and its module
                 "content/rtr_approach_tram.gs.lua",
                 "content/rtr_approach_tram.script.lua",
-                "content/road_tunnel_ramp/approach_tram.lua"]
+                "content/road_tunnel_ramp/approach_tram.lua",
+                # the length and depth keys' step (1.4)
+                "content/road_tunnel_ramp/param_step.script.lua"]
         # the cover is shot in game after the code is ready; until then
         # check() refuses to build (test_missing_cover_stops_...), so a
         # release can never go out without it

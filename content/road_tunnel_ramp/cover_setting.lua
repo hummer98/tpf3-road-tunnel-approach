@@ -46,7 +46,7 @@ end
 -- A .con param's defaultIndex is 1-based [source: the base game's
 -- param_util.tl catenary defaultIndex = 2 is "Yes"; gui construction.tl
 -- getParamDefaultValue takes numbers[defaultIndex]; this mod's own
--- rtr_length defaultIndex = #lengthNumbers is 100m]: LID_MIN -> 1.
+-- length (constructOpt56) defaultIndex = #lengthNumbers is 100m]: LID_MIN -> 1.
 function M.conDefaultIndex(len)
 	return len - geometry.LID_MIN + 1
 end

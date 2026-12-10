@@ -134,7 +134,7 @@ local function defaultCap()
 	return cap
 end
 local function defaultParams(overrides)
-	local p = { rtr_length = 100, rtr_depth = 16 }
+	local p = { constructOpt56 = 100, constructOpt78 = 16 }
 	for k, v in pairs(overrides or {}) do p[k] = v end
 	return p
 end
@@ -271,6 +271,16 @@ local function oldId(r)
 end
 local function asBefore(r, old)
 	return oldId(oneBox(r, old))
+end
+
+-- The frozen builds (tests/fixtures/) read length and depth under the keys of
+-- their day (before 1.4: rtr_length, rtr_depth), so they get the params that
+-- way; the new keys stay too, as those builds ignore them.
+local function oldKeys(p)
+	local out = copyTable(p)
+	if out.rtr_length == nil then out.rtr_length = p.constructOpt56 end
+	if out.rtr_depth == nil then out.rtr_depth = p.constructOpt78 end
+	return out
 end
 
 ------------------------------------------------------------------------
@@ -523,7 +533,7 @@ test("edges: ramp descends from z=0 to z=-D and transitions to a tunnel", functi
 	assert(sawSurfaceDescent, "there must be at least one descending surface edge (the open ramp)")
 	assert(sawTunnelDescent, "there must be at least one descending tunnel edge (under the portal)")
 	-- The very last edge is the deepest point of the runout.
-	near(lastZ, -math.max(p.rtr_depth, cap.tunnelHeight + 2), 1e-6, "runout terminates at full depth")
+	near(lastZ, -math.max(p.constructOpt78, cap.tunnelHeight + 2), 1e-6, "runout terminates at full depth")
 end)
 
 test("edges: runout extends exactly `runout` metres past L and snaps at its far end", function()
@@ -557,7 +567,7 @@ end)
 ------------------------------------------------------------------------
 test("params: length controls where the runout starts", function()
 	for _, L in ipairs({ 40, 42, 60, 98, 100 }) do
-		local r = script.updateFn(defaultCap(), defaultParams({ rtr_length = L }))
+		local r = script.updateFn(defaultCap(), defaultParams({ constructOpt56 = L }))
 		-- The last edge ends at L + runout (runout = 30 hardcoded).
 		near(r.edgeLists[#r.edgeLists].edges[2][1][1], L + 30, 1e-6, "runout end for L=" .. L)
 	end
@@ -566,9 +576,9 @@ end)
 test("params: depth controls the floor elevation of the tunnel", function()
 	-- The requested depth must be at least tunnelHeight + 2 = 12.55m, so
 	-- a tiny depth is clamped upward silently; deeper requests pass through.
-	local shallow = script.updateFn(defaultCap(), defaultParams({ rtr_depth = 10 }))
+	local shallow = script.updateFn(defaultCap(), defaultParams({ constructOpt78 = 10 }))
 	near(shallow.edgeLists[#shallow.edgeLists].edges[2][1][3], -12.55, 1e-6, "shallow depth is clamped to tunnelHeight+2")
-	local deep = script.updateFn(defaultCap(), defaultParams({ rtr_depth = 25 }))
+	local deep = script.updateFn(defaultCap(), defaultParams({ constructOpt78 = 25 }))
 	near(deep.edgeLists[#deep.edgeLists].edges[2][1][3], -25, 1e-6, "deep depth passes through")
 end)
 
@@ -577,7 +587,7 @@ test("params: short ramps (40-80m) stay continuous for every curvature and depth
 	for _, L in ipairs({ 40, 60, 80 }) do
 		for c = 1, 5 do
 			for _, D in ipairs({ 12, 25 }) do
-				local r = oneBox(script.updateFn(defaultCap(), defaultParams({ rtr_length = L, rtr_depth = D, rtr_curvature = c })))
+				local r = oneBox(script.updateFn(defaultCap(), defaultParams({ constructOpt56 = L, constructOpt78 = D, rtr_curvature = c })))
 				local tag = string.format("L=%d c=%d D=%d", L, c, D)
 				local es = r.edgeLists
 				local wantD = math.max(D, 12.55)
@@ -616,7 +626,7 @@ test("edges: no sliver edges where the portal lands near a regular split", funct
 	for L = 40, 100, 2 do
 		for c = 1, 5 do
 			for D = 13, 25 do
-				local r = script.updateFn(defaultCap(), defaultParams({ rtr_length = L, rtr_depth = D, rtr_curvature = c }))
+				local r = script.updateFn(defaultCap(), defaultParams({ constructOpt56 = L, constructOpt78 = D, rtr_curvature = c }))
 				for _, e in ipairs(r.edgeLists) do
 					local len = math.abs(e.edges[2][1][1] - e.edges[1][1][1])
 					if len < worst then worst, where = len, string.format("L=%d c=%d D=%d", L, c, D) end
@@ -640,20 +650,20 @@ test("params: approach length moves the snap point and the approach start", func
 	near(lo.edgeLists[1].edges[1][1][1], -rampGeo.APPROACH_MIN, 1e-6, "approach clamped to APPROACH_MIN (no zero-length edge)")
 	local hi = script.updateFn(defaultCap(), defaultParams({ rtr_approach = 999 }))
 	near(hi.edgeLists[1].edges[1][1][1], -50, 1e-6, "approach clamped to max 50m")
-	local none = script.updateFn(defaultCap(), { rtr_depth = 16 })
+	local none = script.updateFn(defaultCap(), { constructOpt78 = 16 })
 	near(none.edgeLists[1].edges[1][1][1], -20, 1e-6, "missing approach uses the 20m default")
 end)
 
 test("params: out-of-range values are clamped, nil falls back to the default", function()
-	local huge = script.updateFn(defaultCap(), defaultParams({ rtr_length = 10000 }))
+	local huge = script.updateFn(defaultCap(), defaultParams({ constructOpt56 = 10000 }))
 	near(huge.edgeLists[#huge.edgeLists].edges[2][1][1], 400 + 30, 1e-6, "length clamped to max 400m")
 	-- Regression: ramps placed with the old 150-400m options must keep
 	-- their length on rebuild even though the UI now stops at 100m.
-	local old = script.updateFn(defaultCap(), defaultParams({ rtr_length = 200 }))
+	local old = script.updateFn(defaultCap(), defaultParams({ constructOpt56 = 200 }))
 	near(old.edgeLists[#old.edgeLists].edges[2][1][1], 200 + 30, 1e-6, "saved 200m ramp keeps its length")
-	local tiny = script.updateFn(defaultCap(), defaultParams({ rtr_length = 10 }))
+	local tiny = script.updateFn(defaultCap(), defaultParams({ constructOpt56 = 10 }))
 	near(tiny.edgeLists[#tiny.edgeLists].edges[2][1][1], 40 + 30, 1e-6, "length clamped to min 40m")
-	local default = script.updateFn(defaultCap(), { rtr_depth = 16 })  -- length missing
+	local default = script.updateFn(defaultCap(), { constructOpt78 = 16 })  -- length missing
 	near(default.edgeLists[#default.edgeLists].edges[2][1][1], 100 + 30, 1e-6, "missing length uses the 100m default")
 end)
 
@@ -977,9 +987,9 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 	eq(st.numbers[st.defaultIndex], 3, "rtr_street defaultIndex must resolve to the script fallback 3 (town_new_small)")
 	-- Length: UI default matches script fallback and every option is in
 	-- the script's clamp range (40..400 from value(); the UI stops at 100).
-	local len = byKey.rtr_length
-	assert(len, "rtr_length param missing")
-	eq(len.numbers[len.defaultIndex], 100, "rtr_length defaultIndex must resolve to the script fallback 100")
+	local len = byKey.constructOpt56
+	assert(len, "constructOpt56 param missing")
+	eq(len.numbers[len.defaultIndex], 100, "constructOpt56 defaultIndex must resolve to the script fallback 100")
 	for i, n in ipairs(len.numbers) do
 		assert(n >= 40 and n <= 100, "length option " .. i .. " (" .. tostring(n) .. ") outside the UI range [40,100]")
 	end
@@ -988,9 +998,9 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 	-- Depth: UI default matches script fallback. Options below tunnelHeight+2
 	-- are allowed in the UI (they clamp up with a tooltip note) but must
 	-- still be in the script's broad clamp range.
-	local dep = byKey.rtr_depth
-	assert(dep, "rtr_depth param missing")
-	eq(dep.numbers[dep.defaultIndex], 16, "rtr_depth defaultIndex must resolve to the script fallback 16")
+	local dep = byKey.constructOpt78
+	assert(dep, "constructOpt78 param missing")
+	eq(dep.numbers[dep.defaultIndex], 16, "constructOpt78 defaultIndex must resolve to the script fallback 16")
 	for i, n in ipairs(dep.numbers) do
 		assert(n >= 10 and n <= 25, "depth option " .. i .. " (" .. tostring(n) .. ") outside script clamp [10,25]")
 	end
@@ -1268,7 +1278,7 @@ test("grade: maxGrade matches the steepest point of the emitted ramp edges", fun
 	for L = 40, 100, 6 do
 		for c = 1, 5 do
 			for _, D in ipairs({ 13, 16, 20, 25 }) do
-				local p = defaultParams({ rtr_length = L, rtr_depth = D, rtr_curvature = c })
+				local p = defaultParams({ constructOpt56 = L, constructOpt78 = D, rtr_curvature = c })
 				local r = script.updateFn(defaultCap(), p)
 				local maxG = 0
 				for _, e in ipairs(r.edgeLists) do
@@ -1292,9 +1302,9 @@ end)
 
 test("grade: defaults, clamps and the 12.55m depth floor follow the script", function()
 	near(grade.maxGrade({}), 1.5 * 16 / 100, 1e-9, "defaults 100m / 16m / Normal")
-	near(grade.maxGrade({ rtr_length = 10, rtr_depth = 10, rtr_curvature = 9 }), 1.875 * 12.55 / 40, 1e-9, "clamped")
-	near(grade.maxGrade({ rtr_length = 40, rtr_depth = 25, rtr_curvature = 5 }), 1.875 * 25 / 40, 1e-9, "worst case")
-	near(grade.maxGrade({ rtr_length = 200 }), 1.5 * 16 / 200, 1e-9, "old 200m ramps are not clamped to 100")
+	near(grade.maxGrade({ constructOpt56 = 10, constructOpt78 = 10, rtr_curvature = 9 }), 1.875 * 12.55 / 40, 1e-9, "clamped")
+	near(grade.maxGrade({ constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5 }), 1.875 * 25 / 40, 1e-9, "worst case")
+	near(grade.maxGrade({ constructOpt56 = 200 }), 1.5 * 16 / 200, 1e-9, "old 200m ramps are not clamped to 100")
 	eq(grade.formatLine("Max grade", 0.24), "Max grade: 24.0%", "format")
 	eq(grade.isRamp({ "road_tunnel_ramp/ramp.con" }), true, "own construction")
 	eq(grade.isRamp({ "road_bridge_ramp/ramp.con" }), false, "other construction")
@@ -1361,7 +1371,7 @@ local function loadGradeHook(constructions, params, apiTable)
 end
 
 test("grade hook: appends the grade line for the ramp and keeps earlier lines", function()
-	local params = { rtr_length = 40, rtr_depth = 16, rtr_curvature = 3 }
+	local params = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
 	local cru, logs = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params)
 	local action = cru.getActionParams().constructionActionParams
 	local proposal = fakeProposal(0, 0, 0)
@@ -1370,7 +1380,7 @@ test("grade hook: appends the grade line for the ramp and keeps earlier lines", 
 	eq(lines[2], "最大勾配: 60.0%", "grade line uses the live params")
 	eq(lines[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "level ground line")
 	-- The same action follows later param changes.
-	params.rtr_length = 80
+	params.constructOpt56 = 80
 	eq(action.getProposalStringsFn(proposal, {})[2], "最大勾配: 30.0%", "line follows param changes")
 	eq(cru.__rtrGradeInstalled, true, "install flag set")
 	-- Only failures may reach stdout.txt; a working install stays silent.
@@ -1380,7 +1390,7 @@ end)
 test("grade hook: the median approach gets both lines too (grade.isRamp)", function()
 	eq(grade.isRamp({ "road_tunnel_ramp/median.con" }), true, "median.con is one of them")
 	eq(grade.isRamp({ "road_tunnel_ramp/other.con" }), false, "others are not")
-	local params = { rtr_length = 40, rtr_depth = 16, rtr_curvature = 3, rtr_approach = 30 }
+	local params = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3, rtr_approach = 30 }
 	local cru, logs = loadGradeHook({ "road_tunnel_ramp/median.con" }, params)
 	local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(0, 0, 0), {})
 	eq(lines[2], "最大勾配: 60.0%", "grade line")
@@ -1420,7 +1430,7 @@ local HPS = "hummer_pier_spike::/gui/hps_proposal.script"
 local CHT = "hummer_construction_altitude_tooltip::/gui/cht_proposal.script"
 local NOVA = "nova_simple_elevated_rail_road_tools::/gui/construction/tools/pier_batch_proposal.script"
 local REP = "Reputation: -3%"
-local RAMP_PARAMS = { rtr_length = 40, rtr_depth = 16, rtr_curvature = 3 }
+local RAMP_PARAMS = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
 
 -- What a script state has: base's and the other mods' scripts through
 -- ug_require, grade.lua through require (opts.noRequire: through
@@ -1579,12 +1589,12 @@ end)
 
 test("40456 port: the line follows the proposal's params; unreadable params give no line, said once", function()
 	local m, logs = loadProposal()
-	eq(m.getProposalStrings(rampProposal(nil, { rtr_length = 80, rtr_depth = 16, rtr_curvature = 3 }), {})[2], "最大勾配: 30.0%")
+	eq(m.getProposalStrings(rampProposal(nil, { constructOpt56 = 80, constructOpt78 = 16, rtr_curvature = 3 }), {})[2], "最大勾配: 30.0%")
 	-- params on the entity itself (the ConstructionEntity scripts build)
 	local p = rampProposal()
 	local e = p.toAdd_native:at(1)
 	e.construction = nil
-	e.params = { rtr_length = 80, rtr_depth = 16, rtr_curvature = 3 }
+	e.params = { constructOpt56 = 80, constructOpt78 = 16, rtr_curvature = 3 }
 	eq(m.getProposalStrings(p, {})[2], "最大勾配: 30.0%")
 	eq(#m.getProposalStrings(rampProposal(nil, {}), {}), 1)
 	eq(#m.getProposalStrings(rampProposal(nil, {}), {}), 1)
@@ -1934,14 +1944,14 @@ test("ground 0/0: edges, models, floor, cover, snap and cost match the build bef
 	for _, st in ipairs({ 1, 3, 7 }) do
 		for _, count in ipairs({ 1, 2, 3 }) do
 			for _, L in ipairs({ 40, 72, 100, 200 }) do
-				cases[#cases + 1] = { rtr_street = st, rtr_count = count, rtr_length = L, rtr_depth = 16 }
+				cases[#cases + 1] = { rtr_street = st, rtr_count = count, constructOpt56 = L, constructOpt78 = 16 }
 			end
 		end
 	end
-	for c = 1, 5 do cases[#cases + 1] = { rtr_curvature = c, rtr_depth = 25, rtr_length = 46, rtr_approach = 2 } end
-	cases[#cases + 1] = { rtr_street = 4, rtr_count = 3, rtr_direction = 2, rtr_side = 2, rtr_approach = 50, rtr_depth = 13 }
+	for c = 1, 5 do cases[#cases + 1] = { rtr_curvature = c, constructOpt78 = 25, constructOpt56 = 46, rtr_approach = 2 } end
+	cases[#cases + 1] = { rtr_street = 4, rtr_count = 3, rtr_direction = 2, rtr_side = 2, rtr_approach = 50, constructOpt78 = 13 }
 	for i, p in ipairs(cases) do
-		local old = legacy.updateFn(cap, p)
+		local old = legacy.updateFn(cap, oldKeys(p))
 		for _, extra in ipairs({ {}, { rtr_ground_along = 0, rtr_ground_across = 0 } }) do
 			local q = {}
 			for k, v in pairs(p) do q[k] = v end
@@ -2066,7 +2076,7 @@ test("ground: steep downhill keeps the lid and the ground under it out of the tu
 	for _, D in ipairs({ 13, 16, 25 }) do
 		for _, along in ipairs({ -4, -6, -10, -20 }) do
 			for _, across in ipairs({ -10, 0, 10 }) do
-				local r = oneBox(script.updateFn(defaultCap(), defaultParams({ rtr_depth = D, rtr_ground_along = along, rtr_ground_across = across, rtr_cover_length = C })))
+				local r = oneBox(script.updateFn(defaultCap(), defaultParams({ constructOpt78 = D, rtr_ground_along = along, rtr_ground_across = across, rtr_cover_length = C })))
 				local px = portalXOf(r)
 				local function roofAt(x) return roadZ(x, 100, D) + 10.55 end
 				local tag = string.format("cover %d D %d along %d across %d", C, D, along, across)
@@ -2297,7 +2307,7 @@ test("ground: extreme, out-of-range and odd values stay finite and clamp", funct
 			for _, approach in ipairs({ 2, 50 }) do
 				for _, L in ipairs({ 40, 100 }) do
 					local r = script.updateFn(cap, defaultParams({ rtr_ground_along = along, rtr_ground_across = across,
-						rtr_approach = approach, rtr_length = L, rtr_street = 7, rtr_count = 3 }))
+						rtr_approach = approach, constructOpt56 = L, rtr_street = 7, rtr_count = 3 }))
 					allFinite(r, string.format("a%d c%d ap%d L%d", along, across, approach, L))
 					assert(#modelsByTagPrefix(r, "wall_1_") >= 1, "walls present")
 					local lid = modelsByTagPrefix(oneBox(r), "portal_top_cover")[1].transf
@@ -2309,7 +2319,7 @@ test("ground: extreme, out-of-range and odd values stay finite and clamp", funct
 	-- Steep uphill gives the cover at once: the portal holds at 8m.
 	-- (20% over the 50m approach = 10m, plus 25m deep over 40m: cover
 	-- 11.55m is reached ~5m in.)
-	local up = script.updateFn(cap, defaultParams({ rtr_ground_along = 20, rtr_approach = 50, rtr_length = 40, rtr_depth = 25 }))
+	local up = script.updateFn(cap, defaultParams({ rtr_ground_along = 20, rtr_approach = 50, constructOpt56 = 40, constructOpt78 = 25 }))
 	near(modelsByTagPrefix(oneBox(up), "portal_top_cover")[1].transf[13], 2, 1e-9, "minimum open trench")
 	-- Steep downhill never gets deep enough: the portal sits at the foot,
 	-- so the whole descent is open and only the runout is tunnel.
@@ -2342,7 +2352,7 @@ test("contract: ground slope sliders run -20..+20% in 1% steps, default 0", func
 end)
 
 test("grade: fitGround recovers a plane in the build-menu sign convention", function()
-	local p = { rtr_length = 60, rtr_approach = 10 }
+	local p = { constructOpt56 = 60, rtr_approach = 10 }
 	local pts = grade.groundSamples(p)
 	eq(#pts, 27, "9 x 3 samples")
 	near(pts[1][1], -10, 1e-9, "samples start at the snap end")
@@ -2372,7 +2382,7 @@ test("grade hook: ground line reads the terrain through the placement transf and
 		local x, y = dx * c + dy * s, -dx * s + dy * c  -- back to local
 		return 200 + g(x, y)
 	end
-	local params = { rtr_length = 100, rtr_depth = 16, rtr_curvature = 3, rtr_approach = approach }
+	local params = { constructOpt56 = 100, constructOpt78 = 16, rtr_curvature = 3, rtr_approach = approach }
 	local cru, logs = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params, fakeApi(worldHeight))
 	local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(ox, oy, ang), {})
 	eq(lines[3], "地面の勾配: 縦断 +6.0%、横断 -4.0%", "measured line")
@@ -2380,7 +2390,7 @@ test("grade hook: ground line reads the terrain through the placement transf and
 end)
 
 test("grade hook: unreadable placement skips only the ground line and logs once", function()
-	local params = { rtr_length = 40, rtr_depth = 16, rtr_curvature = 3 }
+	local params = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
 	local cru, logs = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params)
 	local action = cru.getActionParams().constructionActionParams
 	for _ = 1, 3 do
@@ -2504,11 +2514,11 @@ end
 -- Settings the body comparison sweeps (each also with the thick wall).
 local bodyCases = {
 	{},
-	{ rtr_length = 40, rtr_depth = 25, rtr_curvature = 5 },
-	{ rtr_length = 70, rtr_depth = 13, rtr_curvature = 1, rtr_approach = 2 },
+	{ constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5 },
+	{ constructOpt56 = 70, constructOpt78 = 13, rtr_curvature = 1, rtr_approach = 2 },
 	{ rtr_approach = 50, rtr_curvature = 4 },
 	{ rtr_ground_along = 6, rtr_ground_across = -4 },
-	{ rtr_ground_along = -12, rtr_ground_across = 5, rtr_length = 60 },
+	{ rtr_ground_along = -12, rtr_ground_across = 5, constructOpt56 = 60 },
 	{ rtr_ground_along = 20, rtr_ground_across = 20 },
 	{ rtr_direction = 2, rtr_side = 2 },
 	{ rtr_car_only_variant = 2 },
@@ -2518,7 +2528,7 @@ local bodyCases = {
 test("median: con offers entry, centre, wall, length, approach, depth, direction, side, tram, catenary, curvature and the slopes, nothing else", function()
 	local keys = {}
 	for _, prm in ipairs(medianSpec.params) do keys[#keys + 1] = prm.key end
-	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length rtr_length rtr_approach rtr_depth "
+	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length constructOpt56 rtr_approach constructOpt78 "
 		.. "rtr_direction rtr_side rtr_tram rtr_tram_wire rtr_curvature rtr_ground_along rtr_ground_across", "menu keys")
 	local function pick(prm) return prm.numbers[prm.defaultIndex] end
 	eq(table.concat(medianParam.rtr_median_entry.numbers, ","), "2,4,6", "entries")
@@ -2597,7 +2607,7 @@ end)
 test("median: defaults and junk read as the menu's initial settings (entry 4, cars-only, 1.5m wall)", function()
 	local ref = median.updateFn(medianCap, {
 		rtr_median_entry = 4, rtr_street = 8, rtr_wall = 1,
-		rtr_length = 100, rtr_approach = 30, rtr_depth = 16, rtr_curvature = 3,
+		constructOpt56 = 100, rtr_approach = 30, constructOpt78 = 16, rtr_curvature = 3,
 		rtr_direction = 1, rtr_side = 1, rtr_ground_along = 0, rtr_ground_across = 0 })
 	for _, p in ipairs({ {}, { rtr_street = 4 }, { rtr_street = 7 }, { rtr_street = 0 }, { rtr_street = "x" },
 		{ rtr_street = 0 / 0 }, { rtr_street = 8.2 }, { rtr_median_entry = 3.5 }, { rtr_median_entry = "x" },
@@ -2716,7 +2726,7 @@ test("median: the side streets lie straight at +-Y (coping's edge + half the sid
 	for _, c in ipairs(medianGeo.CENTRE_ORDER) do
 		for _, entry in ipairs({ 2, 4, 6 }) do
 			for wall = 1, 2 do
-				for _, base in ipairs({ {}, { rtr_length = 60, rtr_approach = 2 }, { rtr_approach = 50, rtr_length = 40 } }) do
+				for _, base in ipairs({ {}, { constructOpt56 = 60, rtr_approach = 2 }, { rtr_approach = 50, constructOpt56 = 40 } }) do
 					local p = with(base, { rtr_street = c, rtr_median_entry = entry, rtr_wall = wall })
 					local tag = string.format("centre %d entry %d wall %d", c, entry, wall)
 					local _, sides = splitSides(median.updateFn(medianCap, p))
@@ -2725,7 +2735,7 @@ test("median: the side streets lie straight at +-Y (coping's edge + half the sid
 					local E = medianGeo.ENTRIES[entry]
 					near(y, g.copingOut + E.side.width * 0.5, 1e-9, tag .. ": Y formula")
 					near(y - E.side.width * 0.5 - g.copingOut, 0, 1e-9, tag .. ": inner edge on the coping's and lid's outer edge")
-					local L = p.rtr_length or 100
+					local L = p.constructOpt56 or 100
 					for _, ySign in ipairs({ -1, 1 }) do
 						local e = assert(sideAt(sides, ySign), tag .. ": side " .. ySign)
 						eq(e.params.type, E.side.right, tag .. ": right-hand template")
@@ -2761,11 +2771,11 @@ test("median: each side street runs exactly the walls' and the lid's length, wha
 	local cases, lengths = 0, {}
 	for _, L in ipairs({ 40, 42, 70, 98, 100, 400 }) do
 		for _, entry in ipairs({ 2, 4, 6 }) do
-			for _, extra in ipairs({ {}, { rtr_depth = 13, rtr_curvature = 1 }, { rtr_depth = 25, rtr_curvature = 5 },
+			for _, extra in ipairs({ {}, { constructOpt78 = 13, rtr_curvature = 1 }, { constructOpt78 = 25, rtr_curvature = 5 },
 				{ rtr_street = 3, rtr_wall = 2 }, { rtr_ground_along = 8, rtr_ground_across = -3 },
 				{ rtr_ground_along = -12, rtr_ground_across = 5 }, { rtr_ground_along = -20, rtr_ground_across = -20 },
 				{ rtr_approach = 50, rtr_side = 2 } }) do
-				local p = with(extra, { rtr_length = L, rtr_median_entry = entry })
+				local p = with(extra, { constructOpt56 = L, rtr_median_entry = entry })
 				local tag = string.format("L %d entry %d case %s", L, entry, table.concat((function()
 					local t = {}
 					for k, v in pairs(extra) do t[#t + 1] = k .. "=" .. tostring(v) end
@@ -2800,7 +2810,7 @@ test("median: each side street runs exactly the walls' and the lid's length, wha
 	-- the slider's ends, written out (initial settings otherwise): the
 	-- portal by the cover search, + 12m of lid (18m from 6m in front)
 	for L, len in pairs(lengths) do
-		local g = medianGeo.layout(medianGeo.spec(medianCap, { rtr_length = L }), {}).g
+		local g = medianGeo.layout(medianGeo.spec(medianCap, { constructOpt56 = L }), {}).g
 		near(len, g.portalX + 12, 1e-9, "L " .. L)
 	end
 end)
@@ -2857,7 +2867,7 @@ end)
 
 test("median: level and uphill ground: each side street one straight edge on the plane", function()
 	for _, sl in ipairs({ { 0, 0 }, { 6, 0 }, { 20, 0 }, { 3, 0 } }) do
-		local p = { rtr_ground_along = sl[1], rtr_ground_across = sl[2], rtr_approach = 30, rtr_length = 80 }
+		local p = { rtr_ground_along = sl[1], rtr_ground_across = sl[2], rtr_approach = 30, constructOpt56 = 80 }
 		local _, sides = splitSides(median.updateFn(medianCap, p))
 		eq(#sides, 2, "one edge each side")
 		local gx, gy = sl[1] / 100, -sl[2] / 100
@@ -2886,7 +2896,7 @@ test("median: downhill and cross slopes: the side streets follow the banks at th
 	for _, sl in ipairs({ { -5, 0 }, { -12, 5 }, { -20, -20 }, { 0, 7 }, { -3, -4 } }) do
 		for _, depth in ipairs({ 13, 25 }) do
 			for _, entry in ipairs({ 4, 6 }) do
-				local p = { rtr_ground_along = sl[1], rtr_ground_across = sl[2], rtr_depth = depth, rtr_median_entry = entry, rtr_length = 60 }
+				local p = { rtr_ground_along = sl[1], rtr_ground_across = sl[2], constructOpt78 = depth, rtr_median_entry = entry, constructOpt56 = 60 }
 				local tag = string.format("along %d across %d depth %d entry %d", sl[1], sl[2], depth, entry)
 				local spec = medianGeo.spec(medianCap, p)
 				local lay = medianGeo.layout(spec, p)
@@ -2939,7 +2949,7 @@ test("median: the ground under each side street is held at its height, coping ed
 	-- the user's manual check 2026-11-24; the body's shoulders end at
 	-- shoulderOut, short of the side street's outer edge)
 	local cases = { {}, { rtr_median_entry = 6, rtr_wall = 2 }, { rtr_street = 1 }, { rtr_side = 2 },
-		{ rtr_ground_along = 6, rtr_ground_across = -4 }, { rtr_ground_along = -12, rtr_ground_across = 5, rtr_length = 60 } }
+		{ rtr_ground_along = 6, rtr_ground_across = -4 }, { rtr_ground_along = -12, rtr_ground_across = 5, constructOpt56 = 60 } }
 	for k, p in ipairs(cases) do
 		local tag = "case " .. k
 		local _, sides, ground = splitSides(median.updateFn(medianCap, p))
@@ -3366,11 +3376,11 @@ do
 	local cases = {}
 	for st = 1, 7 do
 		for _, count in ipairs({ 1, 2, 3 }) do
-			cases[#cases + 1] = { rtr_street = st, rtr_count = count, rtr_length = 100, rtr_depth = 16 }
+			cases[#cases + 1] = { rtr_street = st, rtr_count = count, constructOpt56 = 100, constructOpt78 = 16 }
 		end
 	end
-	for _, L in ipairs({ 40, 72, 400 }) do cases[#cases + 1] = { rtr_street = 3, rtr_length = L, rtr_depth = 25, rtr_curvature = 5 } end
-	cases[#cases + 1] = { rtr_street = 4, rtr_count = 3, rtr_direction = 2, rtr_side = 2, rtr_approach = 50, rtr_depth = 13 }
+	for _, L in ipairs({ 40, 72, 400 }) do cases[#cases + 1] = { rtr_street = 3, constructOpt56 = L, constructOpt78 = 25, rtr_curvature = 5 } end
+	cases[#cases + 1] = { rtr_street = 4, rtr_count = 3, rtr_direction = 2, rtr_side = 2, rtr_approach = 50, constructOpt78 = 13 }
 	cases[#cases + 1] = { rtr_street = 1, rtr_count = 2, rtr_approach = 2, rtr_curvature = 1 }
 	local slopes = { { 0, 0 }, { 8, 5 }, { -8, 3 }, { 0, 12 }, { -20, -20 }, { 15, 0 } }
 
@@ -3420,7 +3430,7 @@ do
 				local q = {}
 				for k, v in pairs(p) do q[k] = v end
 				q.rtr_ground_along, q.rtr_ground_across = sl[1], sl[2]
-				local old = rampBefore.updateFn(defaultCap(), q)
+				local old = rampBefore.updateFn(defaultCap(), oldKeys(q))
 				local new = asBefore(script.updateFn(defaultCap(), kept(q)), old)
 				local tag = string.format("case %d along %s", i, tostring(sl[1]))
 				deepEq(new.edgeLists, old.edgeLists, tag .. " edges")
@@ -3459,7 +3469,7 @@ do
 			return m
 		end
 		for i, p in ipairs(cases) do
-			local old = rampBefore.updateFn(defaultCap(), p)
+			local old = rampBefore.updateFn(defaultCap(), oldKeys(p))
 			local new = script.updateFn(defaultCap(), p)
 			near(maxY(old) - maxY(new), 1.6, 1e-9, "case " .. i .. ": 1.6m narrower each side")
 		end
@@ -3480,19 +3490,19 @@ do
 	-- with the corners of each range and values the clamps must catch
 	local variants = {
 		{},
-		{ rtr_length = 100, rtr_depth = 16 },
-		{ rtr_length = 40, rtr_depth = 25, rtr_curvature = 5, rtr_approach = 2 },
-		{ rtr_length = 72, rtr_depth = 13, rtr_curvature = 1, rtr_ground_along = 8, rtr_ground_across = 5 },
-		{ rtr_length = 400, rtr_curvature = 2, rtr_ground_along = -8, rtr_ground_across = 3, rtr_direction = 2, rtr_side = 2 },
-		{ rtr_length = 46, rtr_depth = 25, rtr_curvature = 4, rtr_ground_along = -20, rtr_ground_across = -20, rtr_approach = 50 },
-		{ rtr_length = 88, rtr_ground_along = 15, rtr_ground_across = 0, rtr_direction = 2 },
-		{ rtr_length = 60, rtr_ground_along = -3, rtr_ground_across = -7, rtr_curvature = 4, rtr_side = 2 },
-		{ rtr_ground_along = 0, rtr_ground_across = 12, rtr_depth = 20 },
-		{ rtr_ground_along = 20, rtr_ground_across = 20, rtr_length = 40, rtr_depth = 10 },
-		{ rtr_length = "abc", rtr_depth = 0 / 0, rtr_curvature = 9, rtr_approach = -5, rtr_ground_along = 99 },
-		{ rtr_length = "74", rtr_depth = "14.5", rtr_curvature = 2.4, rtr_direction = 1.6 },
+		{ constructOpt56 = 100, constructOpt78 = 16 },
+		{ constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_approach = 2 },
+		{ constructOpt56 = 72, constructOpt78 = 13, rtr_curvature = 1, rtr_ground_along = 8, rtr_ground_across = 5 },
+		{ constructOpt56 = 400, rtr_curvature = 2, rtr_ground_along = -8, rtr_ground_across = 3, rtr_direction = 2, rtr_side = 2 },
+		{ constructOpt56 = 46, constructOpt78 = 25, rtr_curvature = 4, rtr_ground_along = -20, rtr_ground_across = -20, rtr_approach = 50 },
+		{ constructOpt56 = 88, rtr_ground_along = 15, rtr_ground_across = 0, rtr_direction = 2 },
+		{ constructOpt56 = 60, rtr_ground_along = -3, rtr_ground_across = -7, rtr_curvature = 4, rtr_side = 2 },
+		{ rtr_ground_along = 0, rtr_ground_across = 12, constructOpt78 = 20 },
+		{ rtr_ground_along = 20, rtr_ground_across = 20, constructOpt56 = 40, constructOpt78 = 10 },
+		{ constructOpt56 = "abc", constructOpt78 = 0 / 0, rtr_curvature = 9, rtr_approach = -5, rtr_ground_along = 99 },
+		{ constructOpt56 = "74", constructOpt78 = "14.5", rtr_curvature = 2.4, rtr_direction = 1.6 },
 		-- steep uphill with a long approach: the portal is held at 8 / L
-		{ rtr_length = 40, rtr_ground_along = 20, rtr_approach = 50 },
+		{ constructOpt56 = 40, rtr_ground_along = 20, rtr_approach = 50 },
 	}
 	-- deepEq, but -0 and +0 differ too: the move must not change one bit
 	local function sameBits(a, b, path)
@@ -3515,7 +3525,7 @@ do
 				for i, v in ipairs(variants) do
 					local p = { rtr_street = st, rtr_count = count }
 					for k, x in pairs(v) do p[k] = x end
-					local old = rampBefore.updateFn(cap, p)
+					local old = rampBefore.updateFn(cap, oldKeys(p))
 					sameBits(asBefore(script.updateFn(cap, kept(p)), old), old,
 						string.format("street %d count %d variant %d", st, count, i))
 					n = n + 1
@@ -3539,7 +3549,7 @@ do
 		end } } }
 		local ok, err = pcall(function()
 			local p = { rtr_street = 4, rtr_count = 2, rtr_ground_along = 5 }
-			local new, old = script.updateFn(cap, kept(p)), rampBefore.updateFn(cap, p)
+			local new, old = script.updateFn(cap, kept(p)), rampBefore.updateFn(cap, oldKeys(p))
 			sameBits(asBefore(new, old), old, "alternate tunnel")
 			local tunnels = 0
 			for _, e in ipairs(new.edgeLists) do
@@ -3964,7 +3974,7 @@ do
 			for _, e in ipairs(r.edgeLists) do e.params.type = ref end
 			return r
 		end
-		for _, extra in ipairs({ {}, { rtr_count = 3, rtr_length = 40, rtr_depth = 25, rtr_curvature = 5, rtr_approach = 2 },
+		for _, extra in ipairs({ {}, { rtr_count = 3, constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_approach = 2 },
 		                         { rtr_count = 2, rtr_ground_along = 8, rtr_ground_across = 5, rtr_wall = 1 } }) do
 			local function run(v)
 				local p = { rtr_street = 8 }
@@ -4041,7 +4051,7 @@ do
 	end
 	local DIGEST_VARIANTS = {
 		{},
-		{ rtr_count = 3, rtr_length = 40, rtr_depth = 25, rtr_curvature = 5, rtr_approach = 2 },
+		{ rtr_count = 3, constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_approach = 2 },
 		{ rtr_count = 2, rtr_ground_along = 8, rtr_ground_across = 5, rtr_direction = 2, rtr_side = 2 },
 	}
 	-- Written by the same digest from 14daf1a (the commit before the
@@ -4094,7 +4104,7 @@ do
 		local cap = defaultCap()
 		local n = 0
 		for count = 1, 3 do
-			for _, v in ipairs({ {}, { rtr_length = 40, rtr_depth = 25, rtr_curvature = 5, rtr_approach = 2 },
+			for _, v in ipairs({ {}, { constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_approach = 2 },
 			                      { rtr_ground_along = 8, rtr_ground_across = 5, rtr_direction = 2, rtr_side = 2 } }) do
 				local p = { rtr_street = 8, rtr_count = count }
 				for k, x in pairs(v) do p[k] = x end
@@ -4171,9 +4181,9 @@ do
 	end
 	local VARIANTS = {
 		{},
-		{ rtr_count = 3, rtr_length = 40, rtr_depth = 25, rtr_curvature = 5, rtr_approach = 2 },
+		{ rtr_count = 3, constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_approach = 2 },
 		{ rtr_count = 2, rtr_ground_along = 8, rtr_ground_across = 5, rtr_direction = 2, rtr_side = 2 },
-		{ rtr_ground_along = -8, rtr_ground_across = -6, rtr_length = 60 },
+		{ rtr_ground_along = -8, rtr_ground_across = -6, constructOpt56 = 60 },
 	}
 	local function with(p, extra)
 		local q = {}
@@ -4228,7 +4238,7 @@ do
 			for _, v in ipairs(VARIANTS) do
 				local p = with(v, { rtr_street = st })
 				-- against the frozen script, so it holds whatever a missing key means
-				local old = wallBefore.updateFn(cap, p)
+				local old = wallBefore.updateFn(cap, oldKeys(p))
 				deepEq(asBefore(script.updateFn(cap, with(p, { rtr_wall = 2, rtr_approach_hand_over = 0 })), old), old, "street " .. st)
 				n = n + 1
 			end
@@ -4364,7 +4374,7 @@ do
 			end
 		end
 	end
-	CASES[#CASES + 1] = { rtr_approach = 2, rtr_length = 40, rtr_depth = 25 }
+	CASES[#CASES + 1] = { rtr_approach = 2, constructOpt56 = 40, constructOpt78 = 25 }
 	CASES[#CASES + 1] = { rtr_approach = 50, rtr_ground_along = 8, rtr_ground_across = -5, rtr_count = 2 }
 	CASES[#CASES + 1] = {}
 
@@ -4579,7 +4589,7 @@ do
 				local q = {}
 				for k, x in pairs(p) do q[k] = x end
 				if v ~= "nil" then q.rtr_approach_hand_over = v end
-				local old = before.build(before.spec(cap, q))
+				local old = before.build(before.spec(cap, oldKeys(q)))
 				deepEq(asBefore(geometry.build(geometry.spec(cap, q)), old), old,
 					"case " .. ci .. " hand-over " .. tostring(v))
 			end
@@ -4898,12 +4908,12 @@ do
 	local CASES = {
 		{},
 		{ rtr_wall = 2 },
-		{ rtr_length = 400, rtr_depth = 25 },
-		{ rtr_length = 40, rtr_depth = 25, rtr_curvature = 5, rtr_count = 3 },
-		{ rtr_length = 40, rtr_depth = 13, rtr_curvature = 1 },
+		{ constructOpt56 = 400, constructOpt78 = 25 },
+		{ constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_count = 3 },
+		{ constructOpt56 = 40, constructOpt78 = 13, rtr_curvature = 1 },
 		{ rtr_ground_along = 8, rtr_ground_across = 5 },
 		{ rtr_ground_along = -20, rtr_ground_across = -20, rtr_wall = 2 },
-		{ rtr_ground_along = 20, rtr_ground_across = 20, rtr_length = 40, rtr_approach = 50 },
+		{ rtr_ground_along = 20, rtr_ground_across = 20, constructOpt56 = 40, rtr_approach = 50 },
 		{ rtr_ground_along = -8, rtr_ground_across = 3, rtr_direction = 2, rtr_side = 2 },
 	}
 	local function builds(p)
@@ -5113,7 +5123,7 @@ do
 		local cases = {}
 		for _, p in ipairs(CASES) do cases[#cases + 1] = p end
 		cases[#cases + 1] = { rtr_street = 7, rtr_count = 3, rtr_wall = 1, rtr_ground_along = -20,
-			rtr_ground_across = -20, rtr_depth = 13, rtr_approach = 50 }
+			rtr_ground_across = -20, constructOpt78 = 13, rtr_approach = 50 }
 		for ci, p in ipairs(cases) do
 			for _, b in ipairs(builds(p)) do
 				local what = b[1] .. " case " .. ci
@@ -5212,7 +5222,7 @@ do
 				end
 			end
 			assert(prm, "rtr_cover_length in " .. table.concat(keys, " "))
-			eq(prm.uiType, "Slider", "a slider, as rtr_length")
+			eq(prm.uiType, "Slider", "a slider, as constructOpt56")
 			eq(prm.name, "rtr_cover_length_name", "name key")
 			eq(prm.tooltip, "rtr_cover_length_tooltip", "tooltip key")
 			eq(#prm.numbers, 24 - MIN + 1, "LID_MIN..24")
@@ -5287,7 +5297,7 @@ do
 	-- one too steep (the lid lifted), short and deep, three wide streets.
 	local RAMP_CASES = {
 		{}, { rtr_ground_along = 8, rtr_ground_across = 5 }, { rtr_ground_along = -3, rtr_ground_across = -7 },
-		{ rtr_ground_along = -10, rtr_ground_across = 10, rtr_depth = 13 }, { rtr_length = 40, rtr_depth = 25 },
+		{ rtr_ground_along = -10, rtr_ground_across = 10, constructOpt78 = 13 }, { constructOpt56 = 40, constructOpt78 = 25 },
 		{ rtr_street = 7, rtr_count = 3, rtr_wall = 1 },
 	}
 	local function lists(r) return r.subconstructions[1].terrainAlignmentLists end
@@ -5391,7 +5401,7 @@ do
 				for _, L in ipairs({ 40, 100 }) do
 					for _, along in ipairs({ -2, -4, -6, -10, -20 }) do
 						for _, across in ipairs({ -10, 0, 10 }) do
-							local s = rampGeo.spec(defaultCap(), defaultParams({ rtr_depth = D, rtr_length = L,
+							local s = rampGeo.spec(defaultCap(), defaultParams({ constructOpt78 = D, constructOpt56 = L,
 								rtr_ground_along = along, rtr_ground_across = across }))
 							s.lidLength = C
 							local r, g = rampGeo.build(s)
@@ -5490,7 +5500,7 @@ do
 
 	test("median: the side streets end with the lid and their ground cuts at its terrain end, for every cover length", function()
 		for _, C in ipairs(LENGTHS) do
-			for ci, base in ipairs({ {}, { rtr_ground_along = 6, rtr_ground_across = -4 }, { rtr_ground_along = -12, rtr_ground_across = 5, rtr_length = 60 },
+			for ci, base in ipairs({ {}, { rtr_ground_along = 6, rtr_ground_across = -4 }, { rtr_ground_along = -12, rtr_ground_across = 5, constructOpt56 = 60 },
 				{ rtr_median_entry = 6, rtr_wall = 2 }, { rtr_ground_along = -20, rtr_ground_across = -20 } }) do
 				local p = with(base, { rtr_cover_length = C })
 				local tag = string.format("cover %d case %d", C, ci)
@@ -5968,7 +5978,7 @@ do
 
 	test("descent: the runout under ground stays the chosen street, so a tunnel of that type meets its own type at its end", function()
 		for i = 1, 7 do
-			local r = script.updateFn(cap, { rtr_street = i, rtr_length = 100 })
+			local r = script.updateFn(cap, { rtr_street = i, constructOpt56 = 100 })
 			local runouts, descents = 0, 0
 			for _, e in ipairs(r.edgeLists) do
 				local xa = math.min(e.edges[1][1][1], e.edges[2][1][1])
@@ -6252,7 +6262,7 @@ do
 						for tram = 1, 4 do
 							for wire = 1, 2 do
 								local p = { rtr_street = i, rtr_count = count, rtr_side = side, rtr_direction = direction,
-									rtr_tram = tram, rtr_tram_wire = wire, rtr_length = 100 }
+									rtr_tram = tram, rtr_tram_wire = wire, constructOpt56 = 100 }
 								local r = script.updateFn(cap, p)
 								local lanes = geometry.tramLanes(tram, side, street.oneWay)
 								local power = geometry.TRAM_POWER[wire]
@@ -6355,7 +6365,7 @@ test("depth: every half-metre option builds the ramp and the median down to that
 	local cap = defaultCap()
 	local grade = require "road_tunnel_ramp::/road_tunnel_ramp/grade.lua"
 	for D = 13, 25, 0.5 do
-		local p = { rtr_depth = D, rtr_length = 100 }
+		local p = { constructOpt78 = D, constructOpt56 = 100 }
 		local r = script.updateFn(cap, p)
 		local g = rampGeo.layout(rampGeo.spec(cap, p))
 		eq(g.D, D, "D " .. D)
@@ -6582,9 +6592,9 @@ test("approach min: a value below it (1.2.2's 2m, a remembered setting), junk or
 	for i = 1, (rampGeo.APPROACH_MAX - MIN) / 2 + 6 do raws[#raws + 1] = i end
 	local n = 0
 	for _, raw in ipairs(raws) do
-		for _, extra in ipairs({ {}, { rtr_length = 60 }, { rtr_length = 40, rtr_depth = 25, rtr_curvature = 5 },
-		                         { rtr_count = 3, rtr_street = 7 }, { rtr_street = 8, rtr_count = 2, rtr_length = 46 },
-		                         { rtr_ground_along = 8, rtr_ground_across = -5, rtr_length = 60 } }) do
+		for _, extra in ipairs({ {}, { constructOpt56 = 60 }, { constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5 },
+		                         { rtr_count = 3, rtr_street = 7 }, { rtr_street = 8, rtr_count = 2, constructOpt56 = 46 },
+		                         { rtr_ground_along = 8, rtr_ground_across = -5, constructOpt56 = 60 } }) do
 			local p = with(defaultParams(extra), { rtr_approach = raw })
 			local tag = "rtr_approach " .. tostring(raw)
 			local want = rampGeo.spec(cap, p).approach
@@ -6618,8 +6628,8 @@ test("approach min: the initial 20m (and every option, and the median's 30-50m) 
 	end
 	local initial = app.numbers[app.defaultIndex]
 	local cases = {}
-	for _, extra in ipairs({ {}, { rtr_count = 3, rtr_street = 7 }, { rtr_street = 8, rtr_length = 40, rtr_depth = 25 },
-	                         { rtr_ground_along = 8, rtr_ground_across = -5, rtr_length = 60, rtr_wall = 1 },
+	for _, extra in ipairs({ {}, { rtr_count = 3, rtr_street = 7 }, { rtr_street = 8, constructOpt56 = 40, constructOpt78 = 25 },
+	                         { rtr_ground_along = 8, rtr_ground_across = -5, constructOpt56 = 60, rtr_wall = 1 },
 	                         { rtr_direction = 2, rtr_side = 2, rtr_approach_hand_over = 0 } }) do
 		cases[#cases + 1] = defaultParams(extra)                                  -- missing: 20m
 		cases[#cases + 1] = with(defaultParams(extra), { rtr_approach = initial }) -- the menu's initial
@@ -6659,7 +6669,7 @@ test("approach min: 4m, the shortest measured not to crash: the slider starts at
 	eq(app.values[app.defaultIndex], "20m", "20m label")
 	local cap = defaultCap()
 	-- the crashing placement's parameters (60m ramp, 2m approach) and the initial ones
-	for _, extra in ipairs({ { rtr_length = 60 }, {} }) do
+	for _, extra in ipairs({ { constructOpt56 = 60 }, {} }) do
 		local p = with(defaultParams(extra), { rtr_approach = 2 })
 		eq(rampGeo.spec(cap, p).approach, 4, "spec 2m")
 		local r = script.updateFn(cap, p)
@@ -6687,7 +6697,7 @@ test("approach min: grade.lua without require or ug_require loads, keeps 1.2.2's
 	assert(type(g) == "table" and type(g.groundSamples) == "function", "returns the module")
 	local cases = { [2] = 2, [10] = 10, [1] = 2, [0] = 2, [-5] = 2, [50] = 50, [999] = 50 }
 	for raw, want in pairs(cases) do
-		local pts = g.groundSamples({ rtr_approach = raw, rtr_length = 60 })
+		local pts = g.groundSamples({ rtr_approach = raw, constructOpt56 = 60 })
 		assert(type(pts) == "table" and #pts == 27, "samples for " .. raw)
 		near(pts[1][1], -want, 1e-9, "approach start for " .. raw)
 		assert(-pts[1][1] >= 2 and -pts[1][1] <= 50, "within 2-50 for " .. raw)
@@ -7294,7 +7304,7 @@ end)
 local gapOldRamp = assert(loadfile(root .. "/tests/fixtures/ramp_geometry_before_seam_gap.lua"))()
 local gapOldMedian = assert(loadfile(root .. "/tests/fixtures/median_geometry_before_seam_gap.lua"))(gapOldRamp)
 local function gapOld(p)
-	return gapOldMedian.build(gapOldMedian.spec(medianCap, copy(p)), copy(p))
+	return gapOldMedian.build(gapOldMedian.spec(medianCap, oldKeys(p)), oldKeys(p))
 end
 local GAP_SLOPES = { {}, { rtr_ground_along = 6 }, { rtr_ground_across = -8, rtr_ground_along = -3 }, { rtr_ground_along = 5, rtr_ground_across = 4 } }
 -- every case for both walls and each slope
@@ -7378,7 +7388,7 @@ test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; th
 	for _, p in ipairs(NOT_NARROWED) do all[#all + 1] = p end
 	for _, p in ipairs(NARROWED) do all[#all + 1] = p end
 	for ci, p in ipairs(all) do
-		local old = gapOldRamp.build(gapOldRamp.spec(defaultCap(), copy(p)))
+		local old = gapOldRamp.build(gapOldRamp.spec(defaultCap(), oldKeys(p)))
 		local ok, why = sameValue(script.updateFn(defaultCap(), copy(p)), old, "ramp case " .. ci)
 		assert(ok, why)
 	end
@@ -7490,6 +7500,163 @@ test("mouth's gap: narrowed, the trench past x = 3 is the new centre's (as a fre
 			if pc.part == "wall" then near(math.abs(pc.m.transf[14]), now.outer, 1e-9, pc.m.tag .. " at the new wall") end
 		end
 	end
+end)
+
+------------------------------------------------------------------------
+-- 1.4: length and depth under the construction keys. The game steps a
+-- param with O / P only when its key is constructOpt56, with the next two
+-- keys only when it is constructOpt78 (40456 gui
+-- construction_react_util.tl 3731-3745); ramps placed before keep
+-- rtr_length / rtr_depth in their params.
+------------------------------------------------------------------------
+test("keys: each con has one constructOpt56 (length) and one constructOpt78 (depth), and no rtr_length / rtr_depth", function()
+	for _, rel in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		local n = {}
+		for _, prm in ipairs(spec.params) do n[prm.key] = (n[prm.key] or 0) + 1 end
+		eq(n.constructOpt56, 1, rel .. " constructOpt56")
+		eq(n.constructOpt78, 1, rel .. " constructOpt78")
+		eq(n.rtr_length, nil, rel .. " rtr_length")
+		eq(n.rtr_depth, nil, rel .. " rtr_depth")
+		for _, prm in ipairs(spec.params) do
+			-- the key hints show the param's name: still the length / depth one
+			if prm.key == "constructOpt56" then eq(prm.name, "rtr_length_name", rel .. " length name") end
+			if prm.key == "constructOpt78" then eq(prm.name, "rtr_depth_name", rel .. " depth name") end
+		end
+	end
+end)
+
+test("keys: the new keys set length and depth; old keys alone build the same; new wins over old; neither is 100m / 16m", function()
+	local cap = defaultCap()
+	local function ramp(p) return script.updateFn(cap, p) end
+	local function med(p) return median.updateFn(medianCap, p) end
+	for _, build in ipairs({ ramp, med }) do
+		local new = build({ constructOpt56 = 60, constructOpt78 = 20 })
+		local default = build({})
+		local ok = pcall(deepEq, new, default, "")
+		assert(not ok, "60m / 20m must differ from the initial settings")
+		deepEq(build({ rtr_length = 60, rtr_depth = 20 }), new, "old keys alone")
+		deepEq(build({ constructOpt56 = 60, constructOpt78 = 20, rtr_length = 40, rtr_depth = 13 }), new, "new over old")
+		deepEq(build({ constructOpt56 = 60, rtr_depth = 20 }), new, "one of each")
+		deepEq(build({ constructOpt56 = 100, constructOpt78 = 16 }), default, "neither: 100m / 16m")
+	end
+	local s = rampGeo.spec(cap, { rtr_length = 72, rtr_depth = 14.5 })
+	eq(s.L, 72, "old length in the spec")
+	eq(s.D, 14.5, "old depth in the spec")
+	s = rampGeo.spec(cap, {})
+	eq(s.L, 100, "length missing")
+	eq(s.D, 16, "depth missing")
+end)
+
+test("keys: grade line and ground samples read the new keys, the old ones when the new are missing", function()
+	local new = { constructOpt56 = 60, constructOpt78 = 20, rtr_curvature = 4 }
+	local old = { rtr_length = 60, rtr_depth = 20, rtr_curvature = 4 }
+	near(grade.maxGrade(new), 1.6875 * 20 / 60, 1e-12, "new keys")
+	near(grade.maxGrade(old), grade.maxGrade(new), 1e-12, "old keys")
+	near(grade.maxGrade({}), 1.5 * 16 / 100, 1e-12, "neither")
+	near(grade.maxGrade(nil), 1.5 * 16 / 100, 1e-12, "no params")
+	local last60 = grade.groundSamples({ constructOpt56 = 60 })[25][1]
+	assert(last60 ~= grade.groundSamples({})[25][1], "samples: 60m must differ from 100m")
+	eq(grade.groundSamples({ rtr_length = 60 })[25][1], last60, "samples, old length")
+	eq(grade.groundSamples({ constructOpt56 = 60, rtr_length = 40 })[25][1], last60, "samples, new over old")
+	local m = loadProposal()
+	local line = m.getProposalStrings(rampProposal(nil, { constructOpt56 = 80, constructOpt78 = 16, rtr_curvature = 3 }), {})[2]
+	eq(line, "最大勾配: 30.0%", "proposal, new keys")
+	eq(m.getProposalStrings(rampProposal(nil, { rtr_length = 80, rtr_depth = 16, rtr_curvature = 3 }), {})[2], line, "proposal, old keys")
+	eq(m.getProposalStrings(rampProposal(nil, { constructOpt56 = 80, constructOpt78 = 16, rtr_length = 40, rtr_depth = 25, rtr_curvature = 3 }), {})[2], line, "proposal, new over old")
+end)
+
+-- 1.4: length and depth in the bottom bar (location Toolbar: only there do
+-- the construction keys reach them, 40456 construction.tl getNewParamIndices
+-- bottomBar), stepped by param_step.script.lua over their own numbers (the
+-- user, 2026-12-10, on moving them to the bottom bar: 「いえ、問題ないです」).
+local STEP_REF = "road_tunnel_ramp::/road_tunnel_ramp/param_step.script@stepNumbersFn"
+local stepScript = loadData("/content/road_tunnel_ramp/param_step.script.lua")
+
+test("keys: length and depth sit in the bottom bar and step over their own numbers, in both cons", function()
+	for _, rel in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		for _, prm in ipairs(spec.params) do
+			if prm.key == "constructOpt56" or prm.key == "constructOpt78" then
+				eq(prm.location, "Toolbar", rel .. " " .. prm.key .. " location")
+				assert(prm.stepValueScript, rel .. " " .. prm.key .. " stepValueScript")
+				eq(prm.stepValueScript.fileName, STEP_REF, rel .. " " .. prm.key .. " step script")
+				-- the same list the slider shows, not a copy that could drift
+				eq(prm.stepValueScript.params.numbers, prm.numbers, rel .. " " .. prm.key .. " step numbers")
+			else
+				-- the rest stay in the settings window
+				eq(prm.location, nil, rel .. " " .. prm.key .. " location")
+				eq(prm.stepValueScript, nil, rel .. " " .. prm.key .. " stepValueScript")
+			end
+		end
+	end
+	-- the reference points at a function the file exports
+	local fn = STEP_REF:match("@(.+)$")
+	eq(type(stepScript[fn]), "function", "exported " .. fn)
+end)
+
+test("keys: the step goes one option either way and stops at the ends (no wrap)", function()
+	local f = stepScript.stepNumbersFn
+	local len = { numbers = { 40, 42, 44, 98, 100 } }
+	eq(f(len, 42, 1, false), 44, "up")
+	eq(f(len, 42, -1, false), 40, "down")
+	eq(f(len, 100, 1, false), 100, "top stays")
+	eq(f(len, 40, -1, false), 40, "bottom stays")
+	eq(f(len, 100, -1, true), 98, "precise is the same step")
+	eq(f(len, 44, 3, false), 98, "a larger direction is still one option")
+	eq(f(len, 44, 0, false), 44, "no direction")
+	-- off the grid (a 0.5m depth placed before 1.4; a 200m ramp placed
+	-- before the 100m cap): to the option on the pressed side
+	local dep = { numbers = { 13, 14, 15, 16, 17 } }
+	eq(f(dep, 16.5, 1, false), 17, "16.5 up")
+	eq(f(dep, 16.5, -1, false), 16, "16.5 down")
+	eq(f(dep, 15.2, 1, false), 16, "15.2 up")
+	eq(f(dep, 15.2, -1, false), 15, "15.2 down")
+	eq(f(len, 200, -1, false), 100, "200m down lands on the top option")
+	eq(f(len, 200, 1, false), 100, "200m up: the top option")
+	eq(f(dep, 5, -1, false), 13, "below the list")
+	-- odd input: the value back, or the first option for a non-number
+	eq(f(nil, 42, 1, false), 42, "no capture params")
+	eq(f({}, 42, 1, false), 42, "no numbers")
+	eq(f({ numbers = {} }, 42, 1, false), 42, "empty numbers")
+	eq(f(len, nil, 1, false), 40, "nil value")
+	eq(f(len, 0 / 0, 1, false), 40, "NaN value")
+	eq(f(len, "x", 1, false), 40, "string value")
+	eq(f(len, 42, nil, false), 42, "nil direction")
+	-- the cons' own lists, end to end
+	for _, rel in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		for _, prm in ipairs(spec.params) do
+			if prm.stepValueScript then
+				local ns = prm.numbers
+				local v = ns[1]
+				for i = 2, #ns do
+					v = f(prm.stepValueScript.params, v, 1, false)
+					eq(v, ns[i], rel .. " " .. prm.key .. " up to option " .. i)
+				end
+				eq(f(prm.stepValueScript.params, v, 1, false), ns[#ns], rel .. " " .. prm.key .. " stays at the last")
+				for i = #ns - 1, 1, -1 do
+					v = f(prm.stepValueScript.params, v, -1, false)
+					eq(v, ns[i], rel .. " " .. prm.key .. " down to option " .. i)
+				end
+			end
+		end
+	end
+end)
+
+test("keys: the step script loads in a state that raises on new globals and returns its table", function()
+	local env = { rawset = rawset, math = math, type = type, tonumber = tonumber,
+		ipairs = ipairs, pcall = pcall }
+	env._G = env
+	setmetatable(env, {
+		__newindex = function(_, k) error("assignment to undeclared global " .. tostring(k)) end,
+	})
+	local chunk = assert(loadfile(root .. "/content/road_tunnel_ramp/param_step.script.lua"))
+	setfenv(chunk, env)
+	local m = chunk()
+	eq(type(rawget(env, "data")), "function", "data() set")
+	eq(env.data(), m, "data() returns the module")
+	eq(m.stepNumbersFn({ numbers = { 1, 2 } }, 1, 1), 2, "works there")
 end)
 
 ------------------------------------------------------------------------
