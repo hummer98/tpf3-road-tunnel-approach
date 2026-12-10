@@ -9,6 +9,8 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-10
+
 ### Added
 - **Ramp length and underground depth can be changed with keys while
   placing**: the length with O / P and the depth with the two keys after them
