@@ -131,7 +131,7 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 |---|---|
 | `token` | 最後に書いた GUI の状態の印。読み込み・新しいゲームのあとの最初の action で変わる |
 | `v` | 形の版（1） |
-| `ramp` / `median` | 覚えている値。`constructOpt56`（長さ。999 は自動）・`constructOpt78`（深さ）・`rtr_*` |
+| `ramp` / `median` | 覚えている値。`constructOpt56`（長さ。0 は自動 = auto_length.lua の `M.AUTO`）・`constructOpt78`（深さ）・`rtr_*` |
 | `diag.ramp` / `diag.median` | 戻したときの結果。`restored <ウィンドウにあった数> of <覚えていた数>, changed <変えた数>`、または `gave up: no saved key in the windows`（30 回の action のあいだ、どのウィンドウにも鍵が無かった） |
 | `error` | セーブデータが読めなかったとき、その文 |
 
