@@ -26,6 +26,12 @@
 -- the first time its action is made, and only then is the menu recorded:
 -- recording first would write the previous game's menu over the save's.
 --
+-- Which construction the windows show: the two cons share most keys
+-- (rtr_runout, rtr_street, length and depth), so right after switching
+-- between them the windows may still hold the other one's values. Each
+-- kind is read and written only while a window has a key only its con
+-- declares (M.MARKERS); until then nothing is put back or recorded.
+--
 -- The guiUpdate script (rtr_menu_memory.script.lua) copies the save data
 -- into M.mirror here, in its own state, so a read-only tf3ctl eval can read
 -- it (docs/e2e.md).
@@ -33,10 +39,13 @@ local M = {}
 
 M.SAVE_KEY = "road_tunnel_ramp.menu"
 M.KINDS = { "ramp", "median" }
--- Tries to put values back while no saved key is in either window yet (the
--- windows may still show the construction chosen before). Past this the
--- menu is recorded as it is.
+-- Tries to put values back while the windows show the construction but
+-- have none of its saved keys yet (a window still being built, say). Past
+-- this the menu is recorded as it is.
 M.RESTORE_TRIES = 30
+-- A key only that kind's con declares (ramp.con: rtr_count; median.con:
+-- rtr_median_entry; tests check both cons).
+M.MARKERS = { ramp = "rtr_count", median = "rtr_median_entry" }
 
 local function isKind(kind)
 	return kind == "ramp" or kind == "median"
@@ -156,11 +165,22 @@ function M.restore(apis, saved)
 	return found, changed
 end
 
+-- Whether a window shows the construction of kind (has its marker key).
+function M.showsKind(apis, kind)
+	local marker = M.MARKERS[kind]
+	if marker == nil then return false end
+	for _, a in ipairs(apis or {}) do
+		local ok, info = pcall(function() return a.getParamByKey(marker) end)
+		if ok and type(info) == "table" and info.index ~= nil then return true end
+	end
+	return false
+end
+
 -- State of this Lua state: which save the menu is on and what is done.
 -- foreign: the token (or "" for none) found in the save data when this
 -- state last took it for another save; while restoring waits, the data
 -- still holds it, and that must not start the restore over.
-local state = { token = nil, foreign = nil, done = {}, tries = {}, serial = 0, busy = false }
+local state = { token = nil, foreign = nil, done = {}, tries = {}, misses = {}, serial = 0, busy = false }
 M.state = state
 
 local function newToken()
@@ -171,7 +191,7 @@ end
 
 -- For the tests: forget this state's token and flags.
 function M.reset()
-	state.token, state.foreign, state.done, state.tries, state.serial, state.busy = nil, nil, {}, {}, 0, false
+	state.token, state.foreign, state.done, state.tries, state.misses, state.serial, state.busy = nil, nil, {}, {}, {}, 0, false
 end
 
 -- kind: "ramp" or "median". apis: the menu windows' APIs (getParamByKey,
@@ -201,6 +221,17 @@ function M.onAction(kind, apis, store, report)
 			state.token = newToken()
 			state.done, state.tries = {}, {}
 		end
+		-- the windows still show the other construction (or none): wait,
+		-- without reading or writing. Said once if it lasts, since then the
+		-- memory never works (a marker missing from the con, say).
+		if not M.showsKind(apis, kind) then
+			state.misses[kind] = (state.misses[kind] or 0) + 1
+			if state.misses[kind] == M.RESTORE_TRIES then
+				report("memnomark:" .. kind, "menu memory: " .. kind .. ": the menu windows lack " .. M.MARKERS[kind] .. ", nothing remembered")
+			end
+			return "waiting"
+		end
+		state.misses[kind] = 0
 		local result = "same"
 		if not state.done[kind] then
 			local saved = d[kind]

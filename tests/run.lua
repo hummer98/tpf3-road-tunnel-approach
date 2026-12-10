@@ -8023,12 +8023,18 @@ local function fakeWindow(defs, opts)
 	return w
 end
 local LENGTHS = { 20, 30, 40, 50, 60, 80, 100, 120, 999 }
-local function rampWindows()
-	local side = fakeWindow({
+-- kind: the construction the windows show, by its marker key ("ramp":
+-- rtr_count, "median": rtr_median_entry, "both": the two, for the tests
+-- that switch kinds on one pair of windows).
+local function rampWindows(kind)
+	kind = kind or "ramp"
+	local defs = {
 		rtr_street = { index = 1, numbers = { 1, 2, 3, 4, 5, 6, 7, 8 }, value = 3 },
 		rtr_runout = { index = 2, numbers = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 }, value = 30 },
-		rtr_count = { index = 3, numbers = { 1, 2, 3 }, value = 1 },
-	})
+	}
+	if kind ~= "median" then defs.rtr_count = { index = 3, numbers = { 1, 2, 3 }, value = 1 } end
+	if kind ~= "ramp" then defs.rtr_median_entry = { index = 4, numbers = { 2, 4, 6 }, value = 4 } end
+	local side = fakeWindow(defs)
 	local bottom = fakeWindow({
 		constructOpt56 = { index = 1, numbers = LENGTHS, value = 999 },
 		constructOpt78 = { index = 2, numbers = { 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 }, value = 16 },
@@ -8139,7 +8145,7 @@ test("menu memory: ramp and median are kept apart; each is put back the first ti
 	local side, bottom = rampWindows()
 	eq(memory.onAction("ramp", { side, bottom }, st), "restored")
 	eq(side.defs.rtr_runout.value, 70)
-	local mside, mbottom = rampWindows()
+	local mside, mbottom = rampWindows("median")
 	eq(memory.onAction("median", { mside, mbottom }, st), "restored", "median after the token changed")
 	eq(mside.defs.rtr_runout.value, 20)
 	eq(st.data.ramp.rtr_runout, 70); eq(st.data.median.rtr_runout, 20)
@@ -8163,10 +8169,49 @@ test("menu memory: waits while the windows still show another construction, then
 	local st2 = memStore({ token = "t0", ramp = { rtr_runout = 70 } })
 	local rep, lines = reporter()
 	local res
-	for _ = 1, memory.RESTORE_TRIES do res = memory.onAction("ramp", { fakeWindow({ rtr_x = { index = 1, numbers = { 1 }, value = 1 } }) }, st2, rep) end
+	for _ = 1, memory.RESTORE_TRIES do res = memory.onAction("ramp", { fakeWindow({ rtr_count = { index = 2, numbers = { 1 }, value = 1 }, rtr_x = { index = 1, numbers = { 1 }, value = 1 } }) }, st2, rep) end
 	eq(res, "gaveup")
 	eq(st2.data.ramp.rtr_x, 1, "the menu as it is")
 	eq(#lines, 1, "one line")
+end)
+
+test("menu memory: windows still showing the other construction are neither put back nor recorded", function()
+	-- a loaded save: the median chosen while the windows still show the ramp
+	memory.reset()
+	local st = memStore({ token = "t0", ramp = { rtr_runout = 70 }, median = { rtr_runout = 20, constructOpt56 = 40 } })
+	local side, bottom = rampWindows("ramp")
+	local rep, lines = reporter()
+	eq(memory.onAction("median", { side, bottom }, st, rep), "waiting")
+	eq(#side.calls + #bottom.calls, 0, "the ramp's windows get none of the median's values")
+	eq(st.sets, 0, "the ramp's menu is not written as the median's")
+	-- the windows catch up: the median's values go back
+	local mside, mbottom = rampWindows("median")
+	eq(memory.onAction("median", { mside, mbottom }, st, rep), "restored")
+	eq(mside.defs.rtr_runout.value, 20); eq(mbottom.defs.constructOpt56.value, 40)
+	-- back to the ramp while the windows still show the median: nothing
+	-- recorded under ramp (it would take the median's values)
+	eq(memory.onAction("ramp", { mside, mbottom }, st, rep), "waiting")
+	eq(st.data.ramp.rtr_runout, 70, "the ramp's values stay")
+	eq(#lines, 0, tostring(lines[1]))
+	-- a new game: no record either while the other one shows
+	memory.reset()
+	local fresh = memStore(nil)
+	eq(memory.onAction("ramp", { rampWindows("median") }, fresh, rep), "waiting")
+	eq(fresh.sets, 0)
+	-- the marker never showing: one line at RESTORE_TRIES, still nothing written
+	memory.reset()
+	local rep2, lines2 = reporter()
+	for _ = 1, memory.RESTORE_TRIES + 5 do memory.onAction("median", { fakeWindow({ rtr_runout = { index = 1, numbers = { 30 }, value = 30 } }) }, fresh, rep2) end
+	eq(#lines2, 1, "one line")
+	assert(lines2[1]:find("rtr_median_entry", 1, true), lines2[1])
+	eq(fresh.sets, 0)
+	-- the markers are declared by their own con only
+	for kind, marker in pairs(memory.MARKERS) do
+		for _, other in ipairs({ "ramp", "median" }) do
+			local f = assert(io.open(root .. "/content/road_tunnel_ramp/" .. other .. ".con.lua")); local src = f:read("*a"); f:close()
+			eq(src:find('key = "' .. marker .. '"', 1, true) ~= nil, other == kind, other .. ".con declares " .. marker)
+		end
+	end
 end)
 
 test("menu memory: another save loaded later puts its values back; back to the first save too", function()
@@ -8221,6 +8266,7 @@ test("menu memory: changeParam that makes the action again inside the restore do
 	local side
 	side = fakeWindow({
 		rtr_runout = { index = 1, numbers = { 10, 70 }, value = 10 },
+		-- rtr_count is both the ramp's marker and a saved key
 		rtr_count = { index = 2, numbers = { 1, 2, 3 }, value = 1 },
 	}, { onChange = function() inner[#inner + 1] = memory.onAction("ramp", { side }, st) end })
 	eq(memory.onAction("ramp", { side }, st), "restored")
@@ -8268,7 +8314,7 @@ test("menu memory: the GUI hook passes getActionParams' 5th and 8th arguments as
 	setfenv(chunk, env)
 	chunk()
 	env.data().prepare({})
-	local side, bottom = rampWindows()
+	local side, bottom = rampWindows("both")
 	-- as construction.tl hands them: refParams:get() (a wrap with getApi)
 	-- and the ref refBottomParams (get():getApi())
 	local sideWrap = { getApi = function() return side end }

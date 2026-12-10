@@ -111,6 +111,11 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 始めた後の最初の action で、そのセーブの値を一度だけウィンドウに戻します
 （スライダーの値にいちばん近い数に丸める）。
 
+ランプと中央のランプは多くの鍵（長さ・深さ・`rtr_runout`・`rtr_street`）が同じなので、
+選び替えた直後のウィンドウが前の建設物の値のままのことがあります。そのため、
+その建設物だけが持つ鍵（ランプ `rtr_count`、中央のランプ `rtr_median_entry`）が
+どれかのウィンドウに出るまでは、戻しも書き込みもしません。
+
 ### 読み方: 読むだけの `eval`
 
 guiUpdate のスクリプト（`content/rtr_menu_memory.script.lua`、登録は
@@ -140,6 +145,7 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 | `cannot load` | モジュールが読めない。記憶は効かず、勾配の行は出る |
 | `reading the save data failed` / `writing the save data failed` | GUI のセーブデータが読めない・書けない（action を作る所で API が制限されている、など） |
 | `<kind>: no saved key in the menu windows` | 戻すのをあきらめた（`diag` の `gave up`） |
+| `<kind>: the menu windows lack rtr_count`（中央は `rtr_median_entry`） | 30 回の action のあいだ、その建設物の鍵がウィンドウに出なかった。記憶は効いていない |
 | それ以外の `menu memory:` | フックの中の失敗。action はそのまま返る |
 
 ### e2e の手順
@@ -147,7 +153,9 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 1. 新しいゲームで、ランプを選び、長さ・深さ・地下トンネル長などを初期設定から変える。中央のランプでは別の値にする。`mirror` に `ramp` と `median` が別々に出ること。
 2. セーブして、別のセーブ（または新しいゲーム）を読み込み、その後で 1 のセーブを読み込む。ランプを選ぶとウィンドウの値が 1 の値に戻り、`diag.ramp` が `restored …` になること。中央のランプも同じ（`diag.median`）。
 3. 戻した直後に値を変えると、その値が残る（戻し直さない）こと。
-4. 落ちない・ログに `menu memory:` の行が無いこと。action の作り直しの中で `changeParam` を呼ぶので、2 の戻す瞬間に固まらないことを確認する【推測: 未計測】。
+4. ランプと中央のランプを続けて何度か選び替える。値が混ざらない（ランプの値が中央のランプに入らない、その逆も）こと、`mirror` の `ramp` と `median` がそれぞれの値のままであること。
+5. 同じゲームの中で、別のセーブを読み込んでから 1 のセーブに戻る（ゲームを再起動しない）。2 と同じく値が戻ること。セーブの読み込みで GUI の Lua の状態が作り直されないと、`token` で読み込みに気づけず戻らないことがある【推測: 未計測】。戻らなかったら、`mirror` の `token` と `diag` を記録する。
+6. 落ちない・ログに `menu memory:` の行が無いこと。action の作り直しの中で `changeParam` を呼ぶので、2 の戻す瞬間に固まらないことを確認する【推測: 未計測】。
 
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 
