@@ -50,6 +50,7 @@ local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.A
 local depthValues, depthNumbers = metres(13, 25, 1)
 local gradeValues, gradeNumbers = percents(-20, 20)
 local coverValues, coverNumbers = metres(geometry.LID_MIN, geometry.LID_MAX, 1)
+local runoutValues, runoutNumbers = metres(geometry.RUNOUT_MIN, geometry.RUNOUT_MAX, 10)
 return {
 	autoRemovable = false,
 	availability = { yearFrom = 0, yearTo = 0 },
@@ -131,6 +132,18 @@ return {
 			values = approachValues,
 			numbers = approachNumbers,
 			defaultIndex = (geometry.APPROACH_DEFAULT - geometry.APPROACH_MIN) / 2 + 1,  -- 20m, the length used before this option (1-based)
+		},
+		{
+			-- The tunnel stub past the descent's foot (ramp_geometry.lua
+			-- RUNOUT_*, why there). In this window only, not the bottom bar:
+			-- it is set once, where length and depth are tried over and over.
+			key = geometry.RUNOUT_KEY,
+			name = _("rtr_runout_name"),
+			tooltip = _("rtr_runout_tooltip"),
+			uiType = "Slider",
+			values = runoutValues,
+			numbers = runoutNumbers,
+			defaultIndex = (geometry.RUNOUT_DEFAULT - geometry.RUNOUT_MIN) / 10 + 1,  -- 30m, the length before this option (1-based)
 		},
 		{
 			-- The script enforces a minimum of (tunnelHeight + 2) = 12.55m so

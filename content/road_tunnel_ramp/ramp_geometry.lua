@@ -216,6 +216,14 @@ M.LID_BEHIND = 6
 -- construction.tl clampParamValue, getNewValidIndices]) is built at this
 -- length.
 M.APPROACH_MIN, M.APPROACH_MAX, M.APPROACH_DEFAULT = 4, 50, 20
+-- The tunnel stub past the descent's foot (rtr_runout, x = L .. L + runout
+-- at z = -D), where the player joins their own tunnel. It was a fixed 30m
+-- up to 1.3.2; the user asked for it to be set too (2026-12-10: 「地下トンネル
+-- の長さも調整可能に」). The menu's slider (both .con files) runs MIN-MAX in
+-- 10m steps from DEFAULT; a ramp placed before the key existed has none
+-- and keeps 30m. Not modifiable after placing, as the length is not.
+M.RUNOUT_KEY = "rtr_runout"
+M.RUNOUT_MIN, M.RUNOUT_MAX, M.RUNOUT_DEFAULT = 10, 100, 30
 -- The ground over the tunnel's first HOLD_AHEAD past the portal is held
 -- over the tunnel roof whatever the lid's length: 1.0.0's lid reached that
 -- far, and on downhill ground too steep for the ramp (the portal at the
@@ -457,6 +465,7 @@ function M.spec(cap, p)
 		tramPower = tramPower,
 		tramEdge = tramEdge,
 		approach = value(p, "rtr_approach", M.APPROACH_DEFAULT, M.APPROACH_MIN, M.APPROACH_MAX),
+		runout = value(p, M.RUNOUT_KEY, M.RUNOUT_DEFAULT, M.RUNOUT_MIN, M.RUNOUT_MAX),
 		-- The menu starts on thin (rtr_wall defaultIndex); a spec read
 		-- without the key (the tests written before it) keeps the thick
 		-- wall the body was built with. A script placing the ramp must
@@ -521,9 +530,13 @@ function M.layout(s)
 	-- the lid support from the portal on would turn inside out)
 	assert(type(lidLength) == "number" and lidLength >= M.LID_BEHIND,
 		"ramp_geometry: spec.lidLength must be a number of at least " .. M.LID_BEHIND)
-	-- The tunnel stub past the descent's foot (x = L .. L + 30), not the
-	-- lid: it stays 30m whatever lidLength is.
-	local runout = 30
+	-- The tunnel stub past the descent's foot (x = L .. L + runout), not
+	-- the lid: it is the same whatever lidLength is. A spec without it
+	-- (written before rtr_runout) keeps the old 30m.
+	local runout = s.runout
+	if runout == nil then runout = M.RUNOUT_DEFAULT end
+	assert(type(runout) == "number" and runout > 0,
+		"ramp_geometry: spec.runout must be a positive number")
 	local halfWidth = street.width * 0.5
 	-- Parallel streets: centre-to-centre pitch is the template
 	-- width plus a 2m gap; ys holds each street's lateral offset,

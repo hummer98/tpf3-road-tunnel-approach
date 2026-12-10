@@ -568,7 +568,7 @@ end)
 test("params: length controls where the runout starts", function()
 	for _, L in ipairs({ 40, 42, 60, 98, 100 }) do
 		local r = script.updateFn(defaultCap(), defaultParams({ constructOpt56 = L }))
-		-- The last edge ends at L + runout (runout = 30 hardcoded).
+		-- The last edge ends at L + runout (rtr_runout missing: 30m).
 		near(r.edgeLists[#r.edgeLists].edges[2][1][1], L + 30, 1e-6, "runout end for L=" .. L)
 	end
 end)
@@ -2529,10 +2529,10 @@ local bodyCases = {
 	{ rtr_car_only_variant = 3, rtr_ground_along = 3 },
 }
 
-test("median: con offers entry, centre, wall, length, approach, depth, direction, side, tram, catenary, curvature and the slopes, nothing else", function()
+test("median: con offers entry, centre, wall, length, approach, stub, depth, direction, side, tram, catenary, curvature and the slopes, nothing else", function()
 	local keys = {}
 	for _, prm in ipairs(medianSpec.params) do keys[#keys + 1] = prm.key end
-	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length constructOpt56 rtr_approach constructOpt78 "
+	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length constructOpt56 rtr_approach rtr_runout constructOpt78 "
 		.. "rtr_direction rtr_side rtr_tram rtr_tram_wire rtr_curvature rtr_ground_along rtr_ground_across", "menu keys")
 	local function pick(prm) return prm.numbers[prm.defaultIndex] end
 	eq(table.concat(medianParam.rtr_median_entry.numbers, ","), "2,4,6", "entries")
@@ -7838,6 +7838,118 @@ test("auto: without ramp_geometry the grade line falls back to the 40% formula",
 	eq(g.lengthOf({ constructOpt56 = 0, constructOpt78 = 13, rtr_curvature = 1 }), 42, "formula 1/13")
 	assert(g.maxGrade({ constructOpt56 = 0, constructOpt78 = 25, rtr_curvature = 5 }) <= 0.40 + 1e-9, "never over 40%")
 	eq(g.lengthOf({ constructOpt56 = 0, rtr_curvature = "x" }), 60, "junk curvature: cubic")
+end)
+
+------------------------------------------------------------------------
+-- rtr_runout (1.4): the tunnel stub past the descent's foot, 10-100m in
+-- 10m steps, 30m initially and for a ramp placed before the key.
+------------------------------------------------------------------------
+local function runoutEnd(r) return r.edgeLists[#r.edgeLists].edges[2][1] end
+
+test("runout: the slider runs 10..100 by 10, starts on 30m, menu only, in both cons", function()
+	for _, rel in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		local prm
+		for _, q in ipairs(spec.params) do if q.key == "rtr_runout" then prm = q end end
+		assert(prm, rel .. " rtr_runout param")
+		eq(rampGeo.RUNOUT_KEY, "rtr_runout", "key")
+		eq(prm.uiType, "Slider", rel .. " slider")
+		eq(#prm.numbers, 10, rel .. " ten options")
+		eq(#prm.values, #prm.numbers, rel .. " a label per number")
+		for k = 1, 10 do
+			eq(prm.numbers[k], 10 * k, rel .. " option " .. k)
+			eq(prm.values[k], (10 * k) .. "m", rel .. " label " .. k)
+		end
+		eq(prm.numbers[prm.defaultIndex], 30, rel .. " initial 30m")
+		eq(prm.numbers[prm.defaultIndex], rampGeo.RUNOUT_DEFAULT, rel .. " initial = the script fallback")
+		eq(prm.location, nil, rel .. " not in the bottom bar")
+		assert(not prm.postConstructionModifiable, rel .. " not modifiable after placing")
+		eq(prm.name, "rtr_runout_name", rel .. " name")
+		eq(prm.tooltip, "rtr_runout_tooltip", rel .. " tooltip")
+	end
+end)
+
+test("runout: spec reads it, clamps it, and keeps 30m without the key", function()
+	local cap = defaultCap()
+	eq(rampGeo.spec(cap, {}).runout, 30, "missing key (a ramp placed before 1.4)")
+	eq(rampGeo.spec(cap, { rtr_runout = 70 }).runout, 70, "a number")
+	eq(rampGeo.spec(cap, { rtr_runout = "50" }).runout, 50, "a string number")
+	eq(rampGeo.spec(cap, { rtr_runout = 0 }).runout, 10, "below: 10m")
+	eq(rampGeo.spec(cap, { rtr_runout = 500 }).runout, 100, "above: 100m")
+	eq(rampGeo.spec(cap, { rtr_runout = "x" }).runout, 30, "junk: 30m")
+	eq(rampGeo.spec(cap, { rtr_runout = 0 / 0 }).runout, 30, "NaN: 30m")
+	-- a spec written without the field (scripts before 1.4) lays 30m
+	local s = rampGeo.spec(cap, {})
+	s.runout = nil
+	eq(rampGeo.layout(s).runoutEnd, s.L + 30, "spec without runout: 30m")
+	s.runout = -5
+	assert(not pcall(rampGeo.layout, s), "a negative runout is refused")
+end)
+
+test("runout: the ramp's stub ends at L + runout at full depth, joined and snapped, for every option", function()
+	for _, R in ipairs({ 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 }) do
+		for _, L in ipairs({ 40, 100 }) do
+			for _, c in ipairs({ 1, 5 }) do
+				local tag = string.format("R=%d L=%d c=%d", R, L, c)
+				local r = oneBox(script.updateFn(defaultCap(), defaultParams({ constructOpt56 = L, constructOpt78 = 20, rtr_curvature = c, rtr_runout = R })))
+				local es = r.edgeLists
+				local e = runoutEnd(r)
+				near(e[1], L + R, 1e-6, tag .. " end x")
+				near(e[3], -20, 1e-6, tag .. " end z")
+				local hasOne = false
+				for _, sn in ipairs(es[#es].snapNodes) do if sn == 1 then hasOne = true end end
+				assert(hasOne, tag .. " the stub's end snaps")
+				local stub = 0
+				for i = 2, #es do
+					local prev, cur = es[i - 1].edges[2][1], es[i].edges[1][1]
+					near(cur[1], prev[1], 1e-6, tag .. " edge " .. i .. " x continuity")
+					near(cur[3], prev[3], 1e-6, tag .. " edge " .. i .. " z continuity")
+					local len = es[i].edges[2][1][1] - cur[1]
+					assert(len >= 2 - 1e-6, tag .. " edge " .. i .. " no sliver (" .. len .. ")")
+					if cur[1] >= L - 1e-6 then
+						assert(len <= 40 + 1e-6, tag .. " stub pieces at most 40m")
+						stub = stub + len
+					end
+				end
+				near(stub, R, 1e-6, tag .. " stub length")
+			end
+		end
+	end
+end)
+
+test("runout: the cost counts the stub", function()
+	local c30 = script.updateFn(defaultCap(), defaultParams({ rtr_runout = 30 })).cost
+	local c100 = script.updateFn(defaultCap(), defaultParams({ rtr_runout = 100 })).cost
+	local c10 = script.updateFn(defaultCap(), defaultParams({ rtr_runout = 10 })).cost
+	eq(c100 - c30, 70 * 300, "70m more")
+	eq(c30 - c10, 20 * 300, "20m more")
+	eq(script.updateFn(defaultCap(), defaultParams()).cost, c30, "missing key = 30m")
+end)
+
+test("runout: the median's stub follows it too", function()
+	local base = { constructOpt56 = 60, constructOpt78 = 18 }
+	local function stubEnd(extra)
+		local q = {}
+		for k, v in pairs(base) do q[k] = v end
+		for k, v in pairs(extra) do q[k] = v end
+		return medianGeo.layout(medianGeo.spec(medianCap, q), q).g.runoutEnd
+	end
+	eq(stubEnd({}), 60 + 30, "missing key: 30m")
+	eq(stubEnd({ rtr_runout = 10 }), 60 + 10, "10m")
+	eq(stubEnd({ rtr_runout = 100 }), 60 + 100, "100m")
+	-- the whole median builds at both ends of the range
+	for _, R in ipairs({ 10, 100 }) do
+		local q = { constructOpt56 = 60, constructOpt78 = 18, rtr_runout = R }
+		local r = median.updateFn(medianCap, q)
+		assert(r and r.edgeLists and #r.edgeLists > 0, "median builds with " .. R .. "m")
+		local maxX = -math.huge
+		for _, el in ipairs(r.edgeLists) do
+			for _, e in ipairs(el.edges) do
+				if el.edgeType == "TUNNEL" then maxX = math.max(maxX, e[1][1]) end
+			end
+		end
+		near(maxX, 60 + R, 1e-6, "median tunnel reaches L + " .. R)
+	end
 end)
 
 ------------------------------------------------------------------------

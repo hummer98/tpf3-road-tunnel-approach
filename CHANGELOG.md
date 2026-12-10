@@ -23,6 +23,10 @@ The first public release is 1.0.0 (`revision` 10000).
   steep from 22 m, the Two-Lane Highway with Shallow from 20 m) the length
   is extrapolated past 100 m, up to 118 m. A placed ramp keeps the length
   Auto built, so changing its street type later does not move the portal.
+- **Tunnel stub length**, 10–100 m in 10 m steps (30 m initially), in the
+  construction menu of both constructions: the underground tunnel past the
+  foot of the descent, where your own tunnel connects. Ramps placed before
+  keep 30 m.
 
 ### Changed
 - **Underground depth in 1 m steps** (13–25 m, was 0.5 m steps), so each key

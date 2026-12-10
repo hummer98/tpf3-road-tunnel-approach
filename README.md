@@ -17,7 +17,7 @@ Start a new game with this mod.
 
 - One construction lays the whole approach: a flat street, the descent in an
   open trench between retaining walls with coping on top, the portal with a
-  cover slab, and a 30 m tunnel stub at the bottom. The terrain is cut and
+  cover slab, and a tunnel stub at the bottom (10–100 m, 30 m initially). The terrain is cut and
   levelled around it.
 - The streets and the tunnel are the base game's own types (the tunnel is the
   vanilla car tunnel), so vehicles use them like any other street. The
@@ -33,7 +33,7 @@ Start a new game with this mod.
   the retaining walls, which stand that much further in, so the ramp is no
   wider, and the step of the terrain from the trench floor up to the ground
   lies under the wall and its top (with the 1.5 m wall a narrow groove used
-  to show along the top). The 30 m tunnel stub at the bottom is the chosen
+  to show along the top). The tunnel stub at the bottom is the chosen
   street again, so the tunnel you lay on from it can be the same type
   (with a tram track the stub is a tram copy of the descent's street, so your tunnel is
   another type there). The two lanes for motor vehicles only have no
@@ -61,7 +61,7 @@ Start a new game with this mod.
 - Build menu: **Roads > Road Constructions > Road Tunnel Approach**.
 - Snap it to the **end of an existing street**. The snap point is the start
   of the flat approach street; the ramp then runs away from that road end.
-- At the bottom, the 30 m tunnel stub ends in a snap node, so your own
+- At the bottom, the tunnel stub ends in a snap node, so your own
   tunnel can be connected to it.
 - With parallel streets only one of them snaps to the road (with one-way
   highways, the one chosen by Traffic direction). The others keep open ends
@@ -80,6 +80,7 @@ Start a new game with this mod.
 | Street type | One-Lane Highway (one-way, 9 m), Small Country Road (14 m), Small Street (16 m), Two-Lane Highway (one-way, 18 m), Medium Country Road (22 m), Medium Street (24 m), Large Street (32 m), Two lanes, motor vehicles only (no sidewalk, 8 m) | Small Street |
 | Ramp length | 40–100 m in 2 m steps, or Auto (the last option): the length of the descent. A chosen length is used as is; Auto picks the shortest length the game accepts for the street type, slope curvature and depth (the grade line under the build cursor shows it, for example "(Auto: 76m)") | Auto |
 | Approach length | 4–50 m in 2 m steps: flat street before the descent, from the snap point | 20 m |
+| Tunnel stub length | 10–100 m in 10 m steps: the underground tunnel past the foot of the descent, where your own tunnel connects. In the construction menu only; ramps placed with 1.3 or earlier keep 30 m | 30 m |
 | Underground depth | 13–25 m in 1 m steps (13 m keeps earth above the tunnel roof) | 16 m |
 | Parallel streets | Single, Double, Triple (2 m between carriageways) | Single |
 | Retaining wall | 1.5m / 3.4m, each side from the street edge to the outer edge of the wall top. 1.5m: right against the street edge, a 1.0 m wall and a 0.5 m top band, with a parapet 1.1 m over the ground (the street's own sidewalk or shoulder is the margin beside its lanes). 3.4m: a wider wall, 0.4 m clear, a 1.2 m wall and a coping reaching 1.8 m past it. Along the descent the wall is thicker by the sidewalk taken off (for example 3.5 m instead of 1.0 m beside a Small Street), its outer edge where it was. The portal cover is as wide as the walls | 1.5m |
@@ -137,8 +138,8 @@ slopes a big one, so a longer or deeper ramp fits such ground better).
 The portal cover starts 6 m in front of the portal and runs on for the
 Portal cover length, over the tunnel's first metres where the ground above
 the tunnel roof is thinnest. The banks beside it and the ground held under
-it end with it. The tunnel stub at the bottom stays 30 m whatever the cover
-length. (1.0.0 always laid a 36 m cover, 30 m past the portal.)
+it end with it. The tunnel stub at the bottom (Tunnel stub length) does not
+change with the cover length. (1.0.0 always laid a 36 m cover, 30 m past the portal.)
 
 Mod setting (in the game's mod settings when you start a new game):
 **Initial portal cover length**, 12–24 m, initially 18 m. It is the value
@@ -155,7 +156,7 @@ streets yourself.
 A tunnel approach laid across a whole town street leaves no street beside it
 for houses to front. This construction takes only the centre underground:
 a two-lane centre street goes down into a road tunnel with the full-width
-ramp's own descent, retaining walls, coping, portal cover, banks and 30 m
+ramp's own descent, retaining walls, coping, portal cover, banks and
 tunnel stub, and a one-way side street each side stays on the surface.
 
 Plan with the initial settings but a 100 m length (entry 4, cars-only
@@ -258,6 +259,7 @@ coping's outer edge + half the side street):
 | Portal cover length | 12–24 m in 1 m steps, as on the full-width ramp (from 6 m in front of the portal); the side streets end with it | 18 m |
 | Ramp length | 40–100 m in 2 m steps, or Auto, as on the full-width ramp (for the centre street) | Auto |
 | Approach length | 30–50 m in 2 m steps, from the snap point to the side streets' near ends | 30 m |
+| Tunnel stub length | 10–100 m in 10 m steps, as on the full-width ramp | 30 m |
 | Underground depth | 13–25 m in 1 m steps | 16 m |
 | Traffic direction | Into tunnel / Out of tunnel; the highway centre only | Into tunnel |
 | Traffic side | Right-hand / Left-hand: set it to your game's driving side; it sets which way each side street runs, so the sidewalk is on the outside | Right-hand |
@@ -415,9 +417,9 @@ revision is what lets `stage.py` accept the update. The tests fail when
 
 ### 機能
 
-- 1つの建設物で、進入路をまとめて敷きます。平らな手前の道路、笠石付きの擁壁にはさまれた切り通しの下り坂、天蓋の付いたポータル、底の長さ 30 m のトンネルです。まわりの地形も掘り下げてならします。
+- 1つの建設物で、進入路をまとめて敷きます。平らな手前の道路、笠石付きの擁壁にはさまれた切り通しの下り坂、天蓋の付いたポータル、底のトンネル（10〜100 m、初期設定 30 m）です。まわりの地形も掘り下げてならします。
 - 道路とトンネルはバニラのもの（トンネルはバニラの自動車用トンネル）なので、車両はふつうの道路と同じように通ります。下り坂の道路（次の項）、トラムの線路付きの道路（ほかの道路の写し）、下の車専用の道路だけは、この MOD のものです。
-- 選んだ道路の歩道が残るのは、手前の平らな道路だけです。下り坂の始まりからトンネルまでは、同じ車線に両側 0.5 m の路肩が付いた、歩道のない道路になります（高速道路の広い路肩も 0.5 m になります）。道路トンネルに歩いて入る人はいないためです。線は手前の道路と同じです（街道は、縁石と歩道の舗装を描かない街道の線）。外した幅は擁壁にあてて、擁壁がその分だけ内側まで来るので、ランプの幅は広がりません。掘割の底から地面までの地形の段差は、擁壁とその上の帯の下に隠れます（擁壁 1.5 m では、上の帯に沿って細い溝が見えていました）。底のトンネル（30 m）は選んだ道路に戻るので、そこから延ばすトンネルを同じ種類にできます（トラムの線路を付けたときは、底のトンネルは下り坂の道路のトラムの写しになるので、延ばすトンネルは別の種類になります）。2車線の車専用の道路には外す歩道がないので、擁壁 1.5 m では、上の帯に沿う細い溝が残ることがあります。
+- 選んだ道路の歩道が残るのは、手前の平らな道路だけです。下り坂の始まりからトンネルまでは、同じ車線に両側 0.5 m の路肩が付いた、歩道のない道路になります（高速道路の広い路肩も 0.5 m になります）。道路トンネルに歩いて入る人はいないためです。線は手前の道路と同じです（街道は、縁石と歩道の舗装を描かない街道の線）。外した幅は擁壁にあてて、擁壁がその分だけ内側まで来るので、ランプの幅は広がりません。掘割の底から地面までの地形の段差は、擁壁とその上の帯の下に隠れます（擁壁 1.5 m では、上の帯に沿って細い溝が見えていました）。底のトンネルは選んだ道路に戻るので、そこから延ばすトンネルを同じ種類にできます（トラムの線路を付けたときは、底のトンネルは下り坂の道路のトラムの写しになるので、延ばすトンネルは別の種類になります）。2車線の車専用の道路には外す歩道がないので、擁壁 1.5 m では、上の帯に沿う細い溝が残ることがあります。
 - 道路の種類は7つ。1車線高速道路（9 m）から街道（大）（32 m）まで。幅の広い道路を選ぶと、溝・擁壁・ポータル天蓋も広がります。
 - 一覧の最後に8つ目として、2車線の車専用の道路（各方向 3.5 m の1車線、8 m）があります。両側に 0.5 m の路肩があり、歩道はなく、歩行者は通れません。
 - 3本まで並べて敷けます。一方通行の高速道路では、上下線のそろった道路（2本）や 2+1（3本）になり、選んだ通行区分に合わせて各方向を正しい側に設置します。
@@ -428,7 +430,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 
 - 建設メニュー：**道路 > 道路建設 > 道路地下進入路**。
 - **既存の道路の端に接続（スナップ）** して設置します。接続点は手前の平らな道路の始まりで、ランプはその道路の端から先へ延びます。
-- 底のトンネル（30 m）の先は接続点になっていて、自分で敷いたトンネルをつなげられます。
+- 底のトンネルの先は接続点になっていて、自分で敷いたトンネルをつなげられます。
 - 並べて敷いたときに既存の道路へ接続するのは1本だけです（一方通行の高速道路では「進行方向」で選んだ向きの車道）。残りは端が開いたままなので、手で接続します。
 
 ### 設定（建設メニュー）
@@ -438,6 +440,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 道路種類 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線高速道路（一方通行・18 m）、田舎道（中）（22 m）、街道（中）（24 m）、街道（大）（32 m）、2車線 車専用（歩道なし・8 m） | 街道（小） |
 | ランプの長さ | 40〜100 m、2 m 刻みか、自動（いちばん最後の選択肢）。下り坂の長さです。長さを選ぶとそのまま使われます。自動では、道路種類・勾配カーブ・深さに対して、ゲームが受け付けるいちばん短い長さになります（配置カーソルの下の勾配の行に「（自動: 76m）」のように出ます） | 自動 |
 | 手前の道路の長さ | 4〜50 m、2 m 刻み。下り始めるまでの平らな道路（接続点から） | 20 m |
+| 地下トンネル長 | 10〜100 m、10 m 刻み。降下の終わりから先の地下トンネル。ここに自分のトンネルを接続します。建設メニューだけで設定します。1.3 以前に設置したランプは 30 m のまま | 30 m |
 | 地下深度 | 13〜25 m、1 m 刻み（13 m あればトンネルの天井の上に土が残ります） | 16 m |
 | 並列車道数 | 1本・2本・3本（車道の間は 2 m） | 1本 |
 | 擁壁の幅 | 1.5m／3.4m。片側の、道路の縁から擁壁の上の外の縁まで。1.5m：道路の縁にじかに接して厚さ 1.0 m の壁と幅 0.5 m の上の帯、壁の上に地面から 1.1 m の壁高欄（車線の脇の余白は、道路の型の歩道か路肩）。3.4m：幅の広い擁壁で、0.4 m あけて厚さ 1.2 m の壁と、その外へ 1.8 m 張り出す笠石。下り坂の区間では、外した歩道の分だけ壁が厚くなり（たとえば「街道（小）」の脇では 1.0 m でなく 3.5 m）、外の縁は変わりません。ポータル天蓋の幅も擁壁に合わせます | 1.5m |
@@ -458,7 +461,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 
 傾斜地では、配置カーソルの下の「地面の勾配」の2つの値を、2つの地面の勾配の設定にそのまま入れます。擁壁・笠石・ポータル天蓋がその勾配に沿い、天蓋の脇と先の地面もその勾配に合わせて土手を作ります。ポータルの位置は、その勾配から（ポータル天蓋の低い側の端で）測ったトンネルの上の土の厚さで決まります。道路そのものは接続先の道路と同じ高さで水平のままなので、勾配を入れたときは手前の道路にも接続点から擁壁と笠石が付き、その間の地面を道路の高さまで削るか盛ります。ランプの深さで潜りきれないほど急な下り坂では、下り坂全体が切り通しのままになり、ポータル天蓋と、坑口から 30 m 先までのトンネルの上の地面は、底のトンネルより上に保たれます（天蓋が短いときは、その先を板のない盛土にします）。擁壁・笠石・土手は掘割の始まりから天蓋まで盛土として上がっていきます（急な坂ほど大きな盛土になるので、そういう地面には長いか深いランプが向いています）。
 
-ポータル天蓋は坑口の 6 m 手前から始まり、「ポータル天蓋の長さ」だけ延びて、トンネルの天井の上の土がいちばん薄い入口近くを覆います。天蓋の脇の土手と、天蓋の下に保つ地面も、天蓋の端で終わります。底のトンネル（30 m）の長さは、天蓋の長さによらず変わりません（1.0.0 の天蓋は、いつも全体 36 m、坑口から 30 m 先まででした）。
+ポータル天蓋は坑口の 6 m 手前から始まり、「ポータル天蓋の長さ」だけ延びて、トンネルの天井の上の土がいちばん薄い入口近くを覆います。天蓋の脇の土手と、天蓋の下に保つ地面も、天蓋の端で終わります。底のトンネルの長さ（地下トンネル長）は、天蓋の長さによらず変わりません（1.0.0 の天蓋は、いつも全体 36 m、坑口から 30 m 先まででした）。
 
 MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポータル天蓋の長さの初期値**。12〜24 m、初期設定は 18 m。2つの建設物の「ポータル天蓋の長さ」のスライダーが、新しく設置するときにこの値から始まります。設置したものの長さは変わりません。
 
@@ -466,7 +469,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 
 建設メニュー：**道路 > 道路建設 > 道路中央の地下進入路**（道路地下進入路のすぐ後）。全幅のランプと同じく道路の端に接続して設置するか、空き地に設置します。どちらでも、側道は自分でつなぎます。
 
-町の道路の幅いっぱいに地下進入路を作ると、その脇は道路にならず、建物が建ちません。この建設物は、道路の中央だけを地下へ下ろします。2車線の中央の道が、全幅のランプと同じ下り坂・擁壁・笠石・ポータル天蓋・土手・底の 30 m のトンネルで地下の道路トンネルへ下り、両側には一方通行の側道が地上に残ります。
+町の道路の幅いっぱいに地下進入路を作ると、その脇は道路にならず、建物が建ちません。この建設物は、道路の中央だけを地下へ下ろします。2車線の中央の道が、全幅のランプと同じ下り坂・擁壁・笠石・ポータル天蓋・土手・底のトンネルで地下の道路トンネルへ下り、両側には一方通行の側道が地上に残ります。
 
 初期設定で長さだけ 100 m にしたとき（入口 4、車専用の中央、擁壁 1.5 m、手前 30 m）の平面図は、英語の節の図を見てください（全体の幅はつなぐ「街道（中）」と同じ 24 m。側道の中心は中心線から ±8.75 m、外の縁は ±12 m、笠石と天蓋の外の縁と側道の内の縁は ±5.5 m、側道は下り坂の始まり（x = 0）から天蓋の終わり（x = 77）まで）。側道は道路につながっていません。手前の分かれ目と、遠い端の先の合流は、ふつうの道路で自分で引きます（下を見てください）。
 
@@ -498,6 +501,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | ポータル天蓋の長さ | 12〜24 m、1 m 刻み（全幅のランプと同じ。坑口の 6 m 手前から）。側道も天蓋の端で終わります | 18 m |
 | ランプの長さ | 40〜100 m、2 m 刻みか、自動（全幅のランプと同じ。中央の道路に対して） | 自動 |
 | 手前の道路の長さ | 30〜50 m、2 m 刻み。接続点から側道の手前の端まで | 30 m |
+| 地下トンネル長 | 10〜100 m、10 m 刻み。全幅のランプと同じ | 30 m |
 | 地下深度 | 13〜25 m、1 m 刻み | 16 m |
 | 進行方向 | トンネルへ下る／トンネルから上る。中央が高速道路のときだけ | トンネルへ下る |
 | 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。各側道の向きが決まり、歩道が外側になります | 右側通行 |

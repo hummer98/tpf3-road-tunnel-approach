@@ -6,7 +6,7 @@ The in-game uploader has no description field: paste this into the mod.io web pa
 
 ## English
 
-Two road constructions take a street underground in one placement, between concrete retaining walls with coping and a portal cover. Both are under **Roads > Road Constructions**. The bottom ends in a 30 m vanilla car tunnel that your own tunnel can connect to.
+Two road constructions take a street underground in one placement, between concrete retaining walls with coping and a portal cover. Both are under **Roads > Road Constructions**. The bottom ends in a vanilla car tunnel (10–100 m, 30 m initially) that your own tunnel can connect to.
 
 ### Road Tunnel Approach: the whole street goes down
 
@@ -45,7 +45,7 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 
 ## 日本語
 
-道路を、コンクリートの擁壁・笠石・ポータル天蓋のあいだから地下へ下ろす建設物が2つ入っています。どちらも建設メニューの **道路 > 道路建設** にあります。底はバニラの自動車用トンネル（30 m）で終わり、自分で敷いたトンネルをつなげられます。
+道路を、コンクリートの擁壁・笠石・ポータル天蓋のあいだから地下へ下ろす建設物が2つ入っています。どちらも建設メニューの **道路 > 道路建設** にあります。底はバニラの自動車用トンネル（10〜100 m、初期設定 30 m）で終わり、自分で敷いたトンネルをつなげられます。
 
 ### 道路地下進入路：道路の全幅を下ろす
 
