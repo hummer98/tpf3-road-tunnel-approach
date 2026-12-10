@@ -73,8 +73,9 @@ end
 -- A ramp placed before 1.4 holds its length and depth under the old keys
 -- (grade.OLD_KEYS); its settings window rebuilds from those params.
 local function readRampParam(params, key, grade)
-	local v = readParam(params, key)
-	if v == nil and grade.OLD_KEYS[key] then v = readParam(params, grade.OLD_KEYS[key]) end
+	-- the old key wins, as in ramp_geometry.value
+	local v = grade.OLD_KEYS[key] and readParam(params, grade.OLD_KEYS[key])
+	if v == nil then v = readParam(params, key) end
 	return v
 end
 
@@ -107,8 +108,10 @@ function M.kind(source)
 end
 
 -- The params the lines read: the length (Auto looks up the street,
--- curvature and depth), the approach. rtr_street missing: the median's
--- initial 8 on the median, else grade.lua's (the ramp's 3).
+-- curvature and depth), the approach. On the median, rtr_street goes
+-- through the same mapping as median_geometry.centreOf (one of its CENTRES
+-- 1, 2, 3, 8, else the cars-only 8), so Auto looks up the street it
+-- builds; on the ramp, missing: grade.lua's 3.
 local function rampParams(source, grade)
 	local params = source.params
 	local p = {}
@@ -116,7 +119,12 @@ local function rampParams(source, grade)
 		p[key] = readRampParam(params, key, grade)
 	end
 	p.rtr_approach = readParam(params, "rtr_approach")
-	if p.rtr_street == nil and grade.isMedian(readList(source.constructions)) then p.rtr_street = 8 end
+	if grade.isMedian(readList(source.constructions)) then
+		local n = tonumber(p.rtr_street)
+		if n and n == n then n = math.floor(n + 0.5) end
+		if not (n == 1 or n == 2 or n == 3 or n == 8) then n = 8 end
+		p.rtr_street = n
+	end
 	return p
 end
 

@@ -30,8 +30,9 @@ local OLD_KEYS = { [LENGTH_KEY] = "rtr_length", [DEPTH_KEY] = "rtr_depth" }
 M.LENGTH_KEY, M.DEPTH_KEY, M.OLD_KEYS = LENGTH_KEY, DEPTH_KEY, OLD_KEYS
 
 local function value(p, key, default, lo, hi)
-	local v = p and p[key]
-	if v == nil and p and OLD_KEYS[key] then v = p[OLD_KEYS[key]] end
+	-- the old key wins, as in ramp_geometry.value
+	local v = p and OLD_KEYS[key] and p[OLD_KEYS[key]]
+	if v == nil and p then v = p[key] end
 	local n = tonumber(v)
 	if not n or n ~= n then n = default end
 	return math.max(lo, math.min(hi, n))
@@ -44,8 +45,8 @@ M.LIMIT = 0.40  -- the street templates' maxSlope (tools/auto_length.py)
 
 function M.isAuto(p)
 	if type(p) ~= "table" then return false end
-	local v = p[LENGTH_KEY]
-	if v == nil then v = p[OLD_KEYS[LENGTH_KEY]] end
+	local v = p[OLD_KEYS[LENGTH_KEY]]
+	if v == nil then v = p[LENGTH_KEY] end
 	return tonumber(v) == M.AUTO
 end
 

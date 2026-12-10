@@ -323,15 +323,18 @@ end
 -- The length and depth sliders step with the construction keys (O / P and
 -- the two keys after them) only when their keys are literally constructOpt56
 -- / constructOpt78 [source: 40456 gui construction_react_util.tl 3731-3745].
--- Ramps placed before 1.4 hold them under their old keys, so those are read
--- when the new one is missing.
+-- Ramps placed before 1.4 hold them under their old keys. The old key wins
+-- when present: a new placement never writes it, while an old ramp's params
+-- may come back with the new key at its initial value (filled in by the
+-- engine on a rebuild, which is not measured), and that would move its
+-- portal.
 M.LENGTH_KEY = "constructOpt56"
 M.DEPTH_KEY = "constructOpt78"
 M.OLD_KEYS = { [M.LENGTH_KEY] = "rtr_length", [M.DEPTH_KEY] = "rtr_depth" }
 
 function M.value(p, key, default, lo, hi)
-	local v = p[key]
-	if v == nil and M.OLD_KEYS[key] then v = p[M.OLD_KEYS[key]] end
+	local v = M.OLD_KEYS[key] and p[M.OLD_KEYS[key]]
+	if v == nil then v = p[key] end
 	local n = tonumber(v)
 	if not n or n ~= n then n = default end
 	return math.max(lo, math.min(hi, n))
@@ -348,8 +351,8 @@ M.autoLengthFor = auto.lengthFor
 
 function M.isAutoLength(p)
 	if type(p) ~= "table" then return false end
-	local v = p[M.LENGTH_KEY]
-	if v == nil then v = p[M.OLD_KEYS[M.LENGTH_KEY]] end
+	local v = p[M.OLD_KEYS[M.LENGTH_KEY]]
+	if v == nil then v = p[M.LENGTH_KEY] end
 	return tonumber(v) == M.AUTO_LENGTH
 end
 

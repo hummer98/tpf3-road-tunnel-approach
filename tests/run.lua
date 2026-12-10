@@ -7545,7 +7545,7 @@ test("keys: each con has one constructOpt56 (length) and one constructOpt78 (dep
 	end
 end)
 
-test("keys: the new keys set length and depth; old keys alone build the same; new wins over old; neither is 100m / 16m", function()
+test("keys: the new keys set length and depth; old keys alone build the same; old wins over new; neither is 100m / 16m", function()
 	local cap = defaultCap()
 	local function ramp(p) return script.updateFn(cap, p) end
 	local function med(p) return median.updateFn(medianCap, p) end
@@ -7555,7 +7555,9 @@ test("keys: the new keys set length and depth; old keys alone build the same; ne
 		local ok = pcall(deepEq, new, default, "")
 		assert(not ok, "60m / 20m must differ from the initial settings")
 		deepEq(build({ rtr_length = 60, rtr_depth = 20 }), new, "old keys alone")
-		deepEq(build({ constructOpt56 = 60, constructOpt78 = 20, rtr_length = 40, rtr_depth = 13 }), new, "new over old")
+		-- an old ramp whose params came back with the new keys at their
+		-- initial values keeps its own length and depth (review 1.4.0)
+		deepEq(build({ constructOpt56 = 0, constructOpt78 = 16, rtr_length = 60, rtr_depth = 20 }), new, "old over new")
 		deepEq(build({ constructOpt56 = 60, rtr_depth = 20 }), new, "one of each")
 		deepEq(build({ constructOpt56 = 100, constructOpt78 = 16 }), default, "neither: 100m / 16m")
 	end
@@ -7567,7 +7569,7 @@ test("keys: the new keys set length and depth; old keys alone build the same; ne
 	eq(s.D, 16, "depth missing")
 end)
 
-test("keys: grade line and ground samples read the new keys, the old ones when the new are missing", function()
+test("keys: grade line and ground samples read the new keys, the old ones first when present", function()
 	local new = { constructOpt56 = 60, constructOpt78 = 20, rtr_curvature = 4 }
 	local old = { rtr_length = 60, rtr_depth = 20, rtr_curvature = 4 }
 	near(grade.maxGrade(new), 1.6875 * 20 / 60, 1e-12, "new keys")
@@ -7577,12 +7579,12 @@ test("keys: grade line and ground samples read the new keys, the old ones when t
 	local last60 = grade.groundSamples({ constructOpt56 = 60 })[25][1]
 	assert(last60 ~= grade.groundSamples({})[25][1], "samples: 60m must differ from 100m")
 	eq(grade.groundSamples({ rtr_length = 60 })[25][1], last60, "samples, old length")
-	eq(grade.groundSamples({ constructOpt56 = 60, rtr_length = 40 })[25][1], last60, "samples, new over old")
+	eq(grade.groundSamples({ constructOpt56 = 40, rtr_length = 60 })[25][1], last60, "samples, old over new")
 	local m = loadProposal()
 	local line = m.getProposalStrings(rampProposal(nil, { constructOpt56 = 80, constructOpt78 = 16, rtr_curvature = 3 }), {})[2]
 	eq(line, "最大勾配: 30.0%", "proposal, new keys")
 	eq(m.getProposalStrings(rampProposal(nil, { rtr_length = 80, rtr_depth = 16, rtr_curvature = 3 }), {})[2], line, "proposal, old keys")
-	eq(m.getProposalStrings(rampProposal(nil, { constructOpt56 = 80, constructOpt78 = 16, rtr_length = 40, rtr_depth = 25, rtr_curvature = 3 }), {})[2], line, "proposal, new over old")
+	eq(m.getProposalStrings(rampProposal(nil, { constructOpt56 = 40, constructOpt78 = 25, rtr_length = 80, rtr_depth = 16, rtr_curvature = 3 }), {})[2], line, "proposal, old over new")
 end)
 
 -- 1.4: length and depth in the bottom bar (location Toolbar: only there do
@@ -7756,7 +7758,8 @@ test("auto: ramp_geometry resolves Auto before the clamp; numbers and old keys a
 	eq(rampGeo.isAutoLength({ rtr_length = 0 }), true, "old key")
 	eq(rampGeo.isAutoLength({ constructOpt56 = "0" }), true, "string 0")
 	eq(rampGeo.isAutoLength({ constructOpt56 = 60 }), false, "a number")
-	eq(rampGeo.isAutoLength({ constructOpt56 = 60, rtr_length = 0 }), false, "new key wins")
+	eq(rampGeo.isAutoLength({ constructOpt56 = 0, rtr_length = 60 }), false, "old key wins")
+	eq(grade.isAuto({ constructOpt56 = 0, rtr_length = 60 }), false, "old key wins (grade)")
 	eq(rampGeo.isAutoLength({}), false, "missing")
 	eq(rampGeo.isAutoLength(nil), false, "nil params")
 	eq(rampGeo.lengthOf({ constructOpt56 = 0, constructOpt78 = 16, rtr_curvature = 3 }, 3), 60, "Auto 3/3/16")
@@ -7837,6 +7840,28 @@ test("auto: the grade line uses the Auto length and shows it", function()
 	eq(grade.isMedian({ "road_tunnel_ramp::/road_tunnel_ramp/ramp.con" }), false, "ramp")
 	eq(grade.isMedian(nil), false, "nil")
 	eq(grade.isMedian({}), false, "empty")
+end)
+
+test("auto: the median grade line looks Auto up for the centre it builds, not the raw street", function()
+	local m = loadProposal()
+	local MED = "road_tunnel_ramp/median.con"
+	local function line(street)
+		return m.getProposalStrings(rampProposal(MED, { constructOpt56 = 0, constructOpt78 = 16, rtr_curvature = 1, rtr_street = street }), {})[2]
+	end
+	local cars = line(8)
+	assert(autoLen.lengthFor(3, 1, 16) ~= autoLen.lengthFor(8, 1, 16), "the table must tell centre 3 from 8 for this test")
+	assert(cars:find(tostring(autoLen.lengthFor(8, 1, 16)) .. "m", 1, true), cars)
+	-- outside the median's centres, or junk: the cars-only 8, as median_geometry builds
+	eq(line(5), cars, "street 5 -> 8")
+	eq(line(nil), cars, "missing -> 8")
+	eq(line("x"), cars, "junk -> 8")
+	eq(line(7.6), cars, "7.6 rounds to 8")
+	-- a real centre is kept
+	assert(line(3) ~= cars, "centre 3 has its own length")
+	eq(line(3), m.getProposalStrings(rampProposal(MED, { constructOpt56 = 0, constructOpt78 = 16, rtr_curvature = 1, rtr_street = 2.6 }), {})[2], "2.6 rounds to 3")
+	-- the ramp is not remapped: its street 5 is not the median's 8
+	local ramp = m.getProposalStrings(rampProposal(nil, { constructOpt56 = 0, constructOpt78 = 16, rtr_curvature = 1, rtr_street = 3 }), {})[2]
+	eq(ramp, line(3), "ramp street 3 = median centre 3")
 end)
 
 test("auto: without ramp_geometry the grade line falls back to the 40% formula", function()
