@@ -17,7 +17,7 @@ Snap it to the end of a street. It lays a flat approach street, the descent in a
 - Up to three streets side by side (a divided highway or 2+1 with the one-way highways).
 - Tram track: none, both outer lanes, or only the right or left lane, with or without catenary, on the approach, the descent and the tunnel stub alike.
 - Street type, tram track and catenary can be changed after placement: click the placed ramp and use its settings button. Only the ramp itself is rebuilt; the flat approach is an ordinary street once built and keeps its street type; a Tram track change does not lay track there (lay it with the Tram Track Tool). Changing the settings costs nothing.
-- Ramp length 40–100 m, approach length 4–50 m, underground depth 13–25 m in 0.5 m steps, slope curvature (five shapes), retaining wall 1.5 m (with a parapet) or 3.4 m, traffic side and direction.
+- Ramp length 40–100 m, approach length 4–50 m, underground depth 13–25 m in 1 m steps, slope curvature (five shapes), retaining wall 1.5 m (with a parapet) or 3.4 m, traffic side and direction.
 - Portal cover length 12–24 m (18 m initially; it starts 6 m in front of the portal). The mod setting **Initial portal cover length** picks the value new ramps start on.
 - Ground slope along and across (−20 to +20%): the walls, coping and cover follow sloped ground. The steepest grade of the settings and the measured slope of the ground under the cursor are shown under the build cursor.
 
@@ -56,7 +56,7 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 - 3本まで並べられます（一方通行の高速道路で、上下線のそろった道路や 2+1）。
 - トラム線路：なし・各方向の外側の車線・右か左の車線だけ。架線のあり・なし。手前の道路・下り坂・底のトンネルの全部に通します。
 - 道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類は残ります。トラム線路の設定を変えても手前の道路には線路が付かないので、トラム線路ツールで敷いてください。設定の変更に費用はかかりません。
-- ランプの長さ 40〜100 m、手前の道路の長さ 4〜50 m、地下深度 13〜25 m（0.5 m 刻み）、勾配カーブ（5種類）、擁壁 1.5 m（壁高欄付き）か 3.4 m、通行区分、進行方向。
+- ランプの長さ 40〜100 m、手前の道路の長さ 4〜50 m、地下深度 13〜25 m（1 m 刻み）、勾配カーブ（5種類）、擁壁 1.5 m（壁高欄付き）か 3.4 m、通行区分、進行方向。
 - ポータル天蓋の長さ 12〜24 m（初期設定 18 m。天蓋は坑口の 6 m 手前から始まります）。MOD の設定「天蓋の長さの初期値」で、新しく設置するときの値を選べます。
 - 地面の縦断・横断勾配（−20〜+20%）：傾斜地で擁壁・笠石・天蓋が地面に沿います。いまの設定での最大勾配と、カーソルの下の地面の勾配を、配置カーソルの下に出します。
 

@@ -1005,15 +1005,16 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 		assert(n >= 10 and n <= 25, "depth option " .. i .. " (" .. tostring(n) .. ") outside script clamp [10,25]")
 	end
 	eq(#dep.values, #dep.numbers, "every depth value needs a matching number")
-	-- 0.5m steps from 13m (2026-11-26, the user: 「地下深度を0.5mきざみにして
-	-- ください。ほかはそのままで」): no option sits below the 12.55m
-	-- roof-cover minimum; labels "13m", "13.5m".
-	eq(#dep.numbers, 25, "depth options 13..25 step 0.5")
+	-- 1m steps from 13m (2026-12-10, the user: 「あと深度は1m刻みにして
+	-- ください」; 0.5m before): no option sits below the 12.55m roof-cover
+	-- minimum; labels "13m" .. "25m", initial 16m at index 4.
+	eq(#dep.numbers, 13, "depth options 13..25 step 1")
 	for i, n in ipairs(dep.numbers) do
-		eq(n, 12.5 + 0.5 * i, "depth option " .. i)
-		eq(dep.values[i], (i % 2 == 1) and string.format("%dm", n) or string.format("%.1fm", n), "depth label " .. i)
+		eq(n, 12 + i, "depth option " .. i)
+		eq(dep.values[i], string.format("%dm", n), "depth label " .. i)
 	end
-	eq(dep.values[2], "13.5m", "half label"); eq(dep.values[25], "25m", "last label")
+	eq(dep.defaultIndex, 4, "depth initial index")
+	eq(dep.values[1], "13m", "first label"); eq(dep.values[13], "25m", "last label")
 	-- Length: 2m steps 40..100.
 	for i, n in ipairs(len.numbers) do eq(n, 38 + 2 * i, "length option " .. i) end
 	eq(#len.numbers, 31, "length options 40..100 step 2")
@@ -6358,10 +6359,11 @@ do
 end
 
 ------------------------------------------------------------------------
--- Underground depth in 0.5m steps (2026-11-26). The halves reach the
--- scripts as numbers; everything built from the depth must take them.
+-- Underground depth: 0.5m steps from 2026-11-26, 1m steps from 1.4
+-- (2026-12-10). The halves placed before 1.4 still reach the scripts as
+-- numbers on a rebuild; everything built from the depth must take them.
 ------------------------------------------------------------------------
-test("depth: every half-metre option builds the ramp and the median down to that depth, the grade line and portal following", function()
+test("depth: every half-metre depth (the 1m options, and halves placed before 1.4) builds the ramp and the median down to that depth, the grade line and portal following", function()
 	local cap = defaultCap()
 	local grade = require "road_tunnel_ramp::/road_tunnel_ramp/grade.lua"
 	for D = 13, 25, 0.5 do

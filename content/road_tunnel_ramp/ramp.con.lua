@@ -11,8 +11,8 @@ local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
 local STEP_SCRIPT = "road_tunnel_ramp::/road_tunnel_ramp/param_step.script@stepNumbersFn"
 
 -- Evenly stepped slider options: labels "<n>m" and matching numbers.
--- A step under 1m (the depth's 0.5m) labels the halves "13.5m" and the
--- whole metres "13m"; each number is lo + k * step, counted in whole steps,
+-- A step under 1m would label the halves "13.5m" and the whole metres
+-- "13m"; each number is lo + k * step, counted in whole steps,
 -- so no rounding builds up along the slider.
 local function metres(lo, hi, step)
 	local values, numbers = {}, {}
@@ -38,11 +38,10 @@ function data()
 local lengthValues, lengthNumbers = metres(40, 100, 2)
 -- From ramp_geometry.lua APPROACH_MIN (why there), in 2m steps.
 local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.APPROACH_MAX, 2)
--- 0.5m steps (the user, 2026-11-26: 「地下深度を0.5mきざみにしてください。
--- ほかはそのままで」); the numbers reach updateFn as they are, halves too, as
--- the base game's own decimal numbers do (industryutil.lua boostFactor
--- 0.5, 0.75 ...) [source; guess: not yet seen in game for this slider].
-local depthValues, depthNumbers = metres(13, 25, 0.5)
+-- 1m steps (the user, 2026-12-10: 「あと深度は1m刻みにしてください」; 0.5m
+-- since 2026-11-26 before that). A ramp placed with a half (16.5m) keeps
+-- it: its params hold the number itself, which updateFn reads as it is.
+local depthValues, depthNumbers = metres(13, 25, 1)
 local gradeValues, gradeNumbers = percents(-20, 20)
 local coverValues, coverNumbers = metres(geometry.LID_MIN, geometry.LID_MAX, 1)
 return {
@@ -136,7 +135,7 @@ return {
 			numbers = depthNumbers,
 			location = "Toolbar",
 			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = depthNumbers } },
-			defaultIndex = 7,  -- 16m (13, 13.5, ... 1-based)
+			defaultIndex = 4,  -- 16m (13, 14, ... 1-based)
 		},
 		{
 			-- Number of parallel streets laid side-by-side. Count > 1

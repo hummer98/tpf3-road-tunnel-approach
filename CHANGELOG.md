@@ -16,6 +16,11 @@ The first public release is 1.0.0 (`revision` 10000).
   bar, where those keys reach them; a key press moves one option and stops
   at the ends. Ramps placed before keep their length and depth.
 
+### Changed
+- **Underground depth in 1 m steps** (13–25 m, was 0.5 m steps), so each key
+  press or slider notch changes it by a whole metre. Ramps placed before at a
+  half metre (for example 16.5 m) keep that depth, also when rebuilt.
+
 ## [1.3.2] - 2026-12-09
 
 ### Fixed
