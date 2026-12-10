@@ -46,6 +46,12 @@ end
 
 function data()
 local lengthValues, lengthNumbers = metres(40, 100, 2)
+-- Auto last (ramp_geometry.lua AUTO_LENGTH, why there): P past 100m reaches
+-- it, O from it goes back to 100m. Its number 0 lies off the metres, but
+-- the slider finds an option by the nearest number [source: 40456 gui
+-- script_param_util.tl findNumberIndex1], and 0 is exactly its own.
+lengthValues[#lengthValues + 1] = _("rtr_length_auto")
+lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_LENGTH
 local approachValues, approachNumbers = metres(30, 50, 2)
 -- 1m steps (the user, 2026-12-10: 「あと深度は1m刻みにしてください」; 0.5m
 -- since 2026-11-26 before that). A ramp placed with a half (16.5m) keeps
@@ -145,7 +151,7 @@ return {
 			numbers = lengthNumbers,
 			location = "Toolbar",
 			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = lengthNumbers } },
-			defaultIndex = #lengthNumbers,  -- 100m, the gentlest
+			defaultIndex = #lengthNumbers,  -- Auto (the shortest the game takes)
 		},
 		{
 			key = "rtr_approach",

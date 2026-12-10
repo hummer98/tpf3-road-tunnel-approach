@@ -120,6 +120,9 @@ M.centreOf = centreOf
 local function specFor(cap, p, centre)
 	local q = {}
 	for k, v in pairs(p) do q[k] = v end
+	-- Auto is looked up for the centre (its rtr_street number is the
+	-- ramp's for the same street), before rtr_street is made 1 below.
+	if geometry.isAutoLength(p) then q[geometry.LENGTH_KEY] = geometry.lengthOf(p, centre) end
 	q.rtr_street = 1
 	q.rtr_count = 1
 	q.rtr_approach_hand_over = 1

@@ -15,6 +15,14 @@ The first public release is 1.0.0 (`revision` 10000).
   (the game's construction option keys). Both sliders moved to the bottom
   bar, where those keys reach them; a key press moves one option and stops
   at the ends. Ramps placed before keep their length and depth.
+- **Ramp length "Auto"**, the last option of the length slider and the
+  initial one: the shortest length the game accepts for the street type,
+  slope curvature and depth, from a table measured in the game on flat
+  ground. The grade line under the build cursor shows the length it builds
+  ("(Auto: 76m)"). Where the game refused even 100 m (Steep from 24 m, Very
+  steep from 22 m, the Two-Lane Highway with Shallow from 20 m) the length
+  is extrapolated past 100 m, up to 118 m. A placed ramp keeps the length
+  Auto built, so changing its street type later does not move the portal.
 
 ### Changed
 - **Underground depth in 1 m steps** (13–25 m, was 0.5 m steps), so each key

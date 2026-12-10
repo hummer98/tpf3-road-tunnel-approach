@@ -83,7 +83,16 @@ function M.marked(params, fileName)
 		out = tram.plainParams(params)
 	end
 	out[M.KEY] = 1
-	if tram.kindOf(fileName) == "median" then
+	local isMedian = tram.kindOf(fileName) == "median"
+	-- Auto (ramp_geometry.isAutoLength) becomes the length it built: a later
+	-- rebuild (the settings window's, after another street was chosen)
+	-- would otherwise look it up again and move the portal and the
+	-- tunnel's end, which the player's tunnel is joined to.
+	if geometry.isAutoLength(out) then
+		local street = isMedian and median.centreOf(out) or value(out, "rtr_street", 3, 1, 8)
+		out[geometry.LENGTH_KEY] = geometry.lengthOf(out, street)
+	end
+	if isMedian then
 		out[median.PLACED_CENTRE_KEY] = median.centreOf(out)
 	end
 	return out

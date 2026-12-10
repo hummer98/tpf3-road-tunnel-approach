@@ -95,21 +95,37 @@ function M.isRamp(source)
 	return grade ~= nil and grade.isRamp(readList(source.constructions))
 end
 
-local function gradeLine(source)
-	if not M.isRamp(source) then return nil end
+-- The params the lines read: the length (Auto looks up the street,
+-- curvature and depth), the approach. rtr_street missing: the median's
+-- initial 8 on the median, else grade.lua's (the ramp's 3).
+local function rampParams(source, grade)
 	local params = source.params
-	local grade = getGrade()
 	local p = {}
-	for _, key in ipairs({ grade.LENGTH_KEY, grade.DEPTH_KEY, "rtr_curvature" }) do
+	for _, key in ipairs({ grade.LENGTH_KEY, grade.DEPTH_KEY, "rtr_curvature", "rtr_street" }) do
 		p[key] = readRampParam(params, key, grade)
 	end
+	p.rtr_approach = readParam(params, "rtr_approach")
+	if p.rtr_street == nil and grade.isMedian(readList(source.constructions)) then p.rtr_street = 8 end
+	return p
+end
+
+local function gradeLine(source)
+	if not M.isRamp(source) then return nil end
+	local grade = getGrade()
+	local p = rampParams(source, grade)
 	-- A grade computed from defaults would look right but be wrong, so
 	-- show nothing when the engine's params can't be read.
 	if p[grade.LENGTH_KEY] == nil then
 		report("noparams", "grade line: params not readable, line skipped")
 		return nil
 	end
-	return grade.formatLine(label(), grade.maxGrade(p))
+	-- Under Auto the line also says the length it builds (the slider
+	-- shows only "Auto").
+	local tail
+	if grade.isAuto(p) then
+		tail = grade.formatAutoTail(text("rtr_grade_auto", " (Auto: {length}m)"), grade.lengthOf(p))
+	end
+	return grade.formatLine(label(), grade.maxGrade(p), tail)
 end
 
 -- Base height leaves out terrain alignments (the preview's own cut, the
@@ -121,10 +137,9 @@ end
 
 local function groundLine(source, proposal)
 	if proposal == nil then return nil end
-	local params = source.params
 	local grade = getGrade()
 	if grade == nil then return nil end
-	local p = { [grade.LENGTH_KEY] = readRampParam(params, grade.LENGTH_KEY, grade), rtr_approach = readParam(params, "rtr_approach") }
+	local p = rampParams(source, grade)
 	if p[grade.LENGTH_KEY] == nil then return nil end  -- gradeLine reports it
 	-- Nothing to place yet (cursor off the map): no line, and not a failure.
 	local okSize, size = pcall(function() return proposal.toAdd_native:size() end)

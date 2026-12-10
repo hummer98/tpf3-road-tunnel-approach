@@ -31,6 +31,9 @@
 
 local M = {}
 
+-- The Auto lengths (tools/auto_length.py writes it from the measured table).
+local auto = require "road_tunnel_ramp::/road_tunnel_ramp/auto_length.lua"
+
 -- The retaining wall's cross-section, per side, measured from the street
 -- template's outer edge (rtr_wall). Every number is the distance out from
 -- the wall centreline (outer = street edge + centre), written out so the
@@ -327,6 +330,35 @@ function M.value(p, key, default, lo, hi)
 end
 local value = M.value
 
+-- The Ramp length slider's last option, Auto (the user, 2026-12-10:
+-- 「結局「ほしい深さに対して最短で引ける長さ」が欲しいだけ」): its number is
+-- AUTO_LENGTH (0, no length the slider offers), and the length built is
+-- the shortest the game took for the street, curvature and depth
+-- (auto_length.lua). Read before value()'s clamp, which would make it 40m.
+M.AUTO_LENGTH = auto.AUTO
+M.autoLengthFor = auto.lengthFor
+
+function M.isAutoLength(p)
+	if type(p) ~= "table" then return false end
+	local v = p[M.LENGTH_KEY]
+	if v == nil then v = p[M.OLD_KEYS[M.LENGTH_KEY]] end
+	return tonumber(v) == M.AUTO_LENGTH
+end
+
+-- The descent's length (m) built from p; streetNo: the rtr_street number
+-- Auto is looked up for (the ramp's own, the median's centre).
+function M.lengthOf(p, streetNo)
+	if M.isAutoLength(p) then
+		local L = auto.lengthFor(streetNo, value(p, "rtr_curvature", 3, 1, 5), value(p, M.DEPTH_KEY, 16, 10, 25))
+		-- No row (no street number): the gentlest option; value() below
+		-- would clamp the 0 up to the steepest, 40m.
+		return L or 100
+	end
+	-- The UI stops at 100m, but ramps placed before that kept up to
+	-- 400m; clamping them would shorten them on rebuild.
+	return value(p, M.LENGTH_KEY, 100, 40, 400)
+end
+
 -- rtr_cover_length, read for the spec: a whole metre in the slider's range.
 -- Below it, LID_MIN: a ramp placed with 1.1.0's 6-11m keeps that value in
 -- its params, and is rebuilt with it when its settings window changes it
@@ -412,9 +444,7 @@ function M.spec(cap, p)
 	local approachMode = math.floor(value(p, "rtr_approach_hand_over", 1, 0, 2) + 0.5)
 	return {
 		street = street,
-		-- The UI stops at 100m, but ramps placed before that kept up to
-		-- 400m; clamping them would shorten them on rebuild.
-		L = value(p, M.LENGTH_KEY, 100, 40, 400),
+		L = M.lengthOf(p, streetIdx),
 		D = value(p, M.DEPTH_KEY, 16, 10, 25),
 		curvature = math.floor(value(p, "rtr_curvature", 3, 1, 5) + 0.5),
 		count = math.floor(value(p, "rtr_count", 1, 1, 3) + 0.5),

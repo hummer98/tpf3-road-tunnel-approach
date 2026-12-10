@@ -37,17 +37,53 @@ local function value(p, key, default, lo, hi)
 	return math.max(lo, math.min(hi, n))
 end
 
+-- The length slider's Auto (ramp_geometry.lua AUTO_LENGTH, written out
+-- as the keys are).
+M.AUTO = 0
+M.LIMIT = 0.40  -- the street templates' maxSlope (tools/auto_length.py)
+
+function M.isAuto(p)
+	if type(p) ~= "table" then return false end
+	local v = p[LENGTH_KEY]
+	if v == nil then v = p[OLD_KEYS[LENGTH_KEY]] end
+	return tonumber(v) == M.AUTO
+end
+
+-- The descent's length (m) built from p, as ramp_geometry.lengthOf: Auto
+-- is looked up for p.rtr_street (the median's numbers are the ramp's), the
+-- ramp's initial 3 when missing. Without ramp_geometry (not loadable in
+-- this state) Auto takes the grade formula at LIMIT, up to a whole 2m:
+-- the measured lengths' floor, so the line shows no grade over 40%.
+function M.lengthOf(p)
+	if M.isAuto(p) then
+		local c = value(p, "rtr_curvature", 3, 1, 5)
+		local D = value(p, DEPTH_KEY, 16, 10, 25)
+		local L = geometry and geometry.autoLengthFor and geometry.autoLengthFor(value(p, "rtr_street", 3, 1, 8), c, D)
+		if L then return L end
+		local peak = M.peakSlope[math.floor(c + 0.5)] or M.peakSlope[3]
+		return 2 * math.ceil(peak * math.max(D, 12.55) / M.LIMIT / 2 - 1e-9)
+	end
+	return value(p, LENGTH_KEY, 100, 40, 400)
+end
+
 -- Steepest grade (fraction, 0.24 = 24%) of the ramp built from params p.
 function M.maxGrade(p, tunnelHeight)
-	local L = value(p, LENGTH_KEY, 100, 40, 400)
+	local L = M.lengthOf(p)
 	local D = value(p, DEPTH_KEY, 16, 10, 25)
 	D = math.max(D, (tunnelHeight or 10.55) + 2)
 	local c = math.floor(value(p, "rtr_curvature", 3, 1, 5) + 0.5)
 	return (M.peakSlope[c] or M.peakSlope[3]) * D / L
 end
 
-function M.formatLine(label, grade)
-	return string.format("%s: %.1f%%", label, grade * 100)
+-- autoTail (Auto only): the length it builds, e.g. " (Auto: 76m)",
+-- appended as given.
+function M.formatLine(label, grade, autoTail)
+	return string.format("%s: %.1f%%", label, grade * 100) .. (autoTail or "")
+end
+
+-- tail holds {length}, e.g. " (Auto: {length}m)".
+function M.formatAutoTail(tail, length)
+	return (tail:gsub("{length}", (string.format("%d", length):gsub("%%", "%%%%"))))
 end
 
 -- Points (x along the ramp from its trench start, y to its left; the
@@ -56,7 +92,7 @@ end
 -- The median approach places its centre as the full-width ramp places its
 -- street (the same snap point and approach), so both sample alike.
 function M.groundSamples(p)
-	local L = value(p, LENGTH_KEY, 100, 40, 400)
+	local L = M.lengthOf(p)
 	local approach = geometry
 		and value(p, "rtr_approach", geometry.APPROACH_DEFAULT, geometry.APPROACH_MIN, geometry.APPROACH_MAX)
 		or value(p, "rtr_approach", 20, 2, 50)
@@ -110,6 +146,16 @@ end
 -- the cursor lines: the full-width ramp and the median approach (same
 -- length / depth / curvature / approach params and clamps up to 100m).
 local OWN = { "road_tunnel_ramp/ramp.con", "road_tunnel_ramp/median.con" }
+
+-- True when any of the construction files is the median approach (its
+-- rtr_street starts on the cars-only 8, the ramp's on 3).
+function M.isMedian(constructions)
+	for i = 1, #(constructions or {}) do
+		local f = constructions[i]
+		if type(f) == "string" and f:find(OWN[2], 1, true) then return true end
+	end
+	return false
+end
 
 -- True when any of the builder's construction files is one of them.
 function M.isRamp(constructions)

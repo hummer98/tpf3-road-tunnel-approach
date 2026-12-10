@@ -36,6 +36,12 @@ end
 
 function data()
 local lengthValues, lengthNumbers = metres(40, 100, 2)
+-- Auto last (ramp_geometry.lua AUTO_LENGTH, why there): P past 100m reaches
+-- it, O from it goes back to 100m. Its number 0 lies off the metres, but
+-- the slider finds an option by the nearest number [source: 40456 gui
+-- script_param_util.tl findNumberIndex1], and 0 is exactly its own.
+lengthValues[#lengthValues + 1] = _("rtr_length_auto")
+lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_LENGTH
 -- From ramp_geometry.lua APPROACH_MIN (why there), in 2m steps.
 local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.APPROACH_MAX, 2)
 -- 1m steps (the user, 2026-12-10: 「あと深度は1m刻みにしてください」; 0.5m
@@ -103,14 +109,17 @@ return {
 			name = _("rtr_length_name"),
 			tooltip = _("rtr_length_tooltip"),
 			uiType = "Slider",
-			-- 2m steps for fine fitting in towns; the length is used as
-			-- chosen, so short + deep combos are steep (see tooltip and the
-			-- grade line under the build cursor).
+			-- 2m steps for fine fitting in towns; a chosen length is used
+			-- as is, so short + deep combos are steep (see tooltip and the
+			-- grade line under the build cursor). Auto, the initial one,
+			-- takes the shortest length the game accepted for the street,
+			-- curvature and depth (auto_length.lua; user: 結局「ほしい深さ
+			-- に対して最短で引ける長さ」が欲しいだけ).
 			values = lengthValues,
 			numbers = lengthNumbers,
 			location = "Toolbar",
 			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = lengthNumbers } },
-			defaultIndex = #lengthNumbers,  -- 100m, the gentlest
+			defaultIndex = #lengthNumbers,  -- Auto (the shortest the game takes)
 		},
 		{
 			-- Flat street before the descent: lets the walls start some
