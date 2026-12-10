@@ -27,6 +27,11 @@ The first public release is 1.0.0 (`revision` 10000).
   construction menu of both constructions: the underground tunnel past the
   foot of the descent, where your own tunnel connects. Ramps placed before
   keep 30 m.
+- **The build menu remembers its settings per save**, for the ramp and the
+  median approach each on its own (all settings, Auto included): they come
+  back after loading the save and choosing the construction. Once
+  remembered, the Portal cover length no longer starts from the mod
+  setting.
 
 ### Changed
 - **Underground depth in 1 m steps** (13–25 m, was 0.5 m steps), so each key

@@ -18,6 +18,10 @@
 -- load this file. rtr_proposal.script.lua sets data() for the engine when
 -- this require loads it; the data() at the end of this file comes after, so
 -- the UI loader still gets this one.
+-- The same wrapper also hands each ramp or median action, with the two
+-- menu windows getActionParams gets, to the menu memory
+-- (road_tunnel_ramp/menu_memory.lua), which keeps the menu's settings per
+-- save; in pcall, so the tooltip works without it.
 local proposal = require "road_tunnel_ramp::/gui/rtr_proposal.script.lua"
 
 -- 40444: wrap the function the action carries.
@@ -60,6 +64,45 @@ local function hook(action)
 	end
 end
 
+-- The menu memory (road_tunnel_ramp/menu_memory.lua): loaded on first use,
+-- in pcall, so a module that does not load leaves the tooltip working.
+local memory
+local function getMemory()
+	if memory == nil then
+		local ok, m = pcall(require, "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua")
+		memory = ok and type(m) == "table" and m or false
+		if not memory then proposal.report("memload", "menu memory: cannot load: " .. tostring(m)) end
+	end
+	return memory or nil
+end
+
+-- The API of a menu window from what getActionParams gets: the side window
+-- comes as refParams:get() (its getApi), the bottom bar as the ref
+-- refBottomParams (get():getApi()), as construction.tl uses them.
+local function apiOf(ref)
+	if ref == nil then return nil end
+	local ok, a = pcall(function() return ref:getApi() end)
+	if ok and a ~= nil then return a end
+	ok, a = pcall(function() return ref:get():getApi() end)
+	if ok and a ~= nil then return a end
+	return nil
+end
+
+-- getActionParams(definition, params, repository, isGamepad, refParams:get(),
+-- entity, accessNotificationCacheFn, refBottomParams, disableLayersIA)
+-- (construction.tl 40456): the 5th and 8th are the two windows.
+local function remember(builder, sideRef, bottomRef)
+	local mem = getMemory()
+	if not mem then return end
+	local kind = proposal.kind(builder)
+	if kind == nil then return end
+	local apis = {}
+	local side, bottom = apiOf(sideRef), apiOf(bottomRef)
+	if side then apis[#apis + 1] = side end
+	if bottom then apis[#apis + 1] = bottom end
+	mem.onAction(kind, apis, mem.gameStore(), proposal.report)
+end
+
 local function install()
 	local cru = ug_require "::/gui/construction/construction_react_util.tl"
 	if cru.__rtrGradeInstalled then return end
@@ -68,11 +111,17 @@ local function install()
 	cru.getActionParams = function(...)
 		local result = originalGetActionParams(...)
 		local action = result and result.constructionActionParams
-		if action and action.constructionBuilder ~= nil and not wrapped[action] then
+		if action and action.constructionBuilder ~= nil then
 			local ok, isRamp = pcall(proposal.isRamp, action.constructionBuilder)
 			if ok and isRamp then
-				wrapped[action] = true
-				hook(action)
+				if not wrapped[action] then
+					wrapped[action] = true
+					hook(action)
+				end
+				-- every time: the menu changes between actions
+				local sideRef, bottomRef = select(5, ...), select(8, ...)
+				local okM, err = pcall(remember, action.constructionBuilder, sideRef, bottomRef)
+				if not okM then proposal.report("memhook", "menu memory: " .. tostring(err)) end
 			end
 		end
 		return result

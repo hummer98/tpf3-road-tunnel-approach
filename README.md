@@ -146,6 +146,13 @@ Mod setting (in the game's mod settings when you start a new game):
 the Portal cover length slider of both constructions starts on; ramps
 already placed keep the length they were built with.
 
+The build menu remembers its settings per save: every setting of the
+ramp and, on their own, of the Median Tunnel Approach (Auto included) are
+kept in the save and come back when you load it and choose the
+construction again. A new game starts from the initial values above. Once
+a save has remembered the Portal cover length, the remembered length is
+used instead of the mod setting.
+
 ## Median Tunnel Approach
 
 Build menu: **Roads > Road Constructions > Median Tunnel Approach**, right
@@ -335,6 +342,7 @@ two one-lane side streets into a Medium Street.
 | `content/road_tunnel_ramp/grade.lua` | Pure helpers for the cursor lines (steepest grade of the settings, ground slope fit, formatting), no engine access |
 | `content/mod.script.lua`, `content/road_tunnel_ramp/cover_setting.lua` | The mod setting Initial portal cover length (`mod.json` params): `runFn` adds a `loadConstruction` modifier that sets the Portal cover length slider's starting value (`defaultIndex`) in both constructions; no engine access in `cover_setting.lua` |
 | `content/gui/rtr_grade.script.lua`, `rtr_grade.res.lua` | Adds the grade and ground slope lines under the build cursor by wrapping `construction_react_util.getActionParams`: on build 40444 it wraps the action's `getProposalStringsFn`, on 40456 it puts `rtr_proposal.script` in `getProposalStringsScript` |
+| `content/road_tunnel_ramp/menu_memory.lua`, `content/rtr_menu_memory.gs.lua`, `content/rtr_menu_memory.script.lua` | The build menu's memory per save: `rtr_grade.script.lua` calls it each time the menu makes the ramp's or the median's action, puts the saved values back once per save and records changes in the GUI save data; the guiUpdate script only copies that data for a read-only `tf3ctl eval` (see [docs/e2e.md](docs/e2e.md)). Do not rename the `.gs.lua` file |
 | `content/gui/rtr_proposal.script.lua` | The grade and ground slope lines, and the script build 40456 calls for them (it calls the script that was there before, then adds ours); its only global is the `data()` the engine reads it by. The ground is read with `api.engine.terrain.getBaseHeightAt` |
 | `content/road_tunnel_ramp/walls/aom_wall_box.msh`, `aom_slab_box.msh`, `aom_strip_box.msh` (each with its `.msh.blob`) | The meshes, made for this mod: each one box (x 0..1, y −0.225..0.225, z 0..1) stretched by the transforms, with texture coordinates set for its part's size: the wall box for a 4 m long, 6 m high wall piece (walls are stacked in boxes of about 6 m), the slab box for a 4 x 4 m cover piece 0.8 m thick (the cover is laid in pieces of about 4 m along and across, and the pattern runs on across the joints), the strip box for a 4 m coping 2.3 m wide |
 | `content/road_tunnel_ramp/walls/wall.mdl`, `slab.mdl`, `strip.mdl` | The part models: the wall, the portal cover (slab), the coping and parapet (strip), each with its own mesh path and the base game's light concrete; written by `tools/wall_models.py`, which sets the mesh paths in one place. `concrete.mdl` is the wall model again under the file name an earlier development build used; the constructions do not place it |
@@ -464,6 +472,8 @@ revision is what lets `stage.py` accept the update. The tests fail when
 ポータル天蓋は坑口の 6 m 手前から始まり、「ポータル天蓋の長さ」だけ延びて、トンネルの天井の上の土がいちばん薄い入口近くを覆います。天蓋の脇の土手と、天蓋の下に保つ地面も、天蓋の端で終わります。底のトンネルの長さ（地下トンネル長）は、天蓋の長さによらず変わりません（1.0.0 の天蓋は、いつも全体 36 m、坑口から 30 m 先まででした）。
 
 MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポータル天蓋の長さの初期値**。12〜24 m、初期設定は 18 m。2つの建設物の「ポータル天蓋の長さ」のスライダーが、新しく設置するときにこの値から始まります。設置したものの長さは変わりません。
+
+建設メニューの設定は、セーブごとに記憶されます。ランプと道路中央の地下進入路のそれぞれについて、全部の設定（自動も含む）がセーブに保存され、セーブを読み込んでその建設物を選ぶと元に戻ります。新しいゲームでは上の初期設定から始まります。ポータル天蓋の長さを一度記憶したセーブでは、MOD の設定より記憶した長さが使われます。
 
 ### 道路中央の地下進入路
 

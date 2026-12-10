@@ -95,6 +95,17 @@ function M.isRamp(source)
 	return grade ~= nil and grade.isRamp(readList(source.constructions))
 end
 
+-- "median" or "ramp" for one of them, else nil: the menu memory keeps the
+-- two apart (road_tunnel_ramp/menu_memory.lua).
+function M.kind(source)
+	local grade = getGrade()
+	if grade == nil then return nil end
+	local list = readList(source.constructions)
+	if grade.isMedian(list) then return "median" end
+	if grade.isRamp(list) then return "ramp" end
+	return nil
+end
+
 -- The params the lines read: the length (Auto looks up the street,
 -- curvature and depth), the approach. rtr_street missing: the median's
 -- initial 8 on the median, else grade.lua's (the ramp's 3).

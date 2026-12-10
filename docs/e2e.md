@@ -101,6 +101,54 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 
 読み込んだ直後（一時停止のまま）と、速度 1 で数秒（印の要る数 + 数回の `update`）動かした後に読む。`needing` が 0 になれば、全部に印が付いた。0 にならないものは、ログの `not again` の数か、印の行（`refused` など）と照らし合わせる。
 
+## 建設メニューの記憶（1.4.0）
+
+建設メニューの設定をセーブごとに覚えます（`content/road_tunnel_ramp/menu_memory.lua`）。
+建設メニューがランプか中央のランプの action を作るたびに、GUI のフック
+（`content/gui/rtr_grade.script.lua`）が、2 つのウィンドウ（横のウィンドウと下のバー）
+の値を GUI のセーブデータ（`api.gui.game.setGuiSaveData`、鍵 `road_tunnel_ramp.menu`）
+に書きます。書くのは値が変わったときだけです。セーブを読み込んだ後、またはゲームを
+始めた後の最初の action で、そのセーブの値を一度だけウィンドウに戻します
+（スライダーの値にいちばん近い数に丸める）。
+
+### 読み方: 読むだけの `eval`
+
+guiUpdate のスクリプト（`content/rtr_menu_memory.script.lua`、登録は
+`content/rtr_menu_memory.gs.lua`）が、30 フレームごとにセーブデータを読み、
+モジュールの `mirror` に写します。読むだけの `eval` は guiUpdate の状態で動き、
+`require` がそのモジュールの読むだけの写しを返すので、次で読めます。
+
+```
+tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua").mirror'
+```
+
+| 欄 | 中身 |
+|---|---|
+| `token` | 最後に書いた GUI の状態の印。読み込み・新しいゲームのあとの最初の action で変わる |
+| `v` | 形の版（1） |
+| `ramp` / `median` | 覚えている値。`constructOpt56`（長さ。999 は自動）・`constructOpt78`（深さ）・`rtr_*` |
+| `diag.ramp` / `diag.median` | 戻したときの結果。`restored <ウィンドウにあった数> of <覚えていた数>, changed <変えた数>`、または `gave up: no saved key in the windows`（30 回の action のあいだ、どのウィンドウにも鍵が無かった） |
+| `error` | セーブデータが読めなかったとき、その文 |
+
+`mirrorReads`（読んだ回数）が増えていなければ、guiUpdate のスクリプトが動いていない
+（ログに `menu memory: read port could not start` の行）。
+
+### ログ（`[road_tunnel_ramp] menu memory: …`、それぞれ 1 回だけ）
+
+| 行 | 意味 |
+|---|---|
+| `cannot load` | モジュールが読めない。記憶は効かず、勾配の行は出る |
+| `reading the save data failed` / `writing the save data failed` | GUI のセーブデータが読めない・書けない（action を作る所で API が制限されている、など） |
+| `<kind>: no saved key in the menu windows` | 戻すのをあきらめた（`diag` の `gave up`） |
+| それ以外の `menu memory:` | フックの中の失敗。action はそのまま返る |
+
+### e2e の手順
+
+1. 新しいゲームで、ランプを選び、長さ・深さ・地下トンネル長などを初期設定から変える。中央のランプでは別の値にする。`mirror` に `ramp` と `median` が別々に出ること。
+2. セーブして、別のセーブ（または新しいゲーム）を読み込み、その後で 1 のセーブを読み込む。ランプを選ぶとウィンドウの値が 1 の値に戻り、`diag.ramp` が `restored …` になること。中央のランプも同じ（`diag.median`）。
+3. 戻した直後に値を変えると、その値が残る（戻し直さない）こと。
+4. 落ちない・ログに `menu memory:` の行が無いこと。action の作り直しの中で `changeParam` を呼ぶので、2 の戻す瞬間に固まらないことを確認する【推測: 未計測】。
+
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 
 - 印の建て直しは、事前に `makeProposalData` に聞けない。`createProposalReplaceConstruction` が返すのは Proposal で、`makeProposalData` は SimpleProposal しか受けず `bad argument #2 to '?' (SimpleProposal expected, got Proposal)` を出す（この回の MOD はこれを「断られた」と読み、印が 1 基も付かなかった。いまは聞かずに送り、成否は命令の callback で見る）【計測】。

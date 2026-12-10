@@ -1356,6 +1356,12 @@ local function loadGradeHook(constructions, params, apiTable)
 				setfenv(c, env)
 				return c()
 			end
+			if name == "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua" then
+				-- a fresh one per hook, in the hook's env (its state starts over)
+				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
+				setfenv(c, env)
+				return c()
+			end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end,
@@ -1519,6 +1525,12 @@ local function gradeHookFor()
 		require = function(name)
 			if name == "road_tunnel_ramp::/gui/rtr_proposal.script.lua" then
 				local c = assert(loadfile(PROPOSAL_FILE))
+				setfenv(c, env)
+				return c()
+			end
+			if name == "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua" then
+				-- a fresh one per hook, in the hook's env (its state starts over)
+				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
 				setfenv(c, env)
 				return c()
 			end
@@ -3310,8 +3322,10 @@ test("median: no game script joins the side streets: no game script file, no for
 	for path in p:lines() do
 		n = n + 1
 		-- (the one game script left is the approach's tram lay-again (Unreleased):
-		-- it joins nothing)
-		assert(not path:match("%.gs%.lua$") or path == "content/rtr_approach_tram.gs.lua", path .. ": a game script")
+		-- it joins nothing; rtr_menu_memory.gs.lua registers a guiUpdate only,
+		-- the menu memory's read port)
+		assert(not path:match("%.gs%.lua$") or path == "content/rtr_approach_tram.gs.lua"
+			or path == "content/rtr_menu_memory.gs.lua", path .. ": a game script")
 		for _, gone in ipairs({ "rtr_median_close", "median_close", "median_fork_", "fork22" }) do
 			assert(not path:find(gone, 1, true), path .. ": " .. gone)
 		end
@@ -7950,6 +7964,356 @@ test("runout: the median's stub follows it too", function()
 		end
 		near(maxX, 60 + R, 1e-6, "median tunnel reaches L + " .. R)
 	end
+end)
+
+------------------------------------------------------------------------
+-- 1.4.0: the build menu remembers its settings per save
+-- (road_tunnel_ramp/menu_memory.lua, gui/rtr_grade.script.lua,
+-- rtr_menu_memory.gs.lua). User: 「設定を保存、かな」「セーブごとに覚える」
+------------------------------------------------------------------------
+local memory = require "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua"
+
+-- A menu window: defs = { key = { index, numbers, value } }; extra keys in
+-- getCurrentParams stand for what the engine adds.
+local function fakeWindow(defs, opts)
+	opts = opts or {}
+	local w = { calls = {} }
+	w.getParamByKey = function(k)
+		if opts.broken then error("window gone") end
+		local d = defs[k]
+		if not d then return nil end
+		return { index = d.index, param = { numbers = d.numbers }, value = d.value }
+	end
+	w.changeParam = function(i, v)
+		w.calls[#w.calls + 1] = { i, v }
+		for _, d in pairs(defs) do if d.index == i then d.value = v end end
+		if opts.onChange then opts.onChange() end
+	end
+	w.getCurrentParams = function()
+		local o = { terrainMode = 1 }
+		for k, d in pairs(defs) do o[k] = d.value end
+		return o
+	end
+	w.defs = defs
+	return w
+end
+local LENGTHS = { 20, 30, 40, 50, 60, 80, 100, 120, 999 }
+local function rampWindows()
+	local side = fakeWindow({
+		rtr_street = { index = 1, numbers = { 1, 2, 3, 4, 5, 6, 7, 8 }, value = 3 },
+		rtr_runout = { index = 2, numbers = { 10, 20, 30, 40, 50, 60, 70, 80, 90, 100 }, value = 30 },
+		rtr_count = { index = 3, numbers = { 1, 2, 3 }, value = 1 },
+	})
+	local bottom = fakeWindow({
+		constructOpt56 = { index = 1, numbers = LENGTHS, value = 999 },
+		constructOpt78 = { index = 2, numbers = { 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 }, value = 16 },
+	})
+	return side, bottom
+end
+-- The ramp's length and depth keys are constructOpt56 / 78: not rtr_. The
+-- memory keeps every key the con declares, so these must be kept too.
+local function memStore(initial)
+	local st = { data = initial, sets = 0 }
+	st.get = function() if st.getFails then error("restricted") end return st.data end
+	st.set = function(t) if st.setFails then error("restricted") end st.sets = st.sets + 1; st.data = t end
+	return st
+end
+local function reporter()
+	local lines = {}
+	return function(key, msg) lines[#lines + 1] = key .. ": " .. tostring(msg) end, lines
+end
+
+test("menu memory: snap goes to the nearest number, the first on a tie; junk gives nil", function()
+	eq(memory.snap({ 13, 14, 15 }, 14.4), 14)
+	eq(memory.snap({ 13, 14, 15 }, 14.5), 14, "tie: the first")
+	eq(memory.snap({ 13, 14, 15 }, 99), 15, "above the range: the last")
+	eq(memory.snap({ 13, 14, 15 }, -5), 13, "below: the first")
+	eq(memory.snap({ 13, 14, 15 }, "15"), 15, "a string number")
+	eq(memory.snap({ 20, 30, 999 }, 998), 999, "Auto stays Auto")
+	eq(memory.snap({}, 14), nil, "empty numbers")
+	eq(memory.snap(nil, 14), nil, "nil numbers")
+	eq(memory.snap({ 13 }, nil), nil, "nil value")
+	eq(memory.snap({ 13 }, 0 / 0), nil, "NaN")
+	eq(memory.snap({ 13 }, math.huge), nil, "inf")
+	eq(memory.snap({ 13 }, "x"), nil, "not a number")
+	eq(memory.snap({ "x", 14 }, 1), 14, "unreadable numbers skipped")
+end)
+
+test("menu memory: kept keys are the con's own (rtr_ and constructOpt56/78), numbers only", function()
+	local p = memory.plainValues({ rtr_a = 1, rtr_b = "2", rtr_c = "x", constructOpt56 = 40, constructOpt78 = "16",
+		constructOpt12 = 3, terrainMode = 3, [1] = 5, rtr_d = 0 / 0 })
+	eq(p.rtr_a, 1); eq(p.rtr_b, 2); eq(p.rtr_c, nil); eq(p.rtr_d, nil)
+	eq(p.constructOpt56, 40); eq(p.constructOpt78, 16)
+	eq(p.constructOpt12, nil, "other bottom-bar keys are not ours")
+	eq(p.terrainMode, nil); eq(p[1], nil)
+	eq(next(memory.plainValues(nil)), nil, "nil")
+	eq(next(memory.plainValues("x")), nil, "not a table")
+	-- both cons declare only keys the memory keeps
+	for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+		local f = assert(io.open(root .. "/content/road_tunnel_ramp/" .. file)); local src = f:read("*a"); f:close()
+		for key in src:gmatch('key = "([^"]+)"') do
+			eq(memory.isOwnKey(key), true, file .. ": " .. key .. " kept")
+		end
+	end
+	eq(memory.isOwnKey(rampGeo.LENGTH_KEY), true, "length key kept")
+	eq(memory.isOwnKey(rampGeo.DEPTH_KEY), true, "depth key kept")
+	eq(memory.isOwnKey(rampGeo.RUNOUT_KEY), true, "runout key kept")
+end)
+
+test("menu memory: a new game records the menu and writes once; nothing changed, nothing written", function()
+	memory.reset()
+	local side, bottom = rampWindows()
+	local st = memStore(nil)
+	local rep, lines = reporter()
+	eq(memory.onAction("ramp", { side, bottom }, st, rep), "recorded")
+	eq(st.sets, 1)
+	eq(st.data.ramp.constructOpt56, 999, "Auto recorded")
+	eq(st.data.ramp.constructOpt78, 16); eq(st.data.ramp.rtr_runout, 30); eq(st.data.ramp.rtr_street, 3)
+	eq(st.data.ramp.terrainMode, nil, "engine keys left out")
+	eq(st.data.median, nil, "the median is apart")
+	eq(type(st.data.token), "string"); eq(st.data.v, 1)
+	eq(memory.onAction("ramp", { side, bottom }, st, rep), "same")
+	eq(st.sets, 1, "no write without a change")
+	side.defs.rtr_runout.value = 80
+	eq(memory.onAction("ramp", { side, bottom }, st, rep), "recorded")
+	eq(st.sets, 2); eq(st.data.ramp.rtr_runout, 80)
+	eq(#side.calls + #bottom.calls, 0, "nothing put back in a new game")
+	eq(#lines, 0, tostring(lines[1]))
+end)
+
+test("menu memory: a loaded save puts its values back once, snapped, in the window that has the key", function()
+	memory.reset()
+	local side, bottom = rampWindows()
+	local st = memStore({ token = "older-session", v = 1,
+		ramp = { constructOpt56 = 47, constructOpt78 = 25, rtr_runout = "60", rtr_count = 2, rtr_street = 3, rtr_gone = 4, rtr_bad = "x" },
+		median = { rtr_runout = 100 } })
+	local rep, lines = reporter()
+	eq(memory.onAction("ramp", { side, bottom }, st, rep), "restored")
+	eq(bottom.defs.constructOpt56.value, 50, "47 snaps to 50")
+	eq(bottom.defs.constructOpt78.value, 25)
+	eq(side.defs.rtr_runout.value, 60, "a string from the save data")
+	eq(side.defs.rtr_count.value, 2)
+	eq(#side.calls, 2, "rtr_street already 3: not changed")
+	eq(#bottom.calls, 2)
+	eq(bottom.calls[1][1], 1); eq(bottom.calls[1][2], 50, "changeParam gets the index and the number")
+	eq(st.data.ramp.constructOpt56, 50, "recorded after the restore")
+	eq(st.data.ramp.rtr_gone, nil, "a key no window has is dropped")
+	eq(st.data.median.rtr_runout, 100, "the median's values stay")
+	eq(st.data.diag.ramp, "restored 5 of 6, changed 4", "rtr_gone: in no window")
+	assert(st.data.token ~= "older-session", "this state's token")
+	-- the same save, later: not put back again
+	side.defs.rtr_runout.value = 10
+	eq(memory.onAction("ramp", { side, bottom }, st, rep), "recorded")
+	eq(side.defs.rtr_runout.value, 10, "the player's change stays")
+	eq(#lines, 0, tostring(lines[1]))
+end)
+
+test("menu memory: ramp and median are kept apart; each is put back the first time it is chosen", function()
+	memory.reset()
+	local st = memStore({ token = "t0", ramp = { rtr_runout = 70 }, median = { rtr_runout = 20 } })
+	local side, bottom = rampWindows()
+	eq(memory.onAction("ramp", { side, bottom }, st), "restored")
+	eq(side.defs.rtr_runout.value, 70)
+	local mside, mbottom = rampWindows()
+	eq(memory.onAction("median", { mside, mbottom }, st), "restored", "median after the token changed")
+	eq(mside.defs.rtr_runout.value, 20)
+	eq(st.data.ramp.rtr_runout, 70); eq(st.data.median.rtr_runout, 20)
+	eq(memory.onAction("median", { mside, mbottom }, st), "same")
+end)
+
+test("menu memory: waits while the windows still show another construction, then gives up", function()
+	memory.reset()
+	local st = memStore({ token = "t0", ramp = { rtr_runout = 70 } })
+	local empty = fakeWindow({})
+	for i = 1, memory.RESTORE_TRIES - 1 do
+		eq(memory.onAction("ramp", { empty }, st), "waiting", "try " .. i)
+	end
+	eq(st.sets, 0, "nothing written while waiting")
+	-- the windows catch up: put back
+	local side, bottom = rampWindows()
+	eq(memory.onAction("ramp", { side, bottom }, st), "restored")
+	eq(side.defs.rtr_runout.value, 70)
+	-- never catching up: gives up, records, one line
+	memory.reset()
+	local st2 = memStore({ token = "t0", ramp = { rtr_runout = 70 } })
+	local rep, lines = reporter()
+	local res
+	for _ = 1, memory.RESTORE_TRIES do res = memory.onAction("ramp", { fakeWindow({ rtr_x = { index = 1, numbers = { 1 }, value = 1 } }) }, st2, rep) end
+	eq(res, "gaveup")
+	eq(st2.data.ramp.rtr_x, 1, "the menu as it is")
+	eq(#lines, 1, "one line")
+end)
+
+test("menu memory: another save loaded later puts its values back; back to the first save too", function()
+	memory.reset()
+	local side, bottom = rampWindows()
+	local saveA = memStore({ token = "a", ramp = { rtr_runout = 70 } })
+	eq(memory.onAction("ramp", { side, bottom }, saveA), "restored")
+	local tokenA = saveA.data.token
+	local saveB = memStore({ token = "b", ramp = { rtr_runout = 20 } })
+	eq(memory.onAction("ramp", { side, bottom }, saveB), "restored")
+	eq(side.defs.rtr_runout.value, 20)
+	-- save A as saved after its restore (it carries this state's old token)
+	local saveA2 = memStore({ token = tokenA, ramp = { rtr_runout = 70 } })
+	eq(memory.onAction("ramp", { side, bottom }, saveA2), "restored")
+	eq(side.defs.rtr_runout.value, 70)
+	-- a new game after a save: the menu stays as it is and is recorded
+	eq(memory.onAction("ramp", { side, bottom }, memStore({})), "recorded")
+	eq(side.defs.rtr_runout.value, 70)
+end)
+
+test("menu memory: failures are pcall'd, logged once each, and never throw", function()
+	memory.reset()
+	local side, bottom = rampWindows()
+	local st = memStore(nil)
+	st.getFails = true
+	local rep, lines = reporter()
+	eq(memory.onAction("ramp", { side, bottom }, st, rep), "fail:get")
+	st.getFails, st.setFails = false, true
+	eq(memory.onAction("ramp", { side, bottom }, st, rep), "fail:set")
+	eq(#lines, 2, "one line each")
+	-- a broken window: nothing put back, no throw
+	memory.reset()
+	local st2 = memStore({ token = "t", ramp = { rtr_runout = 70 } })
+	local broken = fakeWindow({}, { broken = true })
+	eq(memory.onAction("ramp", { broken }, st2), "waiting")
+	-- unknown kind, no windows, no store
+	eq(memory.onAction("bridge", { side }, st2), "skip")
+	eq(memory.onAction("ramp", {}, st2), "skip")
+	eq(memory.onAction("ramp", nil, st2), "skip")
+	eq(memory.onAction("ramp", { side }, nil), "skip")
+	-- save data of another shape
+	memory.reset()
+	local st3 = memStore({ token = 5, ramp = "x", diag = "y" })
+	eq(memory.onAction("ramp", { side, bottom }, st3), "recorded")
+	eq(st3.data.ramp.rtr_runout, side.defs.rtr_runout.value)
+end)
+
+test("menu memory: changeParam that makes the action again inside the restore does not re-enter", function()
+	memory.reset()
+	local st = memStore({ token = "t", ramp = { rtr_runout = 70, rtr_count = 3 } })
+	local inner = {}
+	local side
+	side = fakeWindow({
+		rtr_runout = { index = 1, numbers = { 10, 70 }, value = 10 },
+		rtr_count = { index = 2, numbers = { 1, 2, 3 }, value = 1 },
+	}, { onChange = function() inner[#inner + 1] = memory.onAction("ramp", { side }, st) end })
+	eq(memory.onAction("ramp", { side }, st), "restored")
+	eq(#inner, 2); eq(inner[1], "busy"); eq(inner[2], "busy")
+	eq(side.defs.rtr_runout.value, 70); eq(side.defs.rtr_count.value, 3)
+	eq(memory.state.busy, false, "busy cleared")
+end)
+
+test("menu memory: the GUI hook passes getActionParams' 5th and 8th arguments as the two windows", function()
+	local holder = {}
+	local logs = {}
+	local cru = { getActionParams = function() return { constructionActionParams = holder.action } end }
+	local saved = { ["road_tunnel_ramp.menu"] = { token = "old", median = { rtr_runout = 90, constructOpt78 = 20 } } }
+	local api = fakeApi(function() return 100 end)
+	api.gui = { game = {
+		getGuiSaveData = function(k) return saved[k] end,
+		setGuiSaveData = function(k, t) saved[k] = t end,
+	} }
+	local env
+	env = setmetatable({
+		ug_require = function() return cru end,
+		require = function(name)
+			if name == "road_tunnel_ramp::/gui/rtr_proposal.script.lua" then
+				local c = assert(loadfile(PROPOSAL_FILE))
+				setfenv(c, env)
+				return c()
+			end
+			if name == "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua" then
+				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
+				setfenv(c, env)
+				return c()
+			end
+			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
+			return grade
+		end,
+		debugPrint = function(m) logs[#logs + 1] = m end,
+		_ = function(k) return k end,
+		api = api,
+	}, { __index = function(_, k) if k ~= "data" then return _G[k] end end, __newindex = function(t, k, v)
+		if k ~= "data" then error("global assignment: " .. tostring(k), 2) end
+		rawset(t, k, v)
+	end })
+	rawset(env, "_G", env)
+	local chunk = assert(loadfile(root .. "/content/gui/rtr_grade.script.lua"))
+	setfenv(chunk, env)
+	chunk()
+	env.data().prepare({})
+	local side, bottom = rampWindows()
+	-- as construction.tl hands them: refParams:get() (a wrap with getApi)
+	-- and the ref refBottomParams (get():getApi())
+	local sideWrap = { getApi = function() return side end }
+	local bottomRef = { get = function() return { getApi = function() return bottom end } end }
+	local function action(con)
+		return { getProposalStringsFn = function() return {} end,
+			constructionBuilder = { constructions = { con }, params = RAMP_PARAMS } }
+	end
+	holder.action = action("road_tunnel_ramp/median.con")
+	cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
+	eq(side.defs.rtr_runout.value, 90, "side window put back")
+	eq(bottom.defs.constructOpt78.value, 20, "bottom bar put back")
+	eq(saved["road_tunnel_ramp.menu"].median.rtr_runout, 90)
+	eq(saved["road_tunnel_ramp.menu"].median.constructOpt56, 999, "the bottom bar recorded")
+	eq(saved["road_tunnel_ramp.menu"].ramp, nil, "the ramp left alone")
+	-- another construction: the memory is not touched
+	holder.action = action("station/rail/modular.con")
+	side.defs.rtr_runout.value = 10
+	cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
+	eq(saved["road_tunnel_ramp.menu"].median.rtr_runout, 90, "other constructions do not touch the memory")
+	-- the ramp: recorded on its own key
+	holder.action = action("road_tunnel_ramp/ramp.con")
+	cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
+	eq(saved["road_tunnel_ramp.menu"].ramp.rtr_runout, 10)
+	eq(saved["road_tunnel_ramp.menu"].median.rtr_runout, 90)
+	eq(#logs, 0, tostring(logs[1]))
+	-- no api.gui (a restricted state): one line, the action still comes back
+	api.gui = nil
+	side.defs.rtr_runout.value = 40
+	for _ = 1, 3 do
+		local res = cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
+		eq(res.constructionActionParams, holder.action, "action returned")
+	end
+	eq(#logs, 1, "one memory line")
+	assert(logs[1]:find("menu memory", 1, true), logs[1])
+end)
+
+test("menu memory: the guiUpdate read port copies the save data every 30 frames", function()
+	local gs = assert(loadfile(root .. "/content/rtr_menu_memory.gs.lua"))
+	local genv = setmetatable({}, { __index = _G })
+	setfenv(gs, genv); gs()
+	eq(genv.data().guiUpdateScript.fileName, "rtr_menu_memory.script@guiUpdate")
+	assert(io.open(root .. "/content/rtr_menu_memory.script.lua"), "the named script exists")
+	local saved = { token = "t", ramp = { rtr_runout = 40, junk = 1 } }
+	local mod
+	local env
+	env = setmetatable({
+		require = function(name)
+			eq(name, "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua")
+			if not mod then
+				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
+				setfenv(c, env)
+				mod = c()
+			end
+			return mod
+		end,
+		api = { gui = { game = { getGuiSaveData = function(k) eq(k, "road_tunnel_ramp.menu"); return saved end } } },
+	}, { __index = _G })
+	local c = assert(loadfile(root .. "/content/rtr_menu_memory.script.lua"))
+	setfenv(c, env); c()
+	local script = env.data()
+	for _ = 1, 29 do script.guiUpdate() end
+	eq(mod.mirror, nil, "not yet")
+	script.guiUpdate()
+	eq(mod.mirror.ramp.rtr_runout, 40)
+	eq(mod.mirror.ramp.junk, nil)
+	eq(mod.mirrorReads, 1)
+	saved = nil
+	for _ = 1, 30 do script.guiUpdate() end
+	eq(next(mod.mirror), nil, "no save data: an empty mirror")
 end)
 
 ------------------------------------------------------------------------
