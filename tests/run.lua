@@ -985,14 +985,14 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 		assert(streets[n], "rtr_street option " .. i .. " (value " .. tostring(n) .. ") has no matching streets[] entry")
 	end
 	eq(st.numbers[st.defaultIndex], 3, "rtr_street defaultIndex must resolve to the script fallback 3 (town_new_small)")
-	-- Length: the UI starts on Auto (1.4, the last option); a missing key
-	-- still builds the script fallback 100m (a ramp's params always carry
-	-- it). Every other option is in the script's clamp range (40..400 from
-	-- value(); the UI stops at 100).
+	-- Length: the UI starts on Auto (1.4; 1.5 puts Auto gentle after it);
+	-- a missing key still builds the script fallback 100m (a ramp's params
+	-- always carry it). Every other option is in the script's clamp range
+	-- (40..400 from value(); the UI stops at 100).
 	local len = byKey.constructOpt56
 	assert(len, "constructOpt56 param missing")
 	eq(len.numbers[len.defaultIndex], rampGeo.AUTO_LENGTH, "constructOpt56 starts on Auto")
-	for i = 1, #len.numbers - 1 do
+	for i = 1, #len.numbers - 2 do
 		local n = len.numbers[i]
 		assert(n >= 40 and n <= 100, "length option " .. i .. " (" .. tostring(n) .. ") outside the UI range [40,100]")
 	end
@@ -1018,9 +1018,9 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 	end
 	eq(dep.defaultIndex, 4, "depth initial index")
 	eq(dep.values[1], "13m", "first label"); eq(dep.values[13], "25m", "last label")
-	-- Length: 2m steps 40..100, then Auto.
-	for i = 1, #len.numbers - 1 do eq(len.numbers[i], 38 + 2 * i, "length option " .. i) end
-	eq(#len.numbers, 32, "length options 40..100 step 2, then Auto")
+	-- Length: 2m steps 40..100, then Auto and Auto gentle.
+	for i = 1, #len.numbers - 2 do eq(len.numbers[i], 38 + 2 * i, "length option " .. i) end
+	eq(#len.numbers, 33, "length options 40..100 step 2, then Auto, Auto gentle")
 	-- Approach: default matches the script fallback, options inside its clamp.
 	local app = byKey.rtr_approach
 	assert(app, "rtr_approach param missing")
@@ -7688,23 +7688,28 @@ end)
 ------------------------------------------------------------------------
 local autoLen = require "road_tunnel_ramp::/road_tunnel_ramp/auto_length.lua"
 
-test("auto: the length slider ends on Auto and starts on it, in both cons", function()
+test("auto: the length slider ends on Auto, Auto gentle and starts on Auto, in both cons", function()
 	for _, rel in ipairs({ "ramp.con.lua", "median.con.lua" }) do
 		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
 		local len
 		for _, prm in ipairs(spec.params) do if prm.key == rampGeo.LENGTH_KEY then len = prm end end
 		assert(len, rel .. " length param")
-		eq(#len.numbers, 32, rel .. " 40..100 step 2, then Auto")
+		eq(#len.numbers, 33, rel .. " 40..100 step 2, then Auto, Auto gentle")
 		for i = 1, 31 do eq(len.numbers[i], 38 + 2 * i, rel .. " option " .. i) end
-		eq(len.numbers[32], rampGeo.AUTO_LENGTH, rel .. " last is Auto")
+		eq(len.numbers[32], rampGeo.AUTO_LENGTH, rel .. " after 100m is Auto")
 		eq(len.numbers[32], 0, rel .. " Auto is 0")
 		eq(len.values[32], "rtr_length_auto", rel .. " Auto label")
+		eq(len.numbers[33], rampGeo.AUTO_GENTLE, rel .. " last is Auto gentle")
+		eq(len.numbers[33], -1, rel .. " Auto gentle is -1")
+		eq(len.values[33], "rtr_length_auto_gentle", rel .. " Auto gentle label")
 		eq(len.values[31], "100m", rel .. " 100m label")
-		eq(len.defaultIndex, 32, rel .. " initial: Auto")
-		-- the step keys reach it past 100m and come back
+		eq(len.defaultIndex, 32, rel .. " initial: Auto (not the gentle one)")
+		-- the step keys reach Auto past 100m, Auto gentle past Auto, and come back
 		local f = stepScript.stepNumbersFn
 		eq(f(len.stepValueScript.params, 100, 1, false), 0, rel .. " P from 100m")
-		eq(f(len.stepValueScript.params, 0, 1, false), 0, rel .. " P stays on Auto")
+		eq(f(len.stepValueScript.params, 0, 1, false), -1, rel .. " P from Auto")
+		eq(f(len.stepValueScript.params, -1, 1, false), -1, rel .. " P stays on Auto gentle")
+		eq(f(len.stepValueScript.params, -1, -1, false), 0, rel .. " O from Auto gentle")
 		eq(f(len.stepValueScript.params, 0, -1, false), 100, rel .. " O from Auto")
 	end
 end)
@@ -7877,6 +7882,165 @@ test("auto: without ramp_geometry the grade line falls back to the 40% formula",
 	eq(g.lengthOf({ constructOpt56 = 0, constructOpt78 = 13, rtr_curvature = 1 }), 42, "formula 1/13")
 	assert(g.maxGrade({ constructOpt56 = 0, constructOpt78 = 25, rtr_curvature = 5 }) <= 0.40 + 1e-9, "never over 40%")
 	eq(g.lengthOf({ constructOpt56 = 0, rtr_curvature = "x" }), 60, "junk curvature: cubic")
+end)
+
+------------------------------------------------------------------------
+-- 1.5: the length slider's Auto gentle (number -1, after Auto): the length
+-- that keeps the steepest grade at 25% (grade.lua GENTLE_GRADE), never
+-- shorter than Auto's (D-20261211-10, the user: 「景観上、かならずしも最短
+-- （急角度）で作りたいわけではないので、自動設定にもう一つ中間的な設定が
+-- ほしいです。」).
+------------------------------------------------------------------------
+local function gentleFormula(c, D)
+	return 2 * math.ceil(grade.peakSlope[c] * math.max(D, 12.55) / grade.GENTLE_GRADE / 2 - 1e-9)
+end
+
+test("gentle: one 25% and one number, shared by grade.lua and ramp_geometry", function()
+	eq(grade.GENTLE_GRADE, 0.25, "25%")
+	eq(grade.AUTO_GENTLE, rampGeo.AUTO_GENTLE, "the same number in both files")
+	eq(rampGeo.AUTO_GENTLE, -1, "-1")
+	assert(rampGeo.AUTO_GENTLE ~= rampGeo.AUTO_LENGTH, "apart from Auto")
+	-- the con's numbers: the nearest-number lookup finds each Auto exactly
+	local memory = require "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua"
+	local spec = loadData("/content/road_tunnel_ramp/ramp.con.lua")
+	local len
+	for _, prm in ipairs(spec.params) do if prm.key == rampGeo.LENGTH_KEY then len = prm end end
+	eq(memory.snap(len.numbers, -1), -1, "snap -1")
+	eq(memory.snap(len.numbers, 0), 0, "snap 0")
+	eq(memory.snap(len.numbers, -0.4), 0, "-0.4 is nearer Auto")
+	eq(memory.snap(len.numbers, -0.6), -1, "-0.6 is nearer Auto gentle")
+end)
+
+test("gentle: ramp_geometry tells it apart, nil and junk params are no Auto", function()
+	eq(rampGeo.isGentleAuto({ constructOpt56 = -1 }), true, "new key")
+	eq(rampGeo.isGentleAuto({ constructOpt56 = "-1" }), true, "string")
+	eq(rampGeo.isGentleAuto({ rtr_length = -1 }), true, "old key")
+	eq(rampGeo.isGentleAuto({ constructOpt56 = -1, rtr_length = 60 }), false, "old key wins")
+	eq(rampGeo.isGentleAuto({ constructOpt56 = 0 }), false, "Auto is not gentle")
+	eq(rampGeo.isGentleAuto({}), false, "missing")
+	eq(rampGeo.isGentleAuto(nil), false, "nil params")
+	eq(rampGeo.isGentleAuto({ constructOpt56 = "x" }), false, "junk")
+	eq(rampGeo.isAutoLength({ constructOpt56 = -1 }), true, "gentle is an Auto (the mark pins it)")
+	eq(rampGeo.isAutoLength({ constructOpt56 = -2 }), false, "-2 is no Auto")
+	eq(grade.isAuto({ constructOpt56 = -1 }), true, "grade: an Auto")
+	eq(grade.isGentle({ constructOpt56 = -1 }), true, "grade: gentle")
+	eq(grade.isGentle({ constructOpt56 = 0 }), false, "grade: Auto")
+	eq(grade.isGentle(nil), false, "grade: nil")
+	eq(grade.isGentle({ constructOpt56 = -1, rtr_length = 0 }), false, "grade: old key wins")
+end)
+
+test("gentle: the length keeps 25% at the curvature and depth ends, never shorter than Auto", function()
+	-- the ends of curvature and depth, and a mid point
+	eq(rampGeo.lengthOf({ constructOpt56 = -1, constructOpt78 = 25, rtr_curvature = 5 }, 1), 188, "5/25: 1.875*25/0.25 = 187.5 -> 188")
+	eq(rampGeo.lengthOf({ constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 3 }, 3), 96, "3/16: 1.5*16/0.25 = 96")
+	eq(rampGeo.lengthOf({ constructOpt56 = -1, constructOpt78 = 13, rtr_curvature = 1 }, 1), 66, "1/13: 65 -> 66")
+	-- the initial depth and curvature, depth and curvature past their ends clamp
+	eq(rampGeo.lengthOf({ constructOpt56 = -1 }, 3), 96, "initial 3/16")
+	eq(rampGeo.lengthOf({ constructOpt56 = -1, constructOpt78 = 99, rtr_curvature = 9 }, 1), 188, "past the ends")
+	-- no street (no table row): the formula alone, not 100m or 40m
+	eq(rampGeo.lengthOf({ constructOpt56 = -1 }, nil), 96, "no street")
+	-- where the table's shortest is longer than the formula (street 4,
+	-- Shallow, 16m: 94 > 80), gentle takes the table's: never steeper
+	eq(autoLen.lengthFor(4, 1, 16), 94, "the table for this case")
+	eq(gentleFormula(1, 16), 80, "the formula for this case")
+	eq(rampGeo.lengthOf({ constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 1 }, 4), 94, "4/1/16: the table's")
+	eq(grade.gentleLength(94, 1, 16), 94, "gentleLength: shortest wins")
+	eq(grade.gentleLength(60, 3, 16), 96, "gentleLength: formula wins")
+	eq(grade.gentleLength(nil, 3, 16), 96, "gentleLength: no shortest")
+	eq(grade.gentleLength(nil, nil, nil), 96, "gentleLength: nil curvature and depth, the initial 3/16")
+	eq(grade.gentleLength(999, 3, 16), 400, "gentleLength: never past the script's 400m")
+	-- every street, curvature and depth: a whole 2m, never shorter than
+	-- Auto, at most 25% unless Auto's own is already longer
+	for st = 1, autoLen.STREETS do
+		for c = 1, 5 do
+			for D = 13, 25 do
+				local p = { constructOpt56 = -1, constructOpt78 = D, rtr_curvature = c, rtr_street = st }
+				local L = rampGeo.lengthOf(p, st)
+				local A = autoLen.lengthFor(st, c, D)
+				local tag = st .. "/" .. c .. "/" .. D
+				eq(L % 2, 0, tag .. " whole 2m")
+				assert(L >= A, tag .. " shorter than Auto")
+				eq(L, math.max(A, gentleFormula(c, D)), tag)
+				assert(L == A or grade.maxGrade(p) <= grade.GENTLE_GRADE + 1e-9, tag .. " over 25%")
+				eq(grade.lengthOf(p), L, tag .. " the cursor line's length is the built one")
+			end
+		end
+	end
+end)
+
+test("gentle: the ramp and the median build it", function()
+	local r = script.updateFn(defaultCap(), defaultParams({ constructOpt56 = -1, constructOpt78 = 20, rtr_curvature = 4 }))
+	near(r.edgeLists[#r.edgeLists].edges[2][1][1], gentleFormula(4, 20) + 30, 1e-6, "runout end")
+	eq(rampGeo.spec(defaultCap(), { constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 1, rtr_street = 4 }).L, 94, "spec: the table's when longer")
+	local s = medianGeo.spec(medianCap, { constructOpt56 = -1, constructOpt78 = 20, rtr_curvature = 3, rtr_street = 3 })
+	eq(s.L, math.max(autoLen.lengthFor(3, 3, 20), gentleFormula(3, 20)), "median centre 3")
+	eq(medianGeo.spec(medianCap, { constructOpt56 = -1 }).L, math.max(autoLen.lengthFor(8, 3, 16), gentleFormula(3, 16)), "median missing centre")
+end)
+
+test("gentle: the placed mark writes the gentle length, so a later rebuild keeps it", function()
+	local placed = require "road_tunnel_ramp::/road_tunnel_ramp/placed_mark.lua"
+	local RAMP = "road_tunnel_ramp/ramp.con"
+	local MEDIAN = "road_tunnel_ramp/median.con"
+	local p = { constructOpt56 = -1, constructOpt78 = 20, rtr_curvature = 4, rtr_street = 3 }
+	local out = placed.marked(p, RAMP)
+	eq(out.constructOpt56, gentleFormula(4, 20), "ramp: frozen")
+	eq(p.constructOpt56, -1, "the construction's own params untouched")
+	out.rtr_curvature = 1
+	eq(rampGeo.spec(defaultCap(), out).L, gentleFormula(4, 20), "rebuild with another curvature: the same length")
+	eq(placed.marked({ constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 1, rtr_street = 4 }, RAMP).constructOpt56, 94, "the table's when longer")
+	local m = placed.marked({ constructOpt56 = -1, constructOpt78 = 18, rtr_street = 3 }, MEDIAN)
+	eq(m.constructOpt56, math.max(autoLen.lengthFor(3, 3, 18), gentleFormula(3, 18)), "median centre 3")
+end)
+
+test("gentle: the cursor line says Auto with its 25% and length, Auto keeps its words", function()
+	local m = loadProposal()
+	local gentle = m.getProposalStrings(rampProposal(nil, { constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 3, rtr_street = 3 }), {})[2]
+	assert(gentle:find("(Auto, max 25%: 96m)", 1, true), gentle)
+	assert(gentle:find("25.0%", 1, true), gentle)
+	local auto = m.getProposalStrings(rampProposal(nil, { constructOpt56 = 0, constructOpt78 = 16, rtr_curvature = 3, rtr_street = 3 }), {})[2]
+	assert(auto:find("(Auto: 60m)", 1, true), auto)
+	assert(not auto:find("max", 1, true), auto)
+	local num = m.getProposalStrings(rampProposal(nil, { constructOpt56 = 96, constructOpt78 = 16, rtr_curvature = 3, rtr_street = 3 }), {})[2]
+	assert(not num:find("Auto", 1, true), num)
+	-- the median looks it up for its centre
+	local med = m.getProposalStrings(rampProposal("road_tunnel_ramp/median.con", { constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 1, rtr_street = 3 }), {})[2]
+	assert(med:find("(Auto, max 25%: " .. math.max(autoLen.lengthFor(3, 1, 16), gentleFormula(1, 16)) .. "m)", 1, true), med)
+end)
+
+test("gentle: both slider labels and the line's tail are in all 13 languages, ja as asked", function()
+	local f = assert(io.open(root .. "/strings.json")); local s = f:read("*a"); f:close()
+	for _, lang in ipairs(LANGS) do
+		local block = s:match('\n\t"' .. lang .. '": (%b{})')
+		assert(block, lang)
+		local label = block:match('"rtr_length_auto_gentle"%s*:%s*"([^"]*)"')
+		local tail = block:match('"rtr_grade_auto_gentle"%s*:%s*"([^"]*)"')
+		assert(label and label ~= "", lang .. " label")
+		assert(tail and tail:find("{length}", 1, true), lang .. " tail slot")
+		-- the grade by number, not a curvature shape's word (Gentle is one)
+		assert(label:find("{grade}", 1, true) and tail:find("{grade}", 1, true), lang .. " {grade} slot")
+		for _, shape in ipairs({ "shallow", "gentle", "normal", "steep", "very_steep" }) do
+			local word = block:match('"rtr_curvature_' .. shape .. '"%s*:%s*"([^"]*)"')
+			assert(word and not label:find(word, 1, true), lang .. " label uses the curvature word " .. tostring(word))
+		end
+	end
+	eq(grade.formatGentle("Auto (max {grade}%)"), "Auto (max 25%)", "formatGentle")
+	eq(grade.formatGentle("自動（最大 {grade}%）"), "自動（最大 25%）", "formatGentle ja")
+	eq(grade.formatGentle("no slot"), "no slot", "a translation without the slot")
+	eq(grade.formatGentle(nil), nil, "nil")
+	local ja = s:match('\n\t"ja": (%b{})')
+	assert(not ja:find("足す", 1, true) and not ja:find("置く", 1, true), "ja: no colloquial words")
+end)
+
+test("gentle: without ramp_geometry the grade line takes the formulas (gentle over the 40% one)", function()
+	local savedRequire, savedUg = require, ug_require
+	require = function() error("not here") end
+	ug_require = nil
+	local ok, g = pcall(function() return assert(loadfile(root .. "/content/road_tunnel_ramp/grade.lua"))() end)
+	require, ug_require = savedRequire, savedUg
+	assert(ok, tostring(g))
+	eq(g.lengthOf({ constructOpt56 = -1 }), 96, "3/16")
+	eq(g.lengthOf({ constructOpt56 = -1, constructOpt78 = 25, rtr_curvature = 5 }), 188, "5/25")
+	near(g.maxGrade({ constructOpt56 = -1, constructOpt78 = 16 }), 0.25, 1e-9, "25%")
 end)
 
 ------------------------------------------------------------------------

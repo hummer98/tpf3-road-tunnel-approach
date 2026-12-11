@@ -13,6 +13,8 @@
 -- .con.lua requires its own module the same way, grimes_unterfuehrung
 -- unterfuehrung_simple.con.lua].
 local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
+-- The gentle Auto's label names its grade (grade.lua formatGentle).
+local gradeText = require "road_tunnel_ramp::/road_tunnel_ramp/grade.lua"
 
 -- Length and depth sit in the bottom bar (location Toolbar), where the
 -- construction keys step them (ramp_geometry.lua LENGTH_KEY); the step
@@ -46,12 +48,17 @@ end
 
 function data()
 local lengthValues, lengthNumbers = metres(40, 100, 2)
--- Auto last (ramp_geometry.lua AUTO_LENGTH, why there): P past 100m reaches
--- it, O from it goes back to 100m. Its number 0 lies off the metres, but
+-- Auto after the metres (ramp_geometry.lua AUTO_LENGTH, why there): P past
+-- 100m reaches it, O from it goes back to 100m. Its number 0 lies off the metres, but
 -- the slider finds an option by the nearest number [source: 40456 gui
 -- script_param_util.tl findNumberIndex1], and 0 is exactly its own.
 lengthValues[#lengthValues + 1] = _("rtr_length_auto")
 lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_LENGTH
+local autoIndex = #lengthNumbers
+-- Auto gentle after it (ramp_geometry.lua AUTO_GENTLE, why there): P from
+-- Auto reaches it, O from it goes back to Auto. -1 is nearest to itself.
+lengthValues[#lengthValues + 1] = gradeText.formatGentle(_("rtr_length_auto_gentle"))
+lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_GENTLE
 local approachValues, approachNumbers = metres(30, 50, 2)
 -- 1m steps (the user, 2026-12-10: 「あと深度は1m刻みにしてください」; 0.5m
 -- since 2026-11-26 before that). A ramp placed with a half (16.5m) keeps
@@ -152,7 +159,7 @@ return {
 			numbers = lengthNumbers,
 			location = "Toolbar",
 			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = lengthNumbers } },
-			defaultIndex = #lengthNumbers,  -- Auto (the shortest the game takes)
+			defaultIndex = autoIndex,  -- Auto (the shortest the game takes), as before the gentle one
 		},
 		{
 			key = "rtr_approach",

@@ -42,16 +42,50 @@ end
 -- as the keys are).
 M.AUTO = 0
 M.LIMIT = 0.40  -- the street templates' maxSlope (tools/auto_length.py)
+-- The gentle Auto (ramp_geometry.lua AUTO_GENTLE, why its number there)
+-- and the steepest grade it builds. One place for the 25%: the user asked
+-- for a setting between the shortest Auto and a hand-picked length
+-- (2026-12-11, D-20261211-10: 「景観上、かならずしも最短（急角度）で作りたい
+-- わけではないので、自動設定にもう一つ中間的な設定がほしいです。」).
+M.AUTO_GENTLE = -1
+M.GENTLE_GRADE = 0.25
 
-function M.isAuto(p)
-	if type(p) ~= "table" then return false end
+local function lengthNumber(p)
+	if type(p) ~= "table" then return nil end
 	local v = p[OLD_KEYS[LENGTH_KEY]]
 	if v == nil then v = p[LENGTH_KEY] end
-	return tonumber(v) == M.AUTO
+	return tonumber(v)
+end
+
+-- Either Auto (the shortest or the gentle one): the length comes from the
+-- curvature and depth, not from the slider.
+function M.isAuto(p)
+	local n = lengthNumber(p)
+	return n == M.AUTO or n == M.AUTO_GENTLE
+end
+
+function M.isGentle(p)
+	return lengthNumber(p) == M.AUTO_GENTLE
+end
+
+-- The gentle Auto's length for curvature c and depth D: the grade formula
+-- (as maxGrade: peak * D / L, D at least the tunnel's 12.55) at
+-- GENTLE_GRADE, up to a whole 2m. Never shorter than shortest, the
+-- shortest Auto's length for the same ramp: on a street whose measured
+-- shortest is longer (the table goes past the formula where the street
+-- template bends less), gentle must not build a steeper ramp than Auto.
+function M.gentleLength(shortest, c, D)
+	c = tonumber(c) or 3
+	D = tonumber(D) or 16
+	local peak = M.peakSlope[math.floor(c + 0.5)] or M.peakSlope[3]
+	local L = 2 * math.ceil(peak * math.max(D, 12.55) / M.GENTLE_GRADE / 2 - 1e-9)
+	shortest = tonumber(shortest)
+	if shortest and shortest > L then L = shortest end
+	return math.min(L, 400)
 end
 
 -- The descent's length (m) built from p, as ramp_geometry.lengthOf: Auto
--- is looked up for p.rtr_street (the median's numbers are the ramp's), the
+-- (the gentle one: gentleLength over it) is looked up for p.rtr_street (the median's numbers are the ramp's), the
 -- ramp's initial 3 when missing. Without ramp_geometry (not loadable in
 -- this state) Auto takes the grade formula at LIMIT, up to a whole 2m:
 -- the measured lengths' floor, so the line shows no grade over 40%.
@@ -60,9 +94,12 @@ function M.lengthOf(p)
 		local c = value(p, "rtr_curvature", 3, 1, 5)
 		local D = value(p, DEPTH_KEY, 16, 10, 25)
 		local L = geometry and geometry.autoLengthFor and geometry.autoLengthFor(value(p, "rtr_street", 3, 1, 8), c, D)
-		if L then return L end
-		local peak = M.peakSlope[math.floor(c + 0.5)] or M.peakSlope[3]
-		return 2 * math.ceil(peak * math.max(D, 12.55) / M.LIMIT / 2 - 1e-9)
+		if not L then
+			local peak = M.peakSlope[math.floor(c + 0.5)] or M.peakSlope[3]
+			L = 2 * math.ceil(peak * math.max(D, 12.55) / M.LIMIT / 2 - 1e-9)
+		end
+		if M.isGentle(p) then return M.gentleLength(L, c, D) end
+		return L
 	end
 	return value(p, LENGTH_KEY, 100, 40, 400)
 end
@@ -85,6 +122,15 @@ end
 -- tail holds {length}, e.g. " (Auto: {length}m)".
 function M.formatAutoTail(tail, length)
 	return (tail:gsub("{length}", (string.format("%d", length):gsub("%%", "%%%%"))))
+end
+
+-- The gentle Auto's words name the grade it keeps ({grade}, GENTLE_GRADE
+-- in whole percent) rather than a word like "gentle", which the slope
+-- curvature already uses for one of its shapes; the number stays here.
+-- A non-string (a missing translation) comes back as it is.
+function M.formatGentle(template)
+	if type(template) ~= "string" then return template end
+	return (template:gsub("{grade}", string.format("%d", math.floor(M.GENTLE_GRADE * 100 + 0.5))))
 end
 
 -- Points (x along the ramp from its trench start, y to its left; the

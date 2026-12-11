@@ -131,7 +131,7 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 |---|---|
 | `token` | 最後に書いた GUI の状態の印。読み込み・新しいゲームのあとの最初の action で変わる |
 | `v` | 形の版（1） |
-| `ramp` / `median` | 覚えている値。`constructOpt56`（長さ。0 は自動 = auto_length.lua の `M.AUTO`）・`constructOpt78`（深さ）・`rtr_*` |
+| `ramp` / `median` | 覚えている値。`constructOpt56`（長さ。0 は自動 = auto_length.lua の `M.AUTO`、-1 は自動（最大 25%）= ramp_geometry.lua の `M.AUTO_GENTLE`）・`constructOpt78`（深さ）・`rtr_*` |
 | `diag.ramp` / `diag.median` | 戻したときの結果。`restored <ウィンドウにあった数> of <覚えていた数>, changed <変えた数>`、または `gave up: no saved key in the windows`（30 回の action のあいだ、どのウィンドウにも鍵が無かった） |
 | `error` | セーブデータが読めなかったとき、その文 |
 
@@ -156,6 +156,48 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 4. ランプと中央のランプを続けて何度か選び替える。値が混ざらない（ランプの値が中央のランプに入らない、その逆も）こと、`mirror` の `ramp` と `median` がそれぞれの値のままであること。
 5. 同じゲームの中で、別のセーブを読み込んでから 1 のセーブに戻る（ゲームを再起動しない）。2 と同じく値が戻ること。セーブの読み込みで GUI の Lua の状態が作り直されないと、`token` で読み込みに気づけず戻らないことがある【推測: 未計測】。戻らなかったら、`mirror` の `token` と `diag` を記録する。
 6. 落ちない・ログに `menu memory:` の行が無いこと。action の作り直しの中で `changeParam` を呼ぶので、2 の戻す瞬間に固まらないことを確認する【推測: 未計測】。
+
+## 長さの自動（最大 25%）（1.5.0）
+
+長さのスライダーの最後の段。値は `constructOpt56 = -1`（`ramp_geometry.lua` の
+`M.AUTO_GENTLE`、`grade.lua` の `M.AUTO_GENTLE` と同じ数）。長さは
+`max(自動の長さ, 2 × ceil(peakSlope[曲率] × max(深さ, 12.55) ÷ 0.25 ÷ 2))`
+（`grade.lua` の `M.gentleLength`。25% は `M.GENTLE_GRADE` の 1 か所）。
+設置した直後の印の建て直しで、params の `constructOpt56` が組んだ長さ（m）に
+置き換わる（自動と同じ。`placed_mark.lua`）。
+
+読み方（どれも読むだけ）:
+
+| 読むもの | 方法 | 合格 |
+|---|---|---|
+| 設置の前の長さ | 配置カーソルの下の勾配の行 | 「(Auto, max 25%: 96m)」のように出て、勾配が 25.0% 以下（自動の長さの方が長い所では、その長さと 25% 未満の勾配） |
+| 計算だけ | `eval 'local g = require("road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"); return g.lengthOf({ constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 3 }, 3)'` | 96 |
+| 設置した後の長さ | `tools/e2e/placed_read.lua` の `params_*` には長さが無いので、建設物の `params.constructOpt56` を `eval` で読む | -1 でなく、行に出た長さの数 |
+
+## 地面の勾配の自動（見送り、1.5.0）
+
+`rtr_ground_along` / `rtr_ground_across` を、設置する場所の地面から自動で決める
+機能は、測った値を建設物の形（`updateFn`）に届かせる方法が確定していないので、
+入れていない。分かっていること:
+
+- 地面は、40456 では提案のスクリプト（`rtr_proposal.script.lua` の `groundLine`。
+  自分の Lua の状態）で、吸い付いた後の `transf` と `api.engine.terrain` から読めて、
+  勾配の行に出している【ソース】。ただしこの状態から GUI やゲームスクリプトへ値を
+  渡す道は見つかっていない（GUI が入れた値はこの状態から見えなかった。pier spike
+  e2e 2026-12-04【計測】）。
+- `updateFn` は位置を受け取らず、地形の高さも読めない（TF3ナレッジ
+  construction.md の updateFn の行【他者の計測】）。
+- GUI の状態では `api.gui.mouse.getTerrainPosition()` でマウスの下の点は読めるが、
+  坂の原点と向きは道の端に吸い付いた後に C++ の中で決まり、GUI の Lua からは
+  見えない（construction_react_util.tl の ConstructionBuilder【ソース】）。
+
+e2e で見れば決まること（どれか 1 つが通れば作れる）:
+
+| 見ること | 通ったときの作り |
+|---|---|
+| ゲームスクリプトの `handleEvent`（印の建て直しを送る状態）で `api.engine.terrain.getHeightAt` が値を返すか | 印の建て直しのときに地面を測り、`rtr_ground_*` を書いて建て直す（設置の見本は 0% のまま、建て直しで形が変わる） |
+| GUI の `changeParam(index, 1003.5)` のような、表に無い値が `updateFn` にそのまま届くか・スライダーの表示がどうなるか | GUI が地面を測って params に入れる（吸い付いた後の原点が GUI から読めることも要る） |
+| 40456 の提案のスクリプトの状態から、GUI かゲームスクリプトへ値を渡す道（共有の表・イベント）があるか | 提案のスクリプトの測った値を GUI に渡し、GUI が params に入れる |
 
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 

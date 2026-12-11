@@ -349,18 +349,46 @@ local value = M.value
 M.AUTO_LENGTH = auto.AUTO
 M.autoLengthFor = auto.lengthFor
 
-function M.isAutoLength(p)
-	if type(p) ~= "table" then return false end
+-- The option after it, Auto gentle (D-20261211-10, the user: 「景観上、
+-- かならずしも最短（急角度）で作りたいわけではないので、自動設定にもう一つ
+-- 中間的な設定がほしいです。」): the length that keeps the steepest grade
+-- at grade.lua GENTLE_GRADE, never shorter than Auto's. Its number -1 is
+-- no length either, and the nearest-number lookup keeps it apart from
+-- Auto's 0 and the metres. Last on the slider, past Auto: it builds the
+-- longer ramp, so P (longer) reaches it, and Auto stays where it was.
+M.AUTO_GENTLE = -1
+
+local function lengthNumber(p)
+	if type(p) ~= "table" then return nil end
 	local v = p[M.OLD_KEYS[M.LENGTH_KEY]]
 	if v == nil then v = p[M.LENGTH_KEY] end
-	return tonumber(v) == M.AUTO_LENGTH
+	return tonumber(v)
+end
+
+-- Either Auto: the length comes from the street, curvature and depth, and
+-- the placed mark pins it (placed_mark.lua) like Auto's.
+function M.isAutoLength(p)
+	local n = lengthNumber(p)
+	return n == M.AUTO_LENGTH or n == M.AUTO_GENTLE
+end
+
+function M.isGentleAuto(p)
+	return lengthNumber(p) == M.AUTO_GENTLE
 end
 
 -- The descent's length (m) built from p; streetNo: the rtr_street number
 -- Auto is looked up for (the ramp's own, the median's centre).
 function M.lengthOf(p, streetNo)
 	if M.isAutoLength(p) then
-		local L = auto.lengthFor(streetNo, value(p, "rtr_curvature", 3, 1, 5), value(p, M.DEPTH_KEY, 16, 10, 25))
+		local c, D = value(p, "rtr_curvature", 3, 1, 5), value(p, M.DEPTH_KEY, 16, 10, 25)
+		local L = auto.lengthFor(streetNo, c, D)
+		if M.isGentleAuto(p) then
+			-- Required here, not at the top: grade.lua requires this file
+			-- at its top. grade.lua holds the 25% so the cursor line and
+			-- the built ramp read one number. No row: the formula alone.
+			local grade = require "road_tunnel_ramp::/road_tunnel_ramp/grade.lua"
+			return grade.gentleLength(L, c, D)
+		end
 		-- No row (no street number): the gentlest option; value() below
 		-- would clamp the 0 up to the steepest, 40m.
 		return L or 100

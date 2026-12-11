@@ -139,10 +139,15 @@ local function gradeLine(source)
 		return nil
 	end
 	-- Under Auto the line also says the length it builds (the slider
-	-- shows only "Auto").
+	-- shows only "Auto"), and which Auto: the gentle one has its own words
+	-- so the line tells the two apart. grade.isGentle is missing in a
+	-- grade.lua older than this file (not expected: one mod folder).
 	local tail
 	if grade.isAuto(p) then
-		tail = grade.formatAutoTail(text("rtr_grade_auto", " (Auto: {length}m)"), grade.lengthOf(p))
+		local gentle = grade.isGentle and grade.isGentle(p)
+		local template = gentle and grade.formatGentle(text("rtr_grade_auto_gentle", " (Auto, max {grade}%: {length}m)"))
+			or text("rtr_grade_auto", " (Auto: {length}m)")
+		tail = grade.formatAutoTail(template, grade.lengthOf(p))
 	end
 	return grade.formatLine(label(), grade.maxGrade(p), tail)
 end

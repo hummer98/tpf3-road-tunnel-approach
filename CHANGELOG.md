@@ -9,6 +9,15 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+### Added
+- **Ramp length "Auto (max 25%)"**, after Auto on the length slider (P
+  from Auto reaches it): the length that keeps the steepest grade at 25%,
+  for a gentler slope than Auto's shortest, 66 m (Shallow, 13 m) to 188 m
+  (Very steep, 25 m). Never shorter than Auto for the same street, curvature
+  and depth. The grade line under the build cursor shows it ("(Auto, max
+  25%: 96m)"). As with Auto, a placed ramp keeps the length it was built
+  with. Auto stays the initial option. Both constructions have it.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added
