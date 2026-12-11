@@ -181,44 +181,75 @@ local function heightFn()
 	return terrain.getBaseHeightAt or terrain.getHeightAt
 end
 
-local function groundLine(source, proposal)
-	if proposal == nil then return nil end
+-- The ground slope (along, across; grade.fitGround) where proposal places
+-- the ramp of source: the samples of grade.groundSamples, turned and moved
+-- by the proposal's transf (the snapped spot and heading, not the cursor's).
+-- Returns along, across, where { x, y, angle } (the origin and heading,
+-- radians); or nil, why ("no proposal", "no grade", "no params",
+-- "notransf", "badtransf: <i>", "height failed: …", "no fit") and where
+-- when the transf was read. The ground line and the ground slopes' Auto
+-- (rtr_grade.script.lua, through ground_auto.lua M.observe) both use it, so
+-- both read the same ground. Nothing reported here: each caller says why
+-- in its own words.
+function M.measureGround(source, proposal)
+	if proposal == nil then return nil, "no proposal" end
 	local grade = getGrade()
-	if grade == nil then return nil end
+	if grade == nil then return nil, "no grade" end
 	local p = rampParams(source, grade)
-	if p[grade.LENGTH_KEY] == nil then return nil end  -- gradeLine reports it
-	-- Nothing to place yet (cursor off the map): no line, and not a failure.
+	if p[grade.LENGTH_KEY] == nil then return nil, "no params" end
+	-- Nothing to place yet (cursor off the map): not a failure.
 	local okSize, size = pcall(function() return proposal.toAdd_native:size() end)
-	if okSize and type(size) == "number" and size < 1 then return nil end
+	if okSize and type(size) == "number" and size < 1 then return nil, "no proposal" end
 	local ok, transf = pcall(function() return proposal.toAdd_native:at(1).transf end)
-	if not ok or transf == nil then
-		report("notransf", "ground line: proposal transf not readable, line skipped")
-		return nil
-	end
+	if not ok or transf == nil then return nil, "notransf" end
 	-- Mat4f is column-major with 1-based __index (see the altitude
 	-- tooltip): 1,2 = local +x, 5,6 = local +y, 13,14 = origin.
 	local m = {}
 	for _, i in ipairs({ 1, 2, 5, 6, 13, 14 }) do
-		m[i] = transf[i]
-		if type(m[i]) ~= "number" then
-			report("badtransf", "ground line: transf[" .. i .. "] is not a number, line skipped")
-			return nil
-		end
+		local okI, v = pcall(function() return transf[i] end)
+		m[i] = okI and v or nil
+		if type(m[i]) ~= "number" or m[i] ~= m[i] then return nil, "badtransf: " .. i end
 	end
+	local where = { x = m[13], y = m[14], angle = math.atan2 and math.atan2(m[2], m[1]) or math.atan(m[2], m[1]) }
 	local heightAt = heightFn()
 	local pts = grade.groundSamples(p)
 	local zs = {}
-	for i, pt in ipairs(pts) do
-		local x, y = pt[1], pt[2]
-		zs[i] = heightAt(api.type.Vec2f.new(m[13] + x * m[1] + y * m[5], m[14] + x * m[2] + y * m[6]))
-	end
+	local okH, errH = pcall(function()
+		for i, pt in ipairs(pts) do
+			local x, y = pt[1], pt[2]
+			zs[i] = heightAt(api.type.Vec2f.new(m[13] + x * m[1] + y * m[5], m[14] + x * m[2] + y * m[6]))
+		end
+	end)
+	if not okH then return nil, "height failed: " .. tostring(errH), where end
 	local along, across = grade.fitGround(pts, zs)
-	if not along then return nil end
+	if not along then return nil, "no fit", where end
+	return along, across, where
+end
+
+local function groundLine(source, proposal)
+	local grade = getGrade()
+	local along, across = M.measureGround(source, proposal)
+	if not along then
+		-- across is why: only a failure is reported; nothing to place, no
+		-- params (gradeLine reports it) or no grade.lua (reported on load)
+		-- are not
+		local why = across
+		if why == "notransf" then
+			report("notransf", "ground line: proposal transf not readable, line skipped")
+		elseif type(why) == "string" and why:find("^badtransf") then
+			report("badtransf", "ground line: transf[" .. (why:gsub("^badtransf: ", "")) .. "] is not a number, line skipped")
+		elseif type(why) == "string" and why:find("^height failed") then
+			-- the same key and words as an error thrown out of here
+			report("grounderr", "ground line failed: " .. why:gsub("^height failed: ", ""))
+		end
+		return nil
+	end
+	local p = rampParams(source, grade)
 	local line = grade.formatGroundLine(text("rtr_ground_line", "Ground slope: along {along}, across {across}"), along, across)
 	-- Under Auto, the slopes the proposal's params carry, i.e. what this
-	-- ramp is built with: next to the ground read at the placed (snapped)
-	-- spot, they show when the GUI's measurement at the cursor differs, or
-	-- when the menu did not pass the measured value on (0.0%).
+	-- ramp is built with: next to the ground read at the same spot, they
+	-- show whether the menu has the measured value yet (the GUI writes it
+	-- one step after the proposal) or did not keep it (0.0%).
 	local ga = getGroundAuto()
 	if ga and ga.anyAuto(p) then
 		line = line .. grade.formatGroundLine(text("rtr_ground_auto_tail", " (Auto: along {along}, across {across})"),
@@ -282,6 +313,7 @@ local function sourceOf(proposal)
 	if not okF or type(f) ~= "string" or not okP or params == nil then return nil end
 	return { constructions = { f }, params = params }
 end
+M.sourceOf = sourceOf
 
 local function proposalLines(proposal)
 	local source = sourceOf(proposal)

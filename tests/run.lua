@@ -9,8 +9,13 @@ local failures, passes = 0, 0
 
 -- The GUI hook tests count their own log lines; ground_auto's diagnostic
 -- lines (M.diag, M.diagNote, "ground auto diag:") have their own tests.
+-- The diagnostic lines and the one success line (the first measurement,
+-- once per session) are not failures; tests that count them read them apart.
 local function keepNonDiag(logs, m)
-	if not tostring(m):find("ground auto diag: ", 1, true) then logs[#logs + 1] = m end
+	m = tostring(m)
+	if m:find("ground auto diag: ", 1, true) then return end
+	if m:find("ground auto: first measurement from the proposal", 1, true) then return end
+	logs[#logs + 1] = m
 end
 
 local function test(name, fn)
@@ -1299,6 +1304,16 @@ local function newFakeReact()
 	r.onStepTimer = function(fn, interval) r.timers[#r.timers + 1] = { fn = fn, interval = interval } end
 	r.fired = {}
 	r.fireEvent = function(_, name, value) r.fired[#r.fired + 1] = { name = name, value = value } end
+	-- enqueueJoin: run later on the main thread (construction.tl 4369);
+	-- the test runs them with drain()
+	r.joins = {}
+	r.enqueueJoin = function(fn, scope) r.joins[#r.joins + 1] = { fn = fn, scope = scope } end
+	r.drain = function()
+		local js = r.joins
+		r.joins = {}
+		for _, j in ipairs(js) do j.fn() end
+		return #js
+	end
 	return r
 end
 
@@ -1630,7 +1645,11 @@ test("40456 port: our ResName replaces base's; the script gives base's line, the
 	local hook, guiLogs = gradeHookFor()
 	local action = hook(rampAction(VANILLA))
 	eq(action.getProposalStringsScript, OURS)
-	eq(action.getProposalStringsFn, nil, "no Fn added on 40456")
+	-- the Fn is there to measure Auto (on the GUI thread), but adds no line:
+	-- with no Fn before, it returns none
+	eq(type(action.getProposalStringsFn), "function", "Fn for ground auto")
+	local added = action.getProposalStringsFn(rampProposal(), {}, {}, { REP }, {})
+	eq(#added, 0, "no line added by the Fn")
 	local out, logs = engineCall(OURS, nil, rampProposal(), {})
 	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%")
 	eq(#logs, 0, "a working script logs nothing: " .. tostring(logs[1]))
@@ -1879,8 +1898,10 @@ test("40456 setting the script throws: the tool still opens, said once", functio
 		__newindex = function() error("read-only") end }
 	hook(setmetatable({}, mt))
 	hook(setmetatable({}, mt))
-	eq(#logs, 1)
+	-- the ground auto's Fn cannot be set either: its own line, also once
+	eq(#logs, 2)
 	assert(logs[1]:find("setting the script failed", 1, true), logs[1])
+	assert(logs[2]:find("ground auto: ", 1, true), logs[2])
 end)
 
 test("40456 failures: a previous script that throws, returns no table or does not load; a terrain that throws", function()
@@ -2394,7 +2415,7 @@ test("ground: extreme, out-of-range and odd values stay finite and clamp", funct
 	same({ rtr_ground_along = "x", rtr_ground_across = 0 / 0 }, {}, "non-numbers fall back to 0")
 end)
 
-test("contract: ground slope sliders run -20..+20% in 1% steps, then Auto; 0% is the initial setting", function()
+test("contract: ground slope sliders run -20..+20% in 1% steps, then Auto; Auto is the initial setting", function()
 	for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
 		data = false
 		assert(loadfile(root .. "/content/road_tunnel_ramp/" .. file))()
@@ -2412,14 +2433,13 @@ test("contract: ground slope sliders run -20..+20% in 1% steps, then Auto; 0% is
 			-- Auto last, on ground_auto's number; P past +20% reaches it
 			eq(prm.numbers[42], groundAuto.AUTO, what .. " Auto's number")
 			eq(prm.values[42], "rtr_ground_auto", what .. " Auto's label")
-			-- 0% initially, not Auto (the user, 2026-12-11): Auto measures
-			-- along the cursor's rotation, which can differ from the heading
-			-- a ramp snapped to a street end gets; it works only when picked
-			eq(prm.defaultIndex, 21, what .. " initial setting index")
-			eq(prm.numbers[prm.defaultIndex], 0, what .. " initial setting 0%")
-			eq(prm.values[prm.defaultIndex], "0%", what .. " initial label")
-			eq(groundAuto.isAuto(prm.numbers[prm.defaultIndex]), false, what .. " initial setting is not Auto")
-			eq(groundAuto.slopeOf({ [key] = prm.numbers[prm.defaultIndex] }, key), 0, what .. " initial = level")
+			-- Auto initially (the user, 2026-12-11): it measures at the
+			-- proposal's transf, the snapped spot and heading
+			eq(prm.defaultIndex, 42, what .. " initial setting index")
+			eq(prm.numbers[prm.defaultIndex], groundAuto.AUTO, what .. " initial setting Auto")
+			eq(prm.values[prm.defaultIndex], "rtr_ground_auto", what .. " initial label")
+			eq(groundAuto.isAuto(prm.numbers[prm.defaultIndex]), true, what .. " initial setting is Auto")
+			eq(groundAuto.slopeOf({ [key] = prm.numbers[prm.defaultIndex] }, key), 0, what .. " initial, unmeasured = level")
 			-- unmeasured Auto builds level ground too
 			eq(groundAuto.slopeOf({ [key] = prm.numbers[42] }, key), 0, what .. " Auto unmeasured = level")
 			-- the slider's nearest option for any measured slope is Auto
@@ -2482,8 +2502,11 @@ test("grade hook: unreadable placement skips only the ground line and logs once"
 		eq(#lines, 2, "base + max grade only")
 		eq(lines[2], "最大勾配: 60.0%", "max grade still shown")
 	end
-	eq(#logs, 1, "one log line")
-	assert(logs[1]:find("transf not readable", 1, true), logs[1])
+	-- once for the line, once for Auto (it measures the same transf)
+	eq(#logs, 2, "one log line each")
+	-- Auto's Fn measures before the line is made
+	assert(logs[2]:find("transf not readable", 1, true), logs[2])
+	assert(logs[1]:find("ground auto: no measurement from the proposal: notransf", 1, true), logs[1])
 	-- An empty proposal (nothing under the cursor yet) is not a failure.
 	local cru3, logs3 = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params)
 	local empty = { toAdd_native = { size = function() return 0 end, at = function() error("empty") end } }
@@ -2494,8 +2517,9 @@ test("grade hook: unreadable placement skips only the ground line and logs once"
 	local a2 = cru2.getActionParams().constructionActionParams
 	eq(#a2.getProposalStringsFn(fakeProposal(0, 0, 0), {}), 2, "no ground line when the read throws")
 	a2.getProposalStringsFn(fakeProposal(0, 0, 0), {})
-	eq(#logs2, 1, "logged once")
-	assert(logs2[1]:find("ground line failed", 1, true), logs2[1])
+	eq(#logs2, 2, "logged once each")
+	assert(logs2[2]:find("ground line failed", 1, true), logs2[2])
+	assert(logs2[1]:find("ground auto: no measurement from the proposal: height failed", 1, true), logs2[1])
 end)
 
 ------------------------------------------------------------------------
@@ -8750,17 +8774,40 @@ do
 		end
 		return w
 	end
-	local function ctx(apis, over)
-		local c = {
-			apis = apis,
+	-- What the GUI hands the step: the proposal measured by
+	-- rtr_proposal.script.lua's measureGround (the same code as the ground
+	-- line), in the shape ground_auto.observe keeps. over: params, the
+	-- proposal's origin (x, y) and angle, heightAt, or a whole proposal.
+	local function measured(over)
+		local o = {
 			params = { constructOpt56 = 60, constructOpt78 = 16 },
-			position = function() return 100, 200 end,
-			angle = 0,
+			x = 100, y = 200, angle = 0,
 			heightAt = plane(0.05, -0.03),
-			grade = grade,
 		}
-		for k, v in pairs(over or {}) do c[k] = v end
-		return c
+		for k, v in pairs(over or {}) do o[k] = v end
+		local m = loadProposal({ api = fakeApi(o.heightAt), silent = true })
+		local prop = o.proposal or fakeProposal(o.x, o.y, o.angle)
+		local along, b, where = m.measureGround({ constructions = { "road_tunnel_ramp/ramp.con" }, params = o.params }, prop)
+		local w = where or {}
+		return {
+			along = along, across = along and b or nil,
+			reason = (along == nil) and tostring(b) or nil,
+			x = w.x, y = w.y, angle = w.angle,
+		}
+	end
+	local function emptyProposal()
+		return { toAdd_native = { size = function() return 0 end, at = function() error("empty") end } }
+	end
+	-- over.ground: the measurement as given (false: none yet); otherwise
+	-- measured(over)
+	local function ctx(apis, over)
+		local g
+		if over and over.ground ~= nil then
+			g = over.ground or nil
+		else
+			g = measured(over)
+		end
+		return { apis = apis, ground = g }
 	end
 
 	test("ground auto: encode, decode and slopeOf at the edges", function()
@@ -8814,7 +8861,7 @@ do
 		assert(not sameValue(level, sloped), "a measured slope is built")
 	end)
 
-	test("ground auto: step measures the ground under the cursor and sends it as AUTO + slope", function()
+	test("ground auto: step sends the slopes measured from the proposal's transf as AUTO + slope", function()
 		ga.reset()
 		for _, angle in ipairs({ 0, 0.7, -2.1, math.pi }) do
 			ga.reset()
@@ -8824,6 +8871,8 @@ do
 			near(rec.along, wantAlong, 1e-6, "along at " .. angle)
 			near(rec.across, wantAcross, 1e-6, "across at " .. angle)
 			eq(rec.x, 100); eq(rec.y, 200); eq(rec.auto, 2)
+			near(rec.angle, math.atan2(math.sin(angle), math.cos(angle)), 1e-9, "the proposal's heading")
+			eq(rec.src, "proposal")
 			eq(rec.sent, 2, "both keys sent at " .. angle)
 			eq(w.defs.rtr_ground_along.value, ga.encode(wantAlong), "along written")
 			eq(w.defs.rtr_ground_across.value, ga.encode(wantAcross), "across written")
@@ -8843,14 +8892,14 @@ do
 			ga.reset()
 			local params = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
 			local w = groundWindow(1000, 1000)
-			local rec = ga.step(ctx({ w }, { params = params, angle = angle, heightAt = h, position = function() return 30, -40 end }))
+			local rec = ga.step(ctx({ w }, { params = params, angle = angle, heightAt = h, x = 30, y = -40 }))
 			local cru = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params, api)
 			local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(30, -40, angle), {})
 			eq(lines[3], grade.formatGroundLine("地面の勾配: 縦断 {along}、横断 {across}", rec.along, rec.across), "angle " .. angle)
 		end
 	end)
 
-	test("ground auto: step sends nothing and says why (not auto, off the map, no rotation, no height)", function()
+	test("ground auto: step sends nothing and says why (not auto, none yet, no proposal, bad transf, no height)", function()
 		ga.reset()
 		-- both keys manual
 		local w = groundWindow(3, -2)
@@ -8861,20 +8910,35 @@ do
 		eq(ga.step(ctx(nil)).reason, "not auto", "nil apis")
 		-- a window that throws
 		eq(ga.step(ctx({ { getParamByKey = function() error("gone") end } })).reason, "not auto", "broken window")
-		-- outside the map, or the cursor over the menu: no terrain position
 		w = groundWindow(1000, 1000)
-		eq(ga.step(ctx({ w }, { position = function() return nil end })).reason, "no terrain position")
-		eq(ga.step(ctx({ w }, { position = function() return 0 / 0, 1 end })).reason, "no terrain position", "NaN")
-		local r = ga.step(ctx({ w }, { position = function() error("no mouse") end }))
-		assert(r.reason:find("^position failed: "), r.reason)
-		local noAngle = ctx({ w }); noAngle.angle = nil
-		eq(ga.step(noAngle).reason, "no rotation")
-		eq(ga.step(ctx({ w }, { angle = 0 / 0 })).reason, "no rotation", "NaN rotation")
+		-- no proposal measured yet (the tool just opened)
+		rec = ga.step(ctx({ w }, { ground = false }))
+		eq(rec.reason, "no measurement: none yet"); eq(rec.src, nil)
+		-- nothing to place (the cursor off the map): an empty proposal
+		eq(ga.step(ctx({ w }, { proposal = emptyProposal() })).reason, "no measurement: no proposal")
+		-- a transf that is missing, nil or not a number
+		local noTransf = { toAdd_native = { size = function() return 1 end, at = function() return {} end } }
+		eq(ga.step(ctx({ w }, { proposal = noTransf })).reason, "no measurement: notransf", "nil transf")
+		local throws = { toAdd_native = { size = function() return 1 end, at = function() error("restricted") end } }
+		eq(ga.step(ctx({ w }, { proposal = throws })).reason, "no measurement: notransf", "at throws")
+		for _, i in ipairs({ 1, 2, 5, 6, 13, 14 }) do
+			for _, bad in ipairs({ 0 / 0, "1", false }) do
+				local p = fakeProposal(100, 200, 0)
+				local t = p.toAdd_native.at(nil, 1).transf
+				t[i] = bad
+				eq(ga.step(ctx({ w }, { proposal = p })).reason, "no measurement: badtransf: " .. i,
+					"transf[" .. i .. "] = " .. tostring(bad))
+			end
+		end
 		-- heights
-		eq(ga.step(ctx({ w }, { heightAt = function() return nil end })).reason, "height unreadable")
-		eq(ga.step(ctx({ w }, { heightAt = function() return 0 / 0 end })).reason, "height unreadable", "NaN height")
-		r = ga.step(ctx({ w }, { heightAt = function() error("terrain") end }))
-		assert(r.reason:find("^height failed: "), r.reason)
+		eq(ga.step(ctx({ w }, { heightAt = function() return nil end })).reason, "no measurement: no fit", "nil height")
+		eq(ga.step(ctx({ w }, { heightAt = function() return 0 / 0 end })).reason, "no measurement: no fit", "NaN height")
+		rec = ga.step(ctx({ w }, { heightAt = function() error("terrain") end }))
+		assert(rec.reason:find("^no measurement: height failed: "), rec.reason)
+		eq(rec.x, 100, "where the failed measurement was"); eq(rec.src, "proposal")
+		-- a measurement that is not finite
+		eq(ga.step(ctx({ w }, { ground = { along = 0 / 0, across = 1 } })).reason, "height unreadable")
+		eq(ga.step(ctx({ w }, { ground = { along = 1, across = math.huge } })).reason, "height unreadable")
 		eq(#w.calls, 0, "nothing sent in any of these")
 		eq(w.defs.rtr_ground_along.value, 1000, "Auto stays unmeasured: level")
 	end)
@@ -9095,7 +9159,7 @@ do
 		local w = groundWindow(1000, 1000)
 		local line = g.diag(g.step(ctx({ w })), nil, out)
 		eq(#lines, 1); eq(lines[1], line)
-		assert(line:find("^%[road_tunnel_ramp%] ground auto diag: #1 auto=2 reason=%- paramsErr=%- write=ok "), line)
+		assert(line:find("^%[road_tunnel_ramp%] ground auto diag: #1 auto=2 reason=%- write=ok "), line)
 		-- the measurement, the send, its return, the read-back right after
 		local wantAlong, wantAcross = planeSlopes(0.05, -0.03, 0)
 		assert(line:find("ground along=" .. string.format("%.6g", wantAlong), 1, true), line)
@@ -9109,15 +9173,15 @@ do
 		-- key is tracking all along, no line
 		eq(g.diag(g.step(ctx({ w })), nil, out), nil)
 		for i = 1, 20 do
-			eq(g.diag(g.step(ctx({ w }, { position = function() return 100 + i * 1e-4, 200 end })), nil, out), nil)
+			eq(g.diag(g.step(ctx({ w }, { x = 100 + i * 1e-4 })), nil, out), nil)
 		end
 		for i = 1, 30 do
 			eq(g.diag(g.step(ctx({ w }, { heightAt = plane(0.01 + 0.002 * i, -0.01 - 0.001 * i) })), nil, out), nil)
 		end
 		eq(#lines, 1, "a moving cursor alone makes no lines")
-		-- off the map: a line
-		g.diag(g.step(ctx({ w }, { position = function() return nil end })), nil, out)
-		eq(#lines, 2); assert(lines[2]:find("reason=no terrain position", 1, true), lines[2])
+		-- off the map (nothing to place): a line
+		g.diag(g.step(ctx({ w }, { proposal = emptyProposal() })), nil, out)
+		eq(#lines, 2); assert(lines[2]:find("reason=no measurement: no proposal", 1, true), lines[2])
 	end)
 
 	test("ground auto diag: a slow cursor over rolling ground (sends on some steps, per key) makes no lines", function()
@@ -9128,7 +9192,7 @@ do
 		local rolling = function(x, y) return 20 * math.sin(x / 40) + 15 * math.cos(y / 50) end
 		local sends = 0
 		for t = 1, 120 do
-			local rec = g.step(ctx({ w }, { heightAt = rolling, position = function() return 100 + t * 0.5, 200 + t * 0.3 end }))
+			local rec = g.step(ctx({ w }, { heightAt = rolling, x = 100 + t * 0.5, y = 200 + t * 0.3 }))
 			sends = sends + (rec.sent or 0)
 			g.diag(rec, nil, out)
 		end
@@ -9143,8 +9207,8 @@ do
 		local w = groundWindow(1000, 1000)
 		-- on and off the map in turn: every step is a change
 		for i = 1, 100 do
-			local pos = i % 2 == 0 and function() return nil end or nil
-			g.diag(g.step(ctx({ w }, { position = pos })), nil, out)
+			local prop = i % 2 == 0 and emptyProposal() or nil
+			g.diag(g.step(ctx({ w }, { proposal = prop })), nil, out)
 		end
 		eq(#lines, g.DIAG_MAX + 1)
 		eq(lines[#lines], g.DIAG_PREFIX .. "stopped after " .. g.DIAG_MAX .. " lines")
@@ -9214,11 +9278,9 @@ do
 		l = g.diag(g.step(ctx({ { getParamByKey = function() error("API is currently restricted") end } })), nil, out)
 		assert(l:find("along: kind=none win=- of=1 findErr=", 1, true), l)
 		assert(l:find("restricted=rtr_ground_along.getParamByKey,", 1, true), l)
-		-- (d) the position, the height and the save data write refused
+		-- (d) the height and the save data write refused
 		g.resetDiag()
 		local wd = groundWindow(1000, 1000)
-		l = g.diag(g.step(ctx({ wd }, { position = function() error("API is currently restricted") end })), nil, out)
-		assert(l:find("restricted=getTerrainPosition ", 1, true), l)
 		l = g.diag(g.step(ctx({ wd }, { heightAt = function() error("API is currently restricted") end })), nil, out)
 		assert(l:find("restricted=terrain height ", 1, true), l)
 		local st = memStore(nil); st.setFails = true
@@ -9239,13 +9301,13 @@ do
 		end
 		l = g.diag(g.step(ctx({ we })), nil, out)
 		assert(l:find("rtr_ground_along.getParamByKey(after send)", 1, true), l)
-		-- rampParams and the callout suppress failing (set by the GUI side)
+		-- the callout suppress failing (set by the GUI side)
 		g.resetDiag()
-		l = g.diag({ auto = 2, paramsErr = "API is currently restricted", calloutErr = "API is currently restricted" }, nil, out)
-		assert(l:find("restricted=rampParams ", 1, true), l)
+		l = g.diag({ auto = 2, calloutErr = "API is currently restricted" }, nil, out)
+		assert(l:find("restricted= ", 1, true), l)
 		-- the suppress runs on a sending step only: shown, not compared
 		assert(l:find("values sent=- calloutErr=API is currently restricted ", 1, true), l)
-		eq(g.diag({ auto = 2, paramsErr = "API is currently restricted" }, nil, out), nil)
+		eq(g.diag({ auto = 2 }, nil, out), nil)
 	end)
 
 	test("ground auto diag: notes from the GUI side share the cap; the timer's note has its own last line", function()
@@ -9302,18 +9364,21 @@ do
 		deepEq(c1, c2, "calls"); deepEq(r1, r2, "reasons")
 	end)
 
-	-- rtr_grade.script.lua in an env with a menu, a mouse and terrain; the
-	-- action the test hands in is the one getActionParams gives.
-	local function groundHook(h, mouseAt)
+	-- rtr_grade.script.lua in an env with a menu and terrain; the action the
+	-- test hands in is the one getActionParams gives. The mouse API throws
+	-- and counts: Auto must not read the cursor (the user, 2026-12-11: the
+	-- cursor is not where the ramp snaps, and the step timer's worker may
+	-- not call it).
+	local function groundHook(h, opts)
+		opts = opts or {}
 		local holder, logs, saved = {}, {}, {}
+		local mouseCalls = { n = 0 }
 		local cru = { getActionParams = function() return { constructionActionParams = holder.action } end }
 		local api = fakeApi(h)
+		local function mouse() mouseCalls.n = mouseCalls.n + 1; error("API is currently restricted") end
 		api.gui = {
 			game = { getGuiSaveData = function(k) return saved[k] end, setGuiSaveData = function(k, t) saved[k] = t end },
-			mouse = {
-				hasTerrainPosition = function() return mouseAt[1] ~= nil end,
-				getTerrainPosition = function() return { x = mouseAt[1], y = mouseAt[2] } end,
-			},
+			mouse = { hasTerrainPosition = mouse, getTerrainPosition = mouse },
 		}
 		local env
 		env = setmetatable({
@@ -9348,65 +9413,162 @@ do
 		setfenv(chunk, env)
 		chunk()
 		env.data().prepare({})
-		local side = groundWindow(1000, 1000)
+		local side = groundWindow(opts.along or ga.AUTO, opts.across or ga.AUTO)
 		local sideWrap = { getApi = function() return side end }
 		local bottom = fakeWindow({ constructOpt56 = { index = 1, numbers = LENGTHS, value = 60 } })
 		local bottomRef = { get = function() return { getApi = function() return bottom end } end }
-		local function run(con, rotation)
-			holder.action = { getProposalStringsFn = function() return {} end,
-				constructionBuilder = { constructions = { con }, params = { constructOpt56 = 60, constructOpt78 = 16 }, rotation = rotation } }
+		local hk = { env = env, side = side, logs = logs, saved = saved, mouseCalls = mouseCalls, originalCalls = {} }
+		function hk.run(con, original)
+			if original == nil then
+				original = function(...)
+					hk.originalCalls[#hk.originalCalls + 1] = { n = select("#", ...), ... }
+					return { "base line" }
+				end
+			end
+			-- 40459+: the script port is there (the Fn's lines are added
+			-- to the script's)
+			holder.action = { getProposalStringsFn = original or nil, getProposalStringsScript = VANILLA,
+				constructionBuilder = { constructions = { con }, params = { constructOpt56 = 60, constructOpt78 = 16 } } }
 			cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
+			return holder.action
 		end
-		return { run = run, env = env, side = side, logs = logs, saved = saved }
+		-- the engine asks the action for the lines of a proposal at (x, y, angle)
+		function hk.show(x, y, angle)
+			local p = type(x) == "table" and x or fakeProposal(x, y, angle)
+			return holder.action.getProposalStringsFn(p, { data = 1 }, { input = 1 }, { "script line" }, { override = false })
+		end
+		-- one timer tick (the step timer's worker), then the main thread's joins
+		function hk.tick(i)
+			env.fakeReact.timers[i or 1].fn()
+			return env.fakeReact.drain()
+		end
+		function hk.ga() return rawget(env, "groundAutoLoaded") end
+		return hk
+	end
+	-- the log lines that are neither the diagnostic lines nor the one
+	-- first-measurement line (each tested on its own)
+	local function plainLogs(logs)
+		local out = {}
+		for _, m in ipairs(nonDiag(logs)) do
+			if not m:find("ground auto: first measurement from the proposal", 1, true) then out[#out + 1] = m end
+		end
+		return out
 	end
 
-	test("ground auto: the GUI hook registers a step timer for the ramp, which measures and writes the menu", function()
-		local mouseAt = { 100, 200 }
-		local hk = groundHook(plane(0.05, -0.03), mouseAt)
-		hk.run("road_tunnel_ramp/ramp.con", 0.5)
-		local timers = hk.env.fakeReact.timers
-		eq(#timers, 1, "one timer a render")
-		eq(timers[1].interval, 0.25)
-		timers[1].fn()
+	test("ground auto: the GUI hook measures the proposal it is shown and writes the menu from a main-thread join", function()
+		local hk = groundHook(plane(0.05, -0.03))
+		hk.run("road_tunnel_ramp/ramp.con")
+		local react = hk.env.fakeReact
+		eq(#react.timers, 1, "one timer a render")
+		eq(react.timers[1].interval, 0.25)
+		-- no proposal shown yet: nothing to send, said so
+		eq(hk.tick(), 1)
+		eq(hk.saved[groundAuto.SAVE_KEY].reason, "no measurement: none yet")
+		eq(#hk.side.calls, 0)
+		-- the engine asks for the proposal's lines: the original's lines come
+		-- back as they are (nothing of ours is added), with every argument
+		local lines = hk.show(100, 200, 0.5)
+		deepEq(lines, { "base line" }, "the original Fn's lines only")
+		eq(#hk.originalCalls, 1)
+		eq(hk.originalCalls[1].n, 5, "all five arguments passed on (40459+)")
+		eq(hk.originalCalls[1][4][1], "script line", "strings passed on")
+		eq(hk.originalCalls[1][5].override, false, "params passed on")
+		-- the timer only queues: the menu is written in the join, and two
+		-- ticks before the join runs queue one join
+		react.timers[1].fn(); react.timers[1].fn()
+		eq(#react.joins, 1, "one join queued at a time")
+		eq(react.joins[1].scope, "rtr ground auto")
+		eq(#hk.side.calls, 0, "nothing written on the timer's worker")
+		react.drain()
 		local wantAlong, wantAcross = planeSlopes(0.05, -0.03, 0.5)
 		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong))
 		eq(hk.side.defs.rtr_ground_across.value, groundAuto.encode(wantAcross))
 		local rec = hk.saved[groundAuto.SAVE_KEY]
-		eq(rec.sends, 2); eq(rec.x, 100); eq(rec.angle, 0.5)
+		eq(rec.sends, 2); eq(rec.x, 100); eq(rec.y, 200); near(rec.angle, 0.5, 1e-9)
+		eq(rec.src, "proposal"); eq(rec.measures, 1)
 		-- the send's info callout is suppressed (changeParam opens it for these sliders)
-		local fired = hk.env.fakeReact.fired
+		local fired = react.fired
 		eq(#fired, 1); eq(fired[1].name, "constructionSetSuppressCallout"); eq(fired[1].value, true)
-		-- nothing sent (the same ground again): nothing fired
-		timers[1].fn()
+		-- the same proposal again: nothing sent, nothing fired
+		hk.show(100, 200, 0.5)
+		hk.tick()
+		eq(#hk.side.calls, 2, "no resend of the same value")
 		eq(#fired, 1, "no send, no event")
-		-- the cursor leaves the map: the record says so, the menu keeps the last value
-		mouseAt[1] = nil
-		timers[1].fn()
-		eq(hk.saved[groundAuto.SAVE_KEY].reason, "no terrain position")
+		-- the ramp snapped elsewhere and turned: the new transf is measured
+		hk.show(-300, 50, -1.2)
+		hk.tick()
+		wantAlong, wantAcross = planeSlopes(0.05, -0.03, -1.2)
+		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong), "follows the transf")
+		eq(hk.side.defs.rtr_ground_across.value, groundAuto.encode(wantAcross))
+		eq(hk.saved[groundAuto.SAVE_KEY].x, -300)
+		-- nothing to place (off the map): said, the menu keeps the last value
+		hk.show({ toAdd_native = { size = function() return 0 end, at = function() error("empty") end } })
+		hk.tick()
+		eq(hk.saved[groundAuto.SAVE_KEY].reason, "no measurement: no proposal")
 		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong))
+		-- the read port's numbers
+		local g = hk.ga()
+		eq(hk.saved[groundAuto.SAVE_KEY].measures, 4, "one measurement a proposal shown")
+		eq(hk.saved[groundAuto.SAVE_KEY].src, "proposal")
 		-- the median approach too
-		hk.run("road_tunnel_ramp/median.con", 0)
-		eq(#timers, 2)
-		-- another tool: no timer, and a running one no longer writes
-		mouseAt[1] = 0
+		hk.run("road_tunnel_ramp/median.con")
+		eq(#react.timers, 2)
+		-- another tool: no timer, the ramp's measurement dropped, and a
+		-- running timer no longer writes
+		hk.show(100, 200, 0.5)
 		hk.side.defs.rtr_ground_along.value = 1000
-		hk.run("station/rail/modular.con", 0)
-		eq(#timers, 2, "no timer for other constructions")
+		hk.run("station/rail/modular.con")
+		eq(#react.timers, 2, "no timer for other constructions")
+		eq(g.observed(), nil, "the observation cleared")
 		local calls = #hk.side.calls
-		timers[1].fn(); timers[2].fn()
+		hk.tick(1); hk.tick(2)
 		eq(#hk.side.calls, calls, "nothing written after the tool changed")
-		local other = nonDiag(hk.logs)
+		eq(hk.mouseCalls.n, 0, "the mouse is never read")
+		local other = plainLogs(hk.logs)
 		eq(#other, 0, tostring(other[1]))
-		assert(#hk.logs > 0 and #hk.logs < #timers * 10, "the diagnostic lines: some, on a change only")
+		local firsts = 0
+		for _, m in ipairs(hk.logs) do
+			if m:find("ground auto: first measurement from the proposal: along=", 1, true) then firsts = firsts + 1 end
+		end
+		eq(firsts, 1, "the first measurement logged once")
+		assert(#hk.logs > 0 and #hk.logs < 30, "the diagnostic lines: some, on a change only")
 	end)
 
-	-- The sliders' initial 0% (the user, 2026-12-11): a fresh menu is not on
-	-- Auto, so the timer measures nothing and writes nothing into the menu
-	-- until Auto is picked; then it measures as before. Both constructions.
-	test("ground auto: from the initial 0% nothing is measured or sent until Auto is picked", function()
+	test("ground auto: the wrapped Fn with no original returns no lines and still measures", function()
+		local hk = groundHook(plane(0.02, 0.01))
+		hk.run("road_tunnel_ramp/ramp.con", false)
+		local lines = hk.show(10, 20, 0)
+		eq(type(lines), "table"); eq(#lines, 0, "no lines")
+		hk.tick()
+		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(planeSlopes(0.02, 0.01, 0)))
+		eq(#plainLogs(hk.logs), 0)
+	end)
+
+	test("ground auto: a transf that is missing or not a number sends nothing and is logged once per kind", function()
+		local hk = groundHook(plane(0.05, -0.03))
+		hk.run("road_tunnel_ramp/ramp.con")
+		local noTransf = { toAdd_native = { size = function() return 1 end, at = function() return {} end } }
+		local nan = fakeProposal(1, 2, 0)
+		nan.toAdd_native.at(nil, 1).transf[13] = 0 / 0
+		for _ = 1, 3 do
+			hk.show(noTransf); hk.tick()
+			eq(hk.saved[groundAuto.SAVE_KEY].reason, "no measurement: notransf")
+			hk.show(nan); hk.tick()
+			eq(hk.saved[groundAuto.SAVE_KEY].reason, "no measurement: badtransf: 13")
+		end
+		eq(#hk.side.calls, 0, "nothing sent")
+		eq(hk.side.defs.rtr_ground_along.value, groundAuto.AUTO, "unmeasured Auto stays level")
+		local other = plainLogs(hk.logs)
+		eq(#other, 2, "one line a kind")
+		assert(other[1]:find("ground auto: no measurement from the proposal: notransf", 1, true), other[1])
+		assert(other[2]:find("ground auto: no measurement from the proposal: badtransf: 13", 1, true), other[2])
+	end)
+
+	-- The sliders' initial Auto (the user, 2026-12-11: 「はい」 to Auto as the
+	-- initial setting): a fresh menu measures the first proposal and writes
+	-- it; picking 0% by hand stops the sends. Both constructions.
+	test("ground auto: from the initial Auto the first proposal is measured and sent; a hand-picked 0% stops it", function()
 		for _, con in ipairs({ "road_tunnel_ramp/ramp.con", "road_tunnel_ramp/median.con" }) do
-			local mouseAt = { 100, 200 }
-			local hk = groundHook(plane(0.05, -0.03), mouseAt)
 			local initial = {}
 			for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
 				if con:find(file:gsub("%.lua$", ""), 1, true) then
@@ -9414,71 +9576,70 @@ do
 					for _, prm in ipairs(spec.params) do initial[prm.key] = prm.numbers[prm.defaultIndex] end
 				end
 			end
-			eq(initial.rtr_ground_along, 0, con .. " along initially"); eq(initial.rtr_ground_across, 0, con .. " across initially")
-			hk.side.defs.rtr_ground_along.value = initial.rtr_ground_along
-			hk.side.defs.rtr_ground_across.value = initial.rtr_ground_across
-			hk.run(con, 0.5)
-			local timers = hk.env.fakeReact.timers
-			eq(#timers, 1, con .. " timer")
-			timers[1].fn(); timers[1].fn()
-			eq(#hk.side.calls, 0, con .. ": nothing sent on 0%")
-			eq(hk.side.defs.rtr_ground_along.value, 0); eq(hk.side.defs.rtr_ground_across.value, 0)
-			local rec = hk.saved[groundAuto.SAVE_KEY]
-			eq(rec.reason, "not auto", con .. " reason"); eq(rec.auto, 0); eq(rec.sends, 0)
-			eq(#hk.env.fakeReact.fired, 0, con .. ": no callout suppressed without a send")
-			-- the player picks Auto on the along slider only: only it is measured
-			hk.side.defs.rtr_ground_along.value = groundAuto.AUTO
-			timers[1].fn()
-			local wantAlong = planeSlopes(0.05, -0.03, 0.5)
+			eq(initial.rtr_ground_along, groundAuto.AUTO, con .. " along initially Auto")
+			eq(initial.rtr_ground_across, groundAuto.AUTO, con .. " across initially Auto")
+			local hk = groundHook(plane(0.05, -0.03), { along = initial.rtr_ground_along, across = initial.rtr_ground_across })
+			hk.run(con)
+			hk.show(100, 200, 0.5)
+			hk.tick()
+			local wantAlong, wantAcross = planeSlopes(0.05, -0.03, 0.5)
 			eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong), con .. " along measured")
-			eq(hk.side.defs.rtr_ground_across.value, 0, con .. " across stays 0%")
-			eq(hk.saved[groundAuto.SAVE_KEY].auto, 1, con .. " one key on Auto")
-			local other = nonDiag(hk.logs)
-			eq(#other, 0, tostring(other[1]))
+			eq(hk.side.defs.rtr_ground_across.value, groundAuto.encode(wantAcross), con .. " across measured")
+			eq(hk.saved[groundAuto.SAVE_KEY].auto, 2)
+			-- the player picks 0% on both: nothing more is sent
+			hk.side.defs.rtr_ground_along.value, hk.side.defs.rtr_ground_across.value = 0, 0
+			local calls = #hk.side.calls
+			hk.show(-50, 80, 1.0)
+			hk.tick(); hk.tick()
+			eq(#hk.side.calls, calls, con .. ": nothing sent on 0%")
+			eq(hk.side.defs.rtr_ground_along.value, 0); eq(hk.side.defs.rtr_ground_across.value, 0)
+			eq(hk.saved[groundAuto.SAVE_KEY].reason, "not auto", con .. " reason")
+			eq(hk.saved[groundAuto.SAVE_KEY].auto, 0)
+			eq(#plainLogs(hk.logs), 0, tostring(plainLogs(hk.logs)[1]))
 		end
 	end)
 
 	test("ground auto diag: the GUI side says the timer was set and why a timer's step did not run", function()
-		local hk = groundHook(plane(0.05, -0.03, 0), { 100, 200 })
-		hk.run("road_tunnel_ramp/ramp.con", 0)
+		local hk = groundHook(plane(0.05, -0.03))
+		hk.run("road_tunnel_ramp/ramp.con")
 		assert(hk.logs[1]:find("note timer set: windows=", 1, true), tostring(hk.logs[1]))
 		-- another tool: the ramp's timer fires with no action
-		hk.run("street/other.con", 0)
-		hk.env.fakeReact.timers[1].fn()
+		hk.run("street/other.con")
+		hk.tick()
 		local last = hk.logs[#hk.logs]
-		assert(last:find("note step skipped: action=n grade=y", 1, true), last)
+		assert(last:find("note step skipped: no ramp action", 1, true), last)
 		local n = #hk.logs
-		hk.env.fakeReact.timers[1].fn()
+		hk.tick()
 		eq(#hk.logs, n, "the same skip again: no line")
 	end)
 
-	test("ground auto: the initial 0% builds level ground with no Auto tail, in both constructions", function()
+	test("ground auto: the initial Auto builds level ground until measured, and the ground line shows the Auto tail", function()
 		local function initialOf(file)
 			local p = {}
 			for _, prm in ipairs(loadData("/content/road_tunnel_ramp/" .. file).params) do p[prm.key] = prm.numbers[prm.defaultIndex] end
 			return p
 		end
 		local rp, mp = initialOf("ramp.con.lua"), initialOf("median.con.lua")
-		eq(groundAuto.anyAuto(rp), false, "ramp: no key on Auto"); eq(groundAuto.anyAuto(mp), false, "median: no key on Auto")
-		-- the initial menu builds what explicit 0% builds, and so does unmeasured Auto
+		eq(groundAuto.anyAuto(rp), true, "ramp: on Auto"); eq(groundAuto.anyAuto(mp), true, "median: on Auto")
+		-- the initial menu (unmeasured Auto) builds what explicit 0% builds
 		local ok, why = sameValue(script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = rp.rtr_ground_along, rtr_ground_across = rp.rtr_ground_across })),
-			script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = groundAuto.AUTO, rtr_ground_across = groundAuto.AUTO })), "ramp")
+			script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = 0, rtr_ground_across = 0 })), "ramp")
 		assert(ok, why)
 		ok, why = sameValue(median.updateFn(medianCap, { rtr_ground_along = mp.rtr_ground_along, rtr_ground_across = mp.rtr_ground_across }),
-			median.updateFn(medianCap, { rtr_ground_along = groundAuto.AUTO, rtr_ground_across = groundAuto.AUTO }), "median")
+			median.updateFn(medianCap, { rtr_ground_along = 0, rtr_ground_across = 0 }), "median")
 		assert(ok, why)
-		-- the ground line under the cursor has no "(Auto: ...)" tail on the initial menu
+		-- the ground line on the initial menu carries the Auto tail
 		local m = loadProposal()
 		local base = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3,
 			rtr_ground_along = rp.rtr_ground_along, rtr_ground_across = rp.rtr_ground_across }
 		local out = m.getProposalStrings(rampProposal(nil, base), {})
-		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "initial: no Auto tail")
+		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0% (Auto: along 0.0%, across 0.0%)", "initial: Auto tail")
 	end)
 
-	-- The build menu's memory with the initial 0%: a player who keeps 0%
-	-- gets 0% back, one who picked Auto gets Auto back (not a slope measured
-	-- somewhere else), and a hand-picked slope stays as picked.
-	test("ground auto: the menu memory keeps the initial 0%, Auto and a hand-picked slope apart", function()
+	-- The build menu's memory with the initial Auto: one who keeps Auto gets
+	-- Auto back (not a slope measured somewhere else), a picked 0% stays 0%
+	-- and a hand-picked slope stays as picked.
+	test("ground auto: the menu memory keeps the initial Auto, 0% and a hand-picked slope apart", function()
 		local v = memory.plainValues({ rtr_ground_along = 0, rtr_ground_across = 0 })
 		eq(v.rtr_ground_along, 0, "0% kept"); eq(v.rtr_ground_across, 0)
 		v = memory.plainValues({ rtr_ground_along = 1000, rtr_ground_across = 0 })
@@ -9490,7 +9651,7 @@ do
 			for _, prm in ipairs(loadData("/content/road_tunnel_ramp/" .. file).params) do
 				if memory.GROUND_KEYS[prm.key] then
 					eq(memory.snap(prm.numbers, 0), 0, file .. " " .. prm.key .. " 0% back to 0%")
-					eq(memory.snap(prm.numbers, prm.numbers[prm.defaultIndex]), 0, file .. " initial back to 0%")
+					eq(memory.snap(prm.numbers, prm.numbers[prm.defaultIndex]), groundAuto.AUTO, file .. " initial back to Auto")
 					eq(memory.snap(prm.numbers, 1000), groundAuto.AUTO, file .. " Auto back to Auto")
 					eq(memory.snap(prm.numbers, 7), 7, file .. " 7% back to 7%")
 				end
@@ -9498,24 +9659,53 @@ do
 		end
 	end)
 
-	test("ground auto: a failing react or step is reported once and does not break getActionParams", function()
-		local hk = groundHook(function() error("terrain") end, { 1, 2 })
+	test("ground auto: a failing react, join or height is reported once and does not break getActionParams", function()
+		local hk = groundHook(function() error("terrain") end)
 		rawset(hk.env, "fakeReact", { onStepTimer = function() error("not in a recipe") end })
-		hk.run("road_tunnel_ramp/ramp.con", 0)
-		hk.run("road_tunnel_ramp/ramp.con", 0)
+		hk.run("road_tunnel_ramp/ramp.con")
+		hk.run("road_tunnel_ramp/ramp.con")
 		local n = 0
 		for _, m in ipairs(hk.logs) do if m:find("ground auto", 1, true) then n = n + 1 end end
 		eq(n, 1, "one line")
-		-- a height that throws is a reason in the record, not a log
-		local hk2 = groundHook(function() error("terrain") end, { 1, 2 })
-		hk2.run("road_tunnel_ramp/ramp.con", 0)
-		hk2.env.fakeReact.timers[1].fn()
-		assert(hk2.saved[groundAuto.SAVE_KEY].reason:find("^height failed"), hk2.saved[groundAuto.SAVE_KEY].reason)
-		eq(#nonDiag(hk2.logs), 0)
+		-- no enqueueJoin (an older react): one line, nothing raised, tried on
+		local hj = groundHook(plane(0.05, -0.03))
+		hj.env.fakeReact.enqueueJoin = nil
+		hj.run("road_tunnel_ramp/ramp.con")
+		hj.show(100, 200, 0)
+		for _ = 1, 3 do hj.env.fakeReact.timers[1].fn() end
+		local other = plainLogs(hj.logs)
+		eq(#other, 1, tostring(other[2]))
+		assert(other[1]:find("ground auto: enqueueJoin failed: ", 1, true), other[1])
+		eq(#hj.side.calls, 0)
+		-- a height that throws: a reason in the record and one log line
+		local hk2 = groundHook(function() error("terrain") end)
+		hk2.run("road_tunnel_ramp/ramp.con")
+		for _ = 1, 3 do hk2.show(1, 2, 0); hk2.tick() end
+		local reason = hk2.saved[groundAuto.SAVE_KEY].reason
+		assert(reason:find("^no measurement: height failed: "), reason)
+		other = plainLogs(hk2.logs)
+		eq(#other, 1, tostring(other[2]))
+		assert(other[1]:find("ground auto: no measurement from the proposal: height failed: ", 1, true), other[1])
 		-- and in the diagnostic lines: the timer set, then the step's
-		eq(#hk2.logs, 2)
-		assert(hk2.logs[1]:find("note timer set: windows=", 1, true), hk2.logs[1])
-		assert(hk2.logs[2]:find("reason=height failed: ", 1, true), hk2.logs[2])
+		local diags = {}
+		for _, m in ipairs(hk2.logs) do if m:find(groundAuto.DIAG_PREFIX, 1, true) then diags[#diags + 1] = m end end
+		eq(#diags, 2)
+		assert(diags[1]:find("note timer set: windows=", 1, true), diags[1])
+		assert(diags[2]:find("reason=no measurement: height failed: ", 1, true), diags[2])
+		-- a step that throws on the main thread: one line, the next join runs
+		local hs = groundHook(plane(0.05, -0.03))
+		hs.run("road_tunnel_ramp/ramp.con")
+		hs.show(1, 2, 0)
+		local g = hs.ga()
+		local step = g.step
+		g.step = function() error("boom") end
+		hs.tick(); hs.tick()
+		other = plainLogs(hs.logs)
+		eq(#other, 1, tostring(other[2]))
+		assert(other[1]:find("ground auto: step failed: ", 1, true), other[1])
+		g.step = step
+		eq(hs.tick(), 1, "queued again after a failed step")
+		eq(#hs.side.calls, 2, "and it sends")
 	end)
 
 	test("ground auto: the guiUpdate script mirrors the ground record next to the menu memory", function()

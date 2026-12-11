@@ -178,25 +178,6 @@ function M.fitGround(pts, zs)
 	return bx * 100, -by * 100
 end
 
--- The ground slope (along, across; as fitGround) for a ramp of params p
--- placed with its origin at (ox, oy) and turned by angle (radians: local
--- +x = (cos, sin), +y = (-sin, cos), as the proposal's transf maps them).
--- heightAt(x, y) gives the terrain height at a world point. The ground
--- slopes' Auto (ground_auto.lua) measures with it in the GUI, where no
--- proposal transf is at hand: the same samples and fit as the line under
--- the cursor, so both read the same ground. nil when a height is not a
--- number.
-function M.groundAt(p, ox, oy, angle, heightAt)
-	local c, s = math.cos(angle), math.sin(angle)
-	local pts = M.groundSamples(p)
-	local zs = {}
-	for i, pt in ipairs(pts) do
-		local x, y = pt[1], pt[2]
-		zs[i] = heightAt(ox + x * c - y * s, oy + x * s + y * c)
-	end
-	return M.fitGround(pts, zs)
-end
-
 local function signedPercent(v)
 	-- No "-0.0%" for a level ground.
 	if math.abs(v) < 0.05 then return "0.0%" end

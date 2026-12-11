@@ -67,16 +67,18 @@ local approachValues, approachNumbers = metres(30, 50, 2)
 -- it: its params hold the number itself, which updateFn reads as it is.
 local depthValues, depthNumbers = metres(13, 25, 1)
 local gradeValues, gradeNumbers = percents(-20, 20)
--- Auto last (ground_auto.lua, why its number there). The GUI writes the slope it measures under the cursor into the
--- param while Auto is chosen; the slider still shows Auto, the nearest
+-- Auto last (ground_auto.lua, why its number there). The GUI writes the
+-- slope it measures where the ramp is placed into the param while Auto is
+-- chosen; the slider still shows Auto, the nearest
 -- option to AUTO + slope. When nothing is measured (or the menu does
 -- not keep the value) Auto builds level ground.
--- Initial setting 0% (level), not Auto (the user, 2026-12-11): Auto
--- measures along the cursor's rotation, which can differ from the heading
--- the ramp gets when it snaps to a street end; Auto works only when picked.
-local groundLevelIndex = 21
+-- Initial setting Auto (the user, 2026-12-11): the GUI measures where the
+-- proposal places the ramp (its transf), so a ramp snapped to a street end
+-- gets the slope of the ground it is built on, not of the ground under the
+-- cursor.
 gradeValues[#gradeValues + 1] = _("rtr_ground_auto")
 gradeNumbers[#gradeNumbers + 1] = geometry.GROUND_AUTO
+local groundAutoIndex = #gradeNumbers
 local coverValues, coverNumbers = metres(geometry.LID_MIN, geometry.LID_MAX, 1)
 local runoutValues, runoutNumbers = metres(geometry.RUNOUT_MIN, geometry.RUNOUT_MAX, 10)
 return {
@@ -288,7 +290,7 @@ return {
 			uiType = "Slider",
 			values = gradeValues,
 			numbers = gradeNumbers,
-			defaultIndex = groundLevelIndex,  -- 0%
+			defaultIndex = groundAutoIndex,
 		},
 		{
 			key = "rtr_ground_across",
@@ -297,7 +299,7 @@ return {
 			uiType = "Slider",
 			values = gradeValues,
 			numbers = gradeNumbers,
-			defaultIndex = groundLevelIndex,  -- 0%
+			defaultIndex = groundAutoIndex,
 		},
 	},
 	snapping = { rail = false, road = true, water = false },

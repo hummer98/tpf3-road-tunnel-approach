@@ -2,29 +2,44 @@
 --
 -- The two sliders (rtr_ground_along, rtr_ground_across) get a last option,
 -- Auto, whose number is AUTO. While Auto is chosen, the GUI measures the
--- ground under the build cursor (gui/rtr_grade.script.lua, M.step here) and
--- writes the measured slope into the param as AUTO + slope, e.g. 1003.7 for
--- +3.7%, with the menu's changeParam. That value is not one the slider
--- offers: the slider shows the option of the nearest number, Auto, as it
--- does for the length's Auto [source: 40456 gui script_param_util.tl
--- findNumberIndex], and the param keeps the number itself, which updateFn
--- reads as it is (a build command's off-table 97 / 63.5 / 3.7 reached
--- updateFn and stayed [measured rta150]; the GUI menu's changeParam passing
--- one through is not measured: docs/e2e.md "地面の勾配の自動"). updateFn
--- (ramp_geometry.spec through M.slopeOf) decodes it, so the placed ramp
--- keeps the slope it was built with in its own params, as the length's
--- Auto keeps its number.
+-- ground where the proposal places the ramp and writes the measured slope
+-- into the param as AUTO + slope, e.g. 1003.7 for +3.7%, with the menu's
+-- changeParam. That value is not one the slider offers: the slider shows
+-- the option of the nearest number, Auto, as it does for the length's Auto
+-- [source: 40456 gui script_param_util.tl findNumberIndex], and the param
+-- keeps the number itself, which updateFn reads as it is (a build command's
+-- off-table 97 / 63.5 / 3.7 reached updateFn and stayed [measured rta150];
+-- the GUI menu's changeParam passing one through is not measured:
+-- docs/e2e.md "地面の勾配の自動"). updateFn (ramp_geometry.spec through
+-- M.slopeOf) decodes it, so the placed ramp keeps the slope it was built
+-- with in its own params, as the length's Auto keeps its number.
 --
--- When nothing is measured (cursor off the map, height not readable, or the
--- menu not keeping the value) the param stays AUTO, which builds level
--- ground (0%), the sliders' initial setting: never a slope that was not
--- measured. Auto is not the initial setting (the user, 2026-12-11): it
--- measures along the cursor's rotation, which can differ from the heading
--- the ramp gets when it snaps to a street end, so it works only when picked.
+-- Where it measures: the proposal's transf (its origin and heading), the
+-- same samples and fit as the ground line under the cursor
+-- (gui/rtr_proposal.script.lua measureGround). Not the mouse: a ramp that
+-- snaps to a street end is placed, and turned, where the street is, not
+-- under the cursor (the user: 「マウスカーソルを根拠に計算するのは
+-- どうみてもアンチパターン」), and the step that read the mouse ran in a
+-- react step timer, a worker where getTerrainPosition and setGuiSaveData
+-- throw "API is currently restricted" [measured 40460, 2026-12-11]. The
+-- action's getProposalStringsFn (the GUI thread, once per proposal) calls
+-- M.observe with what it measured; a step timer only queues the step
+-- (react.enqueueJoin), which then runs on the main thread, where the menu
+-- and the save data may be written (M.step, M.record).
+-- It does not feed back: the samples depend on the length and approach
+-- only, and the base height leaves out the proposal's own cut, so writing
+-- the measured slope makes a proposal with the same transf and the same
+-- reading, which the step does not send again.
 --
--- No engine access here (the GUI side passes the menu and the terrain in),
--- so the tests run it offline. The read port: M.step's record goes to the
--- GUI save data (SAVE_KEY) and the guiUpdate script mirrors it into
+-- Auto is the sliders' initial setting (the user, 2026-12-11: 「はい」): with
+-- the proposal's own spot measured, a snapped ramp gets the slope of where
+-- it is built. When nothing is measured (no proposal yet, height not
+-- readable, or the menu not keeping the value) the param stays AUTO, which
+-- builds level ground (0%): never a slope that was not measured.
+--
+-- No engine access here (the GUI side passes the menu and the measurement
+-- in), so the tests run it offline. The read port: M.step's record goes to
+-- the GUI save data (SAVE_KEY) and the guiUpdate script mirrors it into
 -- M.mirror for a read-only eval (docs/e2e.md).
 local M = {}
 
@@ -163,16 +178,43 @@ local function describe(a, info, win, err, windows)
 	return d
 end
 
--- One measurement. ctx:
+-- The last measurement (M.observe), from the action's
+-- getProposalStringsFn: one per proposal, so it is the ground where the
+-- ramp would be placed now. The step (another call, on the main thread)
+-- reads it; counts.measures counts the observations for the read port.
+local observed = nil
+local counts = { steps = 0, sends = 0, measures = 0 }
+
+-- along, across: the measured slopes (%), or nil and reason (why there is
+-- none: "no proposal", "notransf", "height failed: …"). where: the
+-- proposal's origin and heading { x, y, angle }, for the read port.
+function M.observe(along, across, reason, where)
+	counts.measures = counts.measures + 1
+	local w = type(where) == "table" and where or {}
+	observed = {
+		along = along, across = across,
+		reason = (along == nil or across == nil) and tostring(reason or "no slope") or nil,
+		x = tonumber(w.x), y = tonumber(w.y), angle = tonumber(w.angle),
+	}
+end
+
+-- Another tool: a measurement of the ramp's proposal must not be sent to
+-- the next ramp action before that one's own proposal is measured.
+function M.clearObservation()
+	observed = nil
+end
+
+function M.observed()
+	return observed
+end
+
+-- One step. ctx:
 --   apis      the menu windows' APIs (getParamByKey, changeParam)
---   params    the ramp params the samples need (length, depth, curvature,
---             street, approach; gui rtr_proposal.script.lua rampParams)
---   position  fn() -> x, y of the cursor on the terrain, or nil (off the map)
---   angle     the construction's rotation (radians, local +x = (cos, sin))
---   heightAt  fn(x, y) -> terrain height
---   grade     road_tunnel_ramp/grade.lua (groundAt)
+--   ground    the measurement (M.observed(): along, across, reason, x, y,
+--             angle), or nil when none was made yet
 -- Returns the record for the read port: the keys on Auto, the measured
--- slopes, the point, the values sent, and why nothing was sent (reason).
+-- slopes, where they were measured, the values sent, and why nothing was
+-- sent (reason).
 function M.step(ctx)
 	-- rec.diag: per key, what the diagnostic lines show (M.diag); nothing
 	-- in the step reads it back
@@ -199,27 +241,18 @@ function M.step(ctx)
 		rec.reason = "not auto"
 		return rec
 	end
-	local okP, x, y = pcall(ctx.position)
-	if not okP then
-		rec.reason = "position failed: " .. tostring(x)
+	local g = ctx.ground
+	if type(g) ~= "table" then
+		rec.reason = "no measurement: none yet"
 		return rec
 	end
-	if not (finite(x) and finite(y)) then
-		rec.reason = "no terrain position"
+	rec.src = "proposal"
+	rec.x, rec.y, rec.angle = g.x, g.y, g.angle
+	if g.reason ~= nil then
+		rec.reason = "no measurement: " .. tostring(g.reason)
 		return rec
 	end
-	rec.x, rec.y = x, y
-	local angle = tonumber(ctx.angle)
-	if not finite(angle) then
-		rec.reason = "no rotation"
-		return rec
-	end
-	rec.angle = angle
-	local okG, along, across = pcall(ctx.grade.groundAt, ctx.params, x, y, angle, ctx.heightAt)
-	if not okG then
-		rec.reason = "height failed: " .. tostring(along)
-		return rec
-	end
+	local along, across = g.along, g.across
 	if not (finite(along) and finite(across)) then
 		rec.reason = "height unreadable"
 		return rec
@@ -281,13 +314,14 @@ function M.step(ctx)
 end
 
 ------------------------------------------------------------------------
--- Diagnostic lines (stdout.txt): why Auto does not reach the placed ramp
--- is not known yet (changeParam throwing, the menu not keeping the value,
--- the step not seeing Auto, the engine refusing a call as restricted), and
--- the read port's setGuiSaveData is refused in the step timer. One line
+-- Diagnostic lines (stdout.txt): whether Auto reaches the placed ramp is
+-- not measured yet in game (changeParam throwing, the menu not keeping the
+-- value, the step not seeing Auto, no measurement from the proposal, the
+-- engine refusing a call as restricted: the step in the timer itself was
+-- refused, 40460, so it now runs through enqueueJoin). One line
 -- when a step's state differs from the last line's, at most DIAG_MAX lines
 -- (the step runs four times a second: printing each would flood the log).
--- The cursor's point and the measured slopes change with every move, so
+-- The proposal's point and the measured slopes change with every move, so
 -- they are shown but do not make a line by themselves.
 ------------------------------------------------------------------------
 
@@ -317,8 +351,8 @@ local function restrictedCalls(rec, writeErr)
 		if type(err) == "string" and err:find("restricted", 1, true) then out[#out + 1] = name end
 	end
 	local reason = type(rec.reason) == "string" and rec.reason or ""
-	if reason:find("^position failed: ") then check("getTerrainPosition", reason) end
-	if reason:find("^height failed: ") then check("terrain height", reason) end
+	-- the proposal's measurement (gui/rtr_proposal.script.lua measureGround)
+	if reason:find("^no measurement: height failed: ") then check("terrain height", reason) end
 	for _, key in ipairs(M.KEYS) do
 		local d = type(rec.diag) == "table" and rec.diag[key] or {}
 		check(key .. ".getParamByKey", d.err)
@@ -326,7 +360,6 @@ local function restrictedCalls(rec, writeErr)
 		check(key .. ".changeParam", d.callErr)
 		check(key .. ".getParamByKey(after send)", d.backErr)
 	end
-	check("rampParams", rec.paramsErr)
 	check("setGuiSaveData", writeErr)
 	return table.concat(out, ",")
 end
@@ -409,8 +442,8 @@ function M.diag(rec, writeErr, out)
 	local diag = type(rec.diag) == "table" and rec.diag or {}
 	-- reason "not kept: … read back <n> …" carries numbers too, but only
 	-- once the sends have stopped (MAX_RESENDS), so it does not follow the cursor
-	local head = string.format("auto=%s reason=%s paramsErr=%s write=%s restricted=%s",
-		fmt(rec.auto), fmt(rec.reason), fmt(rec.paramsErr),
+	local head = string.format("auto=%s reason=%s write=%s restricted=%s",
+		fmt(rec.auto), fmt(rec.reason),
 		writeErr and ("failed: " .. fmt(writeErr)) or "ok", fmt(restrictedCalls(rec, writeErr)))
 	local body, values = {}, {}
 	for _, key in ipairs(M.KEYS) do
@@ -451,7 +484,7 @@ end
 -- guiUpdate script mirrors it.
 ------------------------------------------------------------------------
 
-local RECORD_NUMBERS = { "auto", "x", "y", "angle", "along", "across", "sentAlong", "sentAcross", "sent", "steps", "sends" }
+local RECORD_NUMBERS = { "auto", "x", "y", "angle", "along", "across", "sentAlong", "sentAcross", "sent", "steps", "sends", "measures" }
 
 -- The record as a plain table: only these fields.
 function M.plainRecord(r)
@@ -462,11 +495,12 @@ function M.plainRecord(r)
 		if finite(n) then out[k] = n end
 	end
 	if type(r.reason) == "string" then out.reason = r.reason end
+	if type(r.src) == "string" then out.src = r.src end
 	return out
 end
 
 -- What makes a write: the values that went to the menu and why nothing
--- went. The point, the rotation, the slopes and the counters change with
+-- went. The point, the heading, the slopes and the counters change with
 -- every move of the cursor (four steps a second); writing on them would
 -- call setGuiSaveData that often. They go along with the next write.
 local WRITE_ON = { "auto", "sentAlong", "sentAcross" }
@@ -483,12 +517,11 @@ end
 -- cursor stops still shows what went to the menu.
 local last = {}
 local written = {}
-local counts = { steps = 0, sends = 0 }
 M.last = last
 
 -- Keeps rec (a step's result) in M.last, and writes it to store when
 -- auto, sentAlong, sentAcross or reason differ from what was written last.
--- The write carries the latest x, y, angle, along, across, steps and sends
+-- The write carries the latest x, y, angle, along, across, steps, sends and measures
 -- too, so the mirror shows them as they were at the last write (the step
 -- runs in the menu's Lua state, the mirror in guiUpdate's: only the save
 -- data goes between them). Returns true when written; false and the
@@ -499,7 +532,7 @@ function M.record(rec, store, report)
 	local r = M.plainRecord(rec)
 	if r.sentAlong == nil then r.sentAlong = last.sentAlong end
 	if r.sentAcross == nil then r.sentAcross = last.sentAcross end
-	r.steps, r.sends = counts.steps, counts.sends
+	r.steps, r.sends, r.measures = counts.steps, counts.sends, counts.measures
 	r.sent = nil
 	local changed = not sameRecord(r, written)
 	for k in pairs(last) do last[k] = nil end
@@ -519,7 +552,8 @@ end
 function M.resetRecord()
 	for k in pairs(last) do last[k] = nil end
 	for k in pairs(written) do written[k] = nil end
-	counts.steps, counts.sends = 0, 0
+	counts.steps, counts.sends, counts.measures = 0, 0, 0
+	observed = nil
 end
 
 -- The guiUpdate side.
