@@ -42,6 +42,8 @@ The first public release is 1.0.0 (`revision` 10000).
   initially; a chosen length is built as it is). The depth stays in the
   bottom bar. The length's tooltip explains Auto by the Max grade (all
   languages).
+- **O / P now step the Max grade, not the length**: P makes the ramp
+  steeper (so shorter with Auto), where in 1.4 it made it longer.
 - **Slope curvature removed**: new ramps always have the Normal shape;
   the Max grade replaces it. Ramps placed with 1.4 or earlier keep their
   length and shape, and are rebuilt with them.
