@@ -54,7 +54,10 @@ Start a new game with this mod.
   ramp, and the walls, coping, portal cover and the banks beside them follow
   it instead of floating on the downhill side. The slope of the ground under
   the cursor is measured and shown under the build cursor in the same units
-  ("Ground slope: along +6.0%, across -4.0%").
+  ("Ground slope: along +6.0%, across -4.0%"). With Auto (the initial
+  setting) the two settings take that slope themselves while you move the
+  cursor; the line then shows what the ramp is built with
+  ("(Auto: along +6.0%, across -4.0%)").
 
 ## Placing it
 
@@ -90,8 +93,8 @@ Start a new game with this mod.
 | Tram track | None / Both / Right / Left: a tram track on the flat approach, the descent and the tunnel stub, on the same lane all the way. Both: the outer lane of each direction, as the base game's tram streets have it (on a one-way highway: its outer lane). Right / Left: only the lane on that side, facing the tunnel (on a one-way highway, facing the way its traffic runs); which lane that is follows Traffic side. On a street with sidewalks the game lays the flat approach's track in both directions' outer lanes, so right after the build the mod lays the approach again with the track on the chosen side only (it is an ordinary street once built). If the game refuses that, the approach keeps both, and the other side's track can be taken off with the street tool | None |
 | Catenary | Yes / No: the overhead wire over the tram track; without it only trams that need no wire can run. No effect without a track | Yes |
 | Slope curvature | Shallow, Gentle, Normal, Steep, Very steep: the shape of the descent | Normal |
-| Ground slope along | −20% to +20% in 1% steps: rise of the ground toward the tunnel (negative = it falls toward the tunnel) | 0% |
-| Ground slope across | −20% to +20% in 1% steps: rise of the ground to the right when facing the tunnel (negative = the left side is higher) | 0% |
+| Ground slope along | −20% to +20% in 1% steps, or Auto (the last option): rise of the ground toward the tunnel (negative = it falls toward the tunnel). Auto takes the slope of the ground under the build cursor, in 0.1% steps (0% where it cannot be read) | Auto |
+| Ground slope across | −20% to +20% in 1% steps, or Auto (the last option): rise of the ground to the right when facing the tunnel (negative = the left side is higher). Auto as above | Auto |
 
 Street type, Tram track and Catenary can be changed after placement: click the placed ramp and use its settings
 button. Only the ramp itself is rebuilt; the flat approach is an
@@ -124,8 +127,15 @@ Shallow and Gentle are closer to a straight slope with a small
 step at both ends; Steep and Very steep keep the ends flat for longer and
 steepen the middle.
 
-On sloped ground, copy the two values of the "Ground slope" line under the
-build cursor into the two ground slope settings. The walls, coping and portal
+On sloped ground, leave the two ground slope settings on Auto: while you
+move the build cursor they take the slope of the ground under it, and the
+"Ground slope" line ends with the values the ramp is built with ("(Auto:
+along +6.0%, across -4.0%)"). The ground is measured where the cursor is;
+when the ramp snaps to a road, the line's first values (read at the snapped
+spot) can differ from the Auto ones; pick the slope by hand then, or move
+the cursor until they agree. Where nothing can be read (the cursor off the
+map), Auto builds level ground (0%). A placed ramp keeps the slope it was
+built with. The walls, coping and portal
 cover then lie on that slope, the ground beside and past the portal cover is
 banked to it, and the portal moves to where the earth above the tunnel is
 deep enough measured from the slope (at the lower edge of the portal cover).
@@ -244,7 +254,8 @@ yourself, with ordinary streets (see below).
   outside on both sides of the trench with right-hand traffic. Like the
   side streets, it gets no houses on its left (the side without a
   sidewalk).
-- Sloped ground: the two ground slope settings of the full-width ramp. The
+- Sloped ground: the two ground slope settings of the full-width ramp
+  (Auto, initially, measures the ground under the cursor there too). The
   walls, coping, portal cover and banks follow them as there, and so do the
   side streets: on the plane, and on downhill ground, where the banks beside
   the walls rise over it, at the banks' height in pieces of 5 m. The centre
@@ -277,8 +288,8 @@ coping's outer edge + half the side street):
 | Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp. The side streets get none from this setting; lay it on them after placement with the Tram Track Tool | None |
 | Catenary | Yes / No, as on the full-width ramp | Yes |
 | Slope curvature | Shallow, Gentle, Normal, Steep, Very steep | Normal |
-| Ground slope along | −20% to +20% in 1% steps | 0% |
-| Ground slope across | −20% to +20% in 1% steps | 0% |
+| Ground slope along | −20% to +20% in 1% steps, or Auto | Auto |
+| Ground slope across | −20% to +20% in 1% steps, or Auto | Auto |
 
 Tram track, Catenary and Centre street can be changed after placement,
 as on the full-width ramp. The Centre street can be changed to any street
@@ -344,6 +355,7 @@ two one-lane side streets into a Medium Street.
 | `tools/e2e/placed_read.lua` | A read-only `tf3ctl eval` script that reads a placed ramp's mark and how its descent meets the approach (see [docs/e2e.md](docs/e2e.md)) |
 | `tools/e2e/placed_scan.lua` | A read-only `tf3ctl eval` script that lists every ramp and median in the world with its mark and whether the mod would still send one (see [docs/e2e.md](docs/e2e.md)) |
 | `content/road_tunnel_ramp/grade.lua` | Pure helpers for the cursor lines (steepest grade of the settings, ground slope fit, formatting), no engine access |
+| `content/road_tunnel_ramp/ground_auto.lua` | The ground slopes' Auto: the encoding (1000 + slope, e.g. 1003.7 for +3.7%; 1000 alone is level), the step `rtr_grade.script.lua` runs on a timer to measure the ground under the cursor and write it into the menu, and the read port for a read-only `tf3ctl eval` (see [docs/e2e.md](docs/e2e.md)); no engine access |
 | `content/mod.script.lua`, `content/road_tunnel_ramp/cover_setting.lua` | The mod setting Initial portal cover length (`mod.json` params): `runFn` adds a `loadConstruction` modifier that sets the Portal cover length slider's starting value (`defaultIndex`) in both constructions; no engine access in `cover_setting.lua` |
 | `content/gui/rtr_grade.script.lua`, `rtr_grade.res.lua` | Adds the grade and ground slope lines under the build cursor by wrapping `construction_react_util.getActionParams`: on build 40444 it wraps the action's `getProposalStringsFn`, on 40456 it puts `rtr_proposal.script` in `getProposalStringsScript` |
 | `content/road_tunnel_ramp/menu_memory.lua`, `content/rtr_menu_memory.gs.lua`, `content/rtr_menu_memory.script.lua` | The build menu's memory per save: `rtr_grade.script.lua` calls it each time the menu makes the ramp's or the median's action, puts the saved values back once per save and records changes in the GUI save data; the guiUpdate script only copies that data for a read-only `tf3ctl eval` (see [docs/e2e.md](docs/e2e.md)). Do not rename the `.gs.lua` file |
@@ -436,7 +448,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 - 一覧の最後に8つ目として、2車線の車専用の道路（各方向 3.5 m の1車線、8 m）があります。両側に 0.5 m の路肩があり、歩道はなく、歩行者は通れません。
 - 3本まで並べて敷けます。一方通行の高速道路では、上下線のそろった道路（2本）や 2+1（3本）になり、選んだ通行区分に合わせて各方向を正しい側に設置します。
 - いまの設定での最大勾配を、配置カーソルの下に出します（「最大勾配: 24.0%」）。短く深いランプの急さが、建てる前にわかります。
-- 傾斜地にも設置できます。ランプ方向と横方向の地面の勾配を設定すると、擁壁・笠石・ポータル天蓋と脇の土手がその勾配に沿い、下り側で浮き上がりません。カーソルの下の地面の勾配を測って、同じ単位で配置カーソルの下に出します（「地面の勾配: 縦断 +6.0%、横断 -4.0%」）。
+- 傾斜地にも設置できます。ランプ方向と横方向の地面の勾配を設定すると、擁壁・笠石・ポータル天蓋と脇の土手がその勾配に沿い、下り側で浮き上がりません。カーソルの下の地面の勾配を測って、同じ単位で配置カーソルの下に出します（「地面の勾配: 縦断 +6.0%、横断 -4.0%」）。2つの設定が自動（初期設定）のときは、カーソルを動かすあいだ、その勾配が設定に入ります。行の終わりに、建てる勾配が出ます（「（自動: 縦断 +6.0%、横断 -4.0%）」）。
 
 ### 設置のしかた
 
@@ -462,8 +474,8 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | トラム線路 | なし／両方／右／左。手前の平らな道路・下り坂・底のトンネルに、同じ車線でトラムの線路を通します。両方：各方向の外側の車線（バニラのトラム線路付きの道路と同じ。一方通行の高速道路では外側の車線）。右・左：トンネルを向いて、その側の車線だけ（一方通行の高速道路では、車の進む向きに見て）。どの車線になるかは「通行区分」で決まります。歩道のある道路では、ゲームが手前の平らな道路の両方向の外側の車線に線路を付けるので、建設の直後に MOD が手前の道路を敷き直し、選んだ側の車線だけに線路を残します（手前の道路は建設後ふつうの道路です）。ゲームが敷き直しを断ったときは両方向に付いたままになり、要らない側の線路は道路のツールで外せます | なし |
 | 架線 | あり／なし。トラムの線路の上の架線。なしでは、架線の要らないトラムだけが走れます。線路がないときは効きません | あり |
 | 勾配カーブ | ゆるい・なだらか・標準・急・非常に急。下り坂の形 | 標準 |
-| 地面の縦断勾配 | −20〜+20%、1% 刻み。トンネルへ向かって上る地面が＋（下る地面は−） | 0% |
-| 地面の横断勾配 | −20〜+20%、1% 刻み。トンネルを向いて右側が高いと＋（左側が高いと−） | 0% |
+| 地面の縦断勾配 | −20〜+20%、1% 刻み、自動（いちばん最後の選択肢）。トンネルへ向かって上る地面が＋（下る地面は−）。自動では、配置カーソルの下の地面の勾配を 0.1% 刻みで使います（読めない所では 0%） | 自動 |
+| 地面の横断勾配 | −20〜+20%、1% 刻み、自動（いちばん最後の選択肢）。トンネルを向いて右側が高いと＋（左側が高いと−）。自動は縦断と同じ | 自動 |
 
 道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります。
 
@@ -471,7 +483,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 
 標準での最大勾配は、およそ 1.5 × 深さ ÷ 長さ です（深さ 16 m・長さ 100 m で 24%）。ゲームは 40% より急な道路を受け付けません。自動の長さはその内に収まります（平らな地面で 1本のときに測った値です。2本・3本並べたときと傾斜地でも同じ表を使いますが、そこでは測っていません）。100 m でも受け付けられなかった所（急で 24 m 以上、非常に急で 22 m 以上、2車線高速道路のゆるいで 20 m 以上）では、自動の長さは 100 m を超え、最大 118 m になります。自動（最大 25%）は、同じ式を 25% で解いた長さで、66 m（ゆるい・13 m）から 188 m（非常に急・25 m）です。自動の長さの方が長い所では、自動の長さを使います。どちらの自動も、設置したときに長さが決まり、設置したランプの長さは後から変わりません。ゆるい・なだらかは直線に近く、両端にわずかな勾配の段差があります。急・非常に急は両端を長く平らに保ち、中央を急にします。
 
-傾斜地では、配置カーソルの下の「地面の勾配」の2つの値を、2つの地面の勾配の設定にそのまま入れます。擁壁・笠石・ポータル天蓋がその勾配に沿い、天蓋の脇と先の地面もその勾配に合わせて土手を作ります。ポータルの位置は、その勾配から（ポータル天蓋の低い側の端で）測ったトンネルの上の土の厚さで決まります。道路そのものは接続先の道路と同じ高さで水平のままなので、勾配を入れたときは手前の道路にも接続点から擁壁と笠石が付き、その間の地面を道路の高さまで削るか盛ります。ランプの深さで潜りきれないほど急な下り坂では、下り坂全体が切り通しのままになり、ポータル天蓋と、坑口から 30 m 先までのトンネルの上の地面は、底のトンネルより上に保たれます（天蓋が短いときは、その先を板のない盛土にします）。擁壁・笠石・土手は掘割の始まりから天蓋まで盛土として上がっていきます（急な坂ほど大きな盛土になるので、そういう地面には長いか深いランプが向いています）。
+傾斜地では、2つの地面の勾配の設定を自動のままにします。配置カーソルを動かすあいだ、カーソルの下の地面の勾配が設定に入り、「地面の勾配」の行の終わりに、建てる勾配が出ます（「（自動: 縦断 +6.0%、横断 -4.0%）」）。地面を測るのはカーソルの位置なので、ランプが道路に吸い付いたときは、行の初めの値（吸い付いた位置で読んだ値）と自動の値がずれることがあります。そのときは勾配を手で選ぶか、2つがそろう所までカーソルを動かしてください。読めない所（カーソルが地図の外）では、自動は平ら（0%）で建てます。設置したランプは、建てたときの勾配のままです。擁壁・笠石・ポータル天蓋がその勾配に沿い、天蓋の脇と先の地面もその勾配に合わせて土手を作ります。ポータルの位置は、その勾配から（ポータル天蓋の低い側の端で）測ったトンネルの上の土の厚さで決まります。道路そのものは接続先の道路と同じ高さで水平のままなので、勾配を入れたときは手前の道路にも接続点から擁壁と笠石が付き、その間の地面を道路の高さまで削るか盛ります。ランプの深さで潜りきれないほど急な下り坂では、下り坂全体が切り通しのままになり、ポータル天蓋と、坑口から 30 m 先までのトンネルの上の地面は、底のトンネルより上に保たれます（天蓋が短いときは、その先を板のない盛土にします）。擁壁・笠石・土手は掘割の始まりから天蓋まで盛土として上がっていきます（急な坂ほど大きな盛土になるので、そういう地面には長いか深いランプが向いています）。
 
 ポータル天蓋は坑口の 6 m 手前から始まり、「ポータル天蓋の長さ」だけ延びて、トンネルの天井の上の土がいちばん薄い入口近くを覆います。天蓋の脇の土手と、天蓋の下に保つ地面も、天蓋の端で終わります。底のトンネルの長さ（地下トンネル長）は、天蓋の長さによらず変わりません（1.0.0 の天蓋は、いつも全体 36 m、坑口から 30 m 先まででした）。
 
@@ -495,7 +507,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
   - 1車線の側道は、道路のメニューにも **側道（片側歩道の一方通行）** としてあります（「街道（小）」の並び、バニラの一方通行の後）。交通の向きに引くと歩道は右になり、右側通行では掘割のどちら側でも外側になります。側道と同じく、左側（歩道の無い側）には建物が建ちません。
   - 傾斜地（地面の勾配のどちらかが 0% でない）では、手前の道路の両脇にも接続点から擁壁と笠石が立ち、接続点からの S 字の通り道をふさぎます。分かれ目は接続点より手前で引くか、手前の道路を撤去してから引いてください。
   - 入口 6 の側道は 2 車線です。メニューの側道は 1 車線なので、ふつうの道路でつないでください。
-- 傾斜地：全幅のランプと同じ2つの地面の勾配の設定を使います。擁壁・笠石・ポータル天蓋・土手が全幅のランプと同じく沿い、側道も沿います。下り坂の地面では、擁壁の脇の土手が勾配の面より高くなるので、側道はそこでは土手の高さに合わせて 5 m ごとに折れます。中央の道は接続先の道路と同じ高さのままです。
+- 傾斜地：全幅のランプと同じ2つの地面の勾配の設定を使います（初期設定の自動も同じく、カーソルの下の地面を測ります）。擁壁・笠石・ポータル天蓋・土手が全幅のランプと同じく沿い、側道も沿います。下り坂の地面では、擁壁の脇の土手が勾配の面より高くなるので、側道はそこでは土手の高さに合わせて 5 m ごとに折れます。中央の道は接続先の道路と同じ高さのままです。
 - 配置カーソルの下に、全幅のランプと同じく最大勾配と測った地面の勾配を出します。
 
 側道の中心線の、中心線からの距離（笠石の外の縁＋側道の幅の半分）：
@@ -522,8 +534,8 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道にはこの設定では付きません。設置した後で、トラム線路ツールで敷きます | なし |
 | 架線 | あり／なし（全幅のランプと同じ） | あり |
 | 勾配カーブ | ゆるい・なだらか・標準・急・非常に急 | 標準 |
-| 地面の縦断勾配 | −20〜+20%、1% 刻み | 0% |
-| 地面の横断勾配 | −20〜+20%、1% 刻み | 0% |
+| 地面の縦断勾配 | −20〜+20%、1% 刻み、自動 | 自動 |
+| 地面の横断勾配 | −20〜+20%、1% 刻み、自動 | 自動 |
 
 トラム線路・架線・中央の道は、全幅のランプと同じく、設置した後でも変えられます。中央の道は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。狭めたときは、擁壁の脇に空いた地面を笠石の脇から側道の高さまでならし、擁壁・笠石・壁高欄は、手前の道路との継ぎ目から 3 m 奥で始まります。側道にぶつかる道を選んだときは、中央の道は設置したときのままです。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません。傾斜地では、手前の道路の脇の擁壁も設置したときの位置のままです。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
 

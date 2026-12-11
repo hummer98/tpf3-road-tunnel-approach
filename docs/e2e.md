@@ -181,30 +181,137 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 自動の長さがすでに 25% 以下の所（道 4・曲率 Shallow・深さ 13〜20 m など、単体テストの
 計算で 520 通り中 17 件）は、2 つの自動が同じ長さになる。仕様どおり（自動より短くしない）。
 
-## 地面の勾配の自動（見送り、1.5.0）
+## 地面の勾配の自動（Unreleased）
 
-`rtr_ground_along` / `rtr_ground_across` を、設置する場所の地面から自動で決める
-機能は、測った値を建設物の形（`updateFn`）に届かせる方法が確定していないので、
-入れていない。分かっていること:
+`rtr_ground_along` / `rtr_ground_across` のスライダーの最後の段「Auto」「自動」
+（初期設定）。値の形は `content/road_tunnel_ramp/ground_auto.lua`:
 
-- 地面は、40456 では提案のスクリプト（`rtr_proposal.script.lua` の `groundLine`。
-  自分の Lua の状態）で、吸い付いた後の `transf` と `api.engine.terrain` から読めて、
-  勾配の行に出している【ソース】。ただしこの状態から GUI やゲームスクリプトへ値を
-  渡す道は見つかっていない（GUI が入れた値はこの状態から見えなかった。pier spike
-  e2e 2026-12-04【計測】）。
-- `updateFn` は位置を受け取らず、地形の高さも読めない（TF3ナレッジ
-  construction.md の updateFn の行【他者の計測】）。
-- GUI の状態では `api.gui.mouse.getTerrainPosition()` でマウスの下の点は読めるが、
-  坂の原点と向きは道の端に吸い付いた後に C++ の中で決まり、GUI の Lua からは
-  見えない（construction_react_util.tl の ConstructionBuilder【ソース】）。
+- 1000 = 自動で、まだ測っていない（`updateFn` は 0% で建てる）。
+- 1000 + 勾配（0.1% 刻み、±20% で切る）= 自動で測った値（1003.7 = +3.7%、996 = −4%）。
+- 500 以上を自動と読む（`BAND`）。表の段は −20〜20 と 1000 だけ。スライダーは
+  いちばん近い段（1000 = 自動）を出したままになる【推測】。
 
-e2e で見れば決まること（どれか 1 つが通れば作れる）:
+流れ:
 
-| 見ること | 通ったときの作り |
+1. ランプか中央のランプの建設の道具を持つと、GUI の状態
+   （`content/gui/rtr_grade.script.lua` の `watchGround`）が、0.25 秒ごとの
+   `react.onStepTimer` で `ground_auto.step` を呼ぶ。
+2. `step` は `api.gui.mouse.getTerrainPosition()` の点を原点、
+   `builder.rotation` を向きとして、地面の高さ（`getBaseHeightAt`、無ければ
+   `getHeightAt`）から勾配の行と同じ当てはめ（`grade.lua` の `groundAt`）で
+   縦断・横断を測る。
+3. 自動の段のキーだけ、値が 0.1% 以上変わったときに `changeParam` で 1000 + 勾配を
+   書く。書いた値が 3 回続けて読み戻せないときは送るのをやめ、理由に
+   `not kept` を残す（手で段を選び直すと数え直す）。
+4. 配置カーソルの下の「地面の勾配」の行は、吸い付いた後の位置で測った地面の後ろに、
+   params が持つ値（建てる勾配）を「(Auto: along +6.0%, across -4.0%)」と足す。
+5. 設置したランプの params には測った値（1003.7 など）が残り、建て直しても
+   同じ勾配のまま。建設メニューの記憶は 500 以上を 1000 に戻して覚える
+   （別の場所で前の勾配を使わない）。
+
+### 読み方（読むだけ）
+
+GUI の状態の `eval` で、最後の 1 回の記録を読む（測った値が変わったときだけ
+GUI のセーブデータ `road_tunnel_ramp.ground` に書き、guiUpdate の
+`rtr_menu_memory.script.lua` が 30 フレームごとに `mirror` へ写す）:
+
+```sh
+python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ctl.py \
+  --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua").mirror'
+```
+
+| 項目 | 意味 |
 |---|---|
-| ゲームスクリプトの `handleEvent`（印の建て直しを送る状態）で `api.engine.terrain.getHeightAt` が値を返すか | 印の建て直しのときに地面を測り、`rtr_ground_*` を書いて建て直す（設置の見本は 0% のまま、建て直しで形が変わる） |
-| GUI の `changeParam(index, 1003.5)` のような、表に無い値が `updateFn` にそのまま届くか・スライダーの表示がどうなるか | GUI が地面を測って params に入れる（吸い付いた後の原点が GUI から読めることも要る） |
-| 40456 の提案のスクリプトの状態から、GUI かゲームスクリプトへ値を渡す道（共有の表・イベント）があるか | 提案のスクリプトの測った値を GUI に渡し、GUI が params に入れる |
+| `auto` | 自動の段のキーの数（0〜2） |
+| `x`, `y` | 測った点（マウスの下の地面） |
+| `angle` | 向き（`builder.rotation`、ラジアン） |
+| `along`, `across` | 測った勾配（%） |
+| `sentAlong`, `sentAcross` | 最後に `changeParam` で書いた値（1003.7 など。書いた後の記録にも残る） |
+| `steps`, `sends` | 記録を書いた回数と、送った回数の合計（道具を持ち直すとゲームの起動からの数のまま） |
+| `reason` | 送らなかった理由（下）。送れたときは無い |
+| `error` | セーブデータが読めなかったときの文 |
+
+`reason`:
+
+| 値 | 意味 |
+|---|---|
+| `not auto` | 2 つとも数の段（自動でない） |
+| `no terrain position` | マウスが地図の上に無い（UI の上・地図の外） |
+| `position failed: …` / `height failed: …` | API がエラーを出した |
+| `no rotation` | `builder.rotation` が読めない |
+| `height unreadable` | 高さが数でない |
+| `not kept: <キー> read back … after 3 sends of …` | GUI の `changeParam` が表に無い値を受けず、段の値に戻した（下の「後ろの手」） |
+| `changeParam failed: …` | `changeParam` がエラーを出した |
+
+ログ（どれも 1 回だけ。`grep -F '[road_tunnel_ramp] ground auto'`）:
+`ground auto: cannot load`、`ground auto: step failed`、`ground auto: <フックのエラー>`、
+`ground auto: read port could not start`、提案のスクリプトの `cannot load …ground_auto.lua`。
+
+### (A) 手動ゲーム内確認
+
+e2e でできない理由: 建設の道具を持つのも、カーソルを地図の上で動かすのも、
+`build-tool`（aom-probe だけ）とクリックが要る。(B) が通れば (A) は要らない。
+
+1. 斜面のある地図を読み込む（山の斜面か川岸。台帳 ~/tf3_research/aom_testmaps/LEDGER.md の傾斜地のセーブ）。
+2. 道路のメニューから Road Tunnel Ramp（全幅）を選ぶ。建設メニューの 2 つの地面の勾配が
+   「自動」になっていること（英語では「Auto」）。ツールチップに自動の説明があること。
+3. 斜面の上でカーソルをゆっくり動かす。配置カーソルの下の行が
+   「地面の勾配: 縦断 +x%、横断 +y%（自動: 縦断 +x%、横断 +y%）」になり、
+   止めて 1 秒以内に 2 組の値がそろうこと（道路に吸い付いていない所で）。
+4. そのまま設置する。擁壁・笠石・ポータル天蓋が斜面に沿い、下り側で浮かないこと。
+   同じ場所に縦断・横断を 0% にして建てたときより、地面とのずれが小さいこと。
+5. 設置したランプの設定ウィンドウを開く。地面の勾配のスライダーの表示が何か
+   （「自動」のままか、ほかの段か）を見る。建て直し（道路の種類を変える）でも形が変わらないこと。
+6. 地面の勾配の片方を 5% にして動かし、もう片方だけ値が変わること。
+7. 道路の端に吸い付かせて、2 組の値がずれるか（ずれる量）を見る。
+8. 中央のランプで 2〜4 を繰り返す。
+9. その間の eval（上の 1 行）を 2〜3 回打ち、`reason` が無く、`sends` が増え、
+   `along` / `across` が行の値と合うこと。
+
+### (B) aom-probe の e2e（build-tool）
+
+試験用の地図（傾斜地）で、aom-probe が占有のゲームで行う:
+
+1. `tf3ctl build-tool --res road_tunnel_ramp/ramp.con --menu road`（`--template` は
+   メニューの札の番号。要らなければ付けない）で道具を持つ。
+2. `pointer 0.5,0.5` → 3 秒待つ → eval で `mirror` を読む。
+   合格: `auto = 2`、`reason` が無い、`sentAlong` / `sentAcross` が 1000 ± 20 の中で
+   `1000 + along`・`1000 + across` を 0.1 に丸めた値。
+3. `pointer` を斜面の別の点（0.4,0.5 と 0.6,0.5 など）に動かし、同じく読む。
+   合格: 点ごとに `x`, `y`, `along`, `across` が変わり、`sends` が増える。
+4. `frame --out <png>` で配置カーソルの下の行に「(Auto: …)」が出て、`along` / `across`
+   と同じ数であること。
+5. 平らな所で `pointer` → 読む。`along`, `across` が 0 に近く、`sentAlong` が 1000 前後。
+6. 地図の外か UI の上で `pointer` → 読む。`reason = "no terrain position"`。
+7. 中央のランプ（`road_tunnel_ramp/median.con`）で 2〜4。
+8. `build-tool --close`。
+
+結果で決めること:
+
+| 見たもの | 決めること |
+|---|---|
+| `reason` に `not kept` が出る | GUI の `changeParam` が表に無い値を受けない。後ろの手（0.1% 刻みの表）に切り替える |
+| 2 と 4 が合う | このまま出す |
+| `angle` が置いた向きとずれる・吸い付くと 2 組の値が大きくずれる | 吸い付きの扱いを考え直す（ゲームスクリプトの印の建て直しで測る案） |
+| 設置したランプの勾配が `sentAlong` と違う（`placed_read.lua` の params、建設物の `params.rtr_ground_along`） | 設置の命令が params を写していない。後ろの手 |
+
+### 後ろの手（0.1% 刻みの表）
+
+`changeParam` が表に無い値を受けないときは、スライダーの表を −20.0〜+20.0% の
+0.1% 刻み（401 段）＋自動にし、測った値はいちばん近い段の番号で送る。
+変えるのは `ground_auto.lua` の `encode` / `decode`（と `ramp.con.lua` / `median.con.lua`
+の表を作る行）だけで、測る所・送る所・記録はそのまま。手で選ぶスライダーが細かく
+なりすぎるのが欠点（段送りで 1% 動かすのに 10 回）。
+
+### ゲームでは未確認のこと（【推測】）
+
+| こと | 読むもの |
+|---|---|
+| GUI の `changeParam` が表に無い値（1003.7）をそのまま params に残す（建設の命令で送った表に無い値は `updateFn` に届いた【計測、rta150】） | `reason` に `not kept` が無いこと |
+| マウスの下の点が、建設物の原点（吸い付いていないとき） | (B) の 2 と 4 |
+| `builder.rotation` が置く向き（`−toRadians(回転)`【ソース】construction_react_util） | `angle` と、置いた後の建設物の `transf` |
+| `react.onStepTimer` が、建設の道具の描画ごとに登録し直しても 0.25 秒ごとに 1 回動く | `steps` の増え方（1 秒に 4 前後） |
+| 自動のスライダーが測った値（1003.7）を受けた後も「自動」を出す | (A) の 2 と 5、`frame` |
 
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 
