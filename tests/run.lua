@@ -6,6 +6,13 @@
 local root = (arg and arg[0] or "tests/run.lua"):match("^(.*)/tests/[^/]*$") or "."
 
 local failures, passes = 0, 0
+
+-- The GUI hook tests count their own log lines; ground_auto's diagnostic
+-- lines (M.diag, M.diagNote, "ground auto diag:") have their own tests.
+local function keepNonDiag(logs, m)
+	if not tostring(m):find("ground auto diag: ", 1, true) then logs[#logs + 1] = m end
+end
+
 local function test(name, fn)
 	local ok, err = pcall(fn)
 	if ok then
@@ -1392,7 +1399,7 @@ local function loadGradeHook(constructions, params, apiTable)
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end,
-		debugPrint = function(m) logs[#logs + 1] = m end,
+		debugPrint = function(m) keepNonDiag(logs, m) end,
 		_ = function(k)
 			if k == "rtr_grade_label" then return "最大勾配" end
 			if k == "rtr_ground_line" then return "地面の勾配: 縦断 {along}、横断 {across}" end
@@ -1493,7 +1500,7 @@ local function scriptEnv(opts)
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end or nil,
-		debugPrint = (not opts.silent) and function(m) logs[#logs + 1] = m end or nil,
+		debugPrint = (not opts.silent) and function(m) keepNonDiag(logs, m) end or nil,
 		print = (not opts.silent) and print or nil,
 		_ = function(k)
 			if k == "rtr_grade_label" then return "最大勾配" end
@@ -1575,7 +1582,7 @@ local function gradeHookFor()
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end,
-		debugPrint = function(m) logs[#logs + 1] = m end,
+		debugPrint = function(m) keepNonDiag(logs, m) end,
 		_ = function(k) return k end,
 		api = fakeApi(function() return 100 end),
 	}, { __index = function(_, k) if k ~= "data" then return _G[k] end end, __newindex = function(t, k, v)
@@ -8617,7 +8624,7 @@ test("menu memory: the GUI hook passes getActionParams' 5th and 8th arguments as
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end,
-		debugPrint = function(m) logs[#logs + 1] = m end,
+		debugPrint = function(m) keepNonDiag(logs, m) end,
 		_ = function(k) return k end,
 		api = api,
 	}, { __index = function(_, k) if k ~= "data" then return _G[k] end end, __newindex = function(t, k, v)
@@ -9068,6 +9075,233 @@ do
 		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "keys missing: no tail")
 	end)
 
+	-- The log lines that are not ground_auto's diagnostic lines (M.diag).
+	local function nonDiag(logs)
+		local out = {}
+		for _, m in ipairs(logs) do
+			if not tostring(m):find(groundAuto.DIAG_PREFIX, 1, true) then out[#out + 1] = m end
+		end
+		return out
+	end
+
+	-- The diagnostic lines (M.diag): what a hover needs to tell (a)
+	-- changeParam throwing, (b) the menu not keeping the value, (c) the step
+	-- not seeing Auto, (d) a call refused as restricted, printed only when
+	-- the state changes and stopped at DIAG_MAX.
+	test("ground auto diag: a line on a state change only, the cursor's moves alone make none", function()
+		local g = freshGroundAuto()
+		local lines = {}
+		local out = function(l) lines[#lines + 1] = l end
+		local w = groundWindow(1000, 1000)
+		local line = g.diag(g.step(ctx({ w })), nil, out)
+		eq(#lines, 1); eq(lines[1], line)
+		assert(line:find("^%[road_tunnel_ramp%] ground auto diag: #1 auto=2 reason=%- paramsErr=%- write=ok "), line)
+		-- the measurement, the send, its return, the read-back right after
+		local wantAlong, wantAcross = planeSlopes(0.05, -0.03, 0)
+		assert(line:find("ground along=" .. string.format("%.6g", wantAlong), 1, true), line)
+		assert(line:find("across=" .. string.format("%.6g", wantAcross), 1, true), line)
+		assert(line:find("along: kind=tracking win=1 of=1 findErr=- descErr=- idx=7 isAuto=y", 1, true), line)
+		assert(line:find("values sent=2 calloutErr=- | along: send=y ret=nil curIsTarget=n backIsTarget=y resends=0 value=1000 cp=- cur=1000 back="
+			.. string.format("%.6g", g.encode(wantAlong)), 1, true), line)
+		assert(line:find("write=ok restricted= ", 1, true), line)
+		-- the same ground (nothing sent), the cursor moving over ground that
+		-- rounds the same, and over ground with a new target each step: the
+		-- key is tracking all along, no line
+		eq(g.diag(g.step(ctx({ w })), nil, out), nil)
+		for i = 1, 20 do
+			eq(g.diag(g.step(ctx({ w }, { position = function() return 100 + i * 1e-4, 200 end })), nil, out), nil)
+		end
+		for i = 1, 30 do
+			eq(g.diag(g.step(ctx({ w }, { heightAt = plane(0.01 + 0.002 * i, -0.01 - 0.001 * i) })), nil, out), nil)
+		end
+		eq(#lines, 1, "a moving cursor alone makes no lines")
+		-- off the map: a line
+		g.diag(g.step(ctx({ w }, { position = function() return nil end })), nil, out)
+		eq(#lines, 2); assert(lines[2]:find("reason=no terrain position", 1, true), lines[2])
+	end)
+
+	test("ground auto diag: a slow cursor over rolling ground (sends on some steps, per key) makes no lines", function()
+		local g = freshGroundAuto()
+		local lines = {}
+		local out = function(l) lines[#lines + 1] = l end
+		local w = groundWindow(1000, 1000)
+		local rolling = function(x, y) return 20 * math.sin(x / 40) + 15 * math.cos(y / 50) end
+		local sends = 0
+		for t = 1, 120 do
+			local rec = g.step(ctx({ w }, { heightAt = rolling, position = function() return 100 + t * 0.5, 200 + t * 0.3 end }))
+			sends = sends + (rec.sent or 0)
+			g.diag(rec, nil, out)
+		end
+		assert(sends > 10 and sends < 240, "some steps send, some do not: " .. sends)
+		eq(#lines, 1, tostring(lines[2]))
+	end)
+
+	test("ground auto diag: at most DIAG_MAX lines, then one stop line and silence", function()
+		local g = freshGroundAuto()
+		local lines = {}
+		local out = function(l) lines[#lines + 1] = l end
+		local w = groundWindow(1000, 1000)
+		-- on and off the map in turn: every step is a change
+		for i = 1, 100 do
+			local pos = i % 2 == 0 and function() return nil end or nil
+			g.diag(g.step(ctx({ w }, { position = pos })), nil, out)
+		end
+		eq(#lines, g.DIAG_MAX + 1)
+		eq(lines[#lines], g.DIAG_PREFIX .. "stopped after " .. g.DIAG_MAX .. " lines")
+		assert(lines[g.DIAG_MAX]:find("#" .. g.DIAG_MAX .. " ", 1, true), lines[g.DIAG_MAX])
+		eq(g.diag({ auto = 0, reason = "something new" }, "x", out), nil, "stopped")
+		eq(#lines, g.DIAG_MAX + 1)
+		g.resetDiag()
+		g.diag({ auto = 0 }, nil, out)
+		eq(#lines, g.DIAG_MAX + 2, "a reset starts again")
+		-- no out, no rec: nothing, no error
+		eq(g.diag(nil, nil, out), nil); eq(g.diag({}, nil, nil), nil)
+		-- an out that throws does not throw out
+		g.resetDiag()
+		eq(type(g.diag({ auto = 1 }, nil, function() error("no print") end)), "string")
+	end)
+
+	test("ground auto diag: the lines tell (a) changeParam failing, (b) not kept, (c) not Auto, (d) restricted calls", function()
+		local g = freshGroundAuto()
+		local lines = {}
+		local out = function(l) lines[#lines + 1] = l end
+		-- (a) changeParam throws "API is currently restricted"
+		local wa = groundWindow(1000, 1000)
+		wa.changeParam = function() error("API is currently restricted") end
+		local l = g.diag(g.step(ctx({ wa })), nil, out)
+		assert(l:find("reason=changeParam failed: ", 1, true), l)
+		assert(l:find("restricted=rtr_ground_along.changeParam,rtr_ground_across.changeParam ", 1, true), l)
+		assert(l:find("along: kind=callFailed ", 1, true) and l:find("callErr=", 1, true), l)
+		assert(l:find("send=y ret=- curIsTarget=n backIsTarget=n ", 1, true) and l:find("back=1000 ", 1, true), l)
+		-- (b) the menu does not keep it, as the engine would show it:
+		-- changeParam writes the field getParamByKey reads, so the read-back
+		-- right after equals the target; the value is gone by the next step
+		-- (cur back at 1000, resends counting), then given up
+		g.reset(); g.resetDiag(); lines = {}
+		local wb = groundWindow(1000, 1000)
+		for _ = 1, 6 do
+			g.diag(g.step(ctx({ wb })), nil, out)
+			wb.defs.rtr_ground_along.value, wb.defs.rtr_ground_across.value = 1000, 1000
+		end
+		assert(lines[1]:find("along: kind=tracking ", 1, true), lines[1])
+		assert(lines[1]:find("along: send=y ret=nil curIsTarget=n backIsTarget=y resends=0 ", 1, true), lines[1])
+		assert(lines[2]:find("along: kind=missed ", 1, true), lines[2])
+		assert(lines[2]:find("along: send=y ret=nil curIsTarget=n backIsTarget=y resends=1 value=1000 cp=- cur=1000 ", 1, true), lines[2])
+		assert(lines[#lines]:find("reason=not kept: ", 1, true) and lines[#lines]:find("along: kind=gaveUp ", 1, true), lines[#lines])
+		eq(#lines, 3, "tracking, missed, given up")
+		-- changeParam returning early (no params, index past the end): the
+		-- read-back right after is still 1000
+		g.reset(); g.resetDiag(); lines = {}
+		local wb2 = groundWindow(1000, 1000, { keep = false })
+		g.diag(g.step(ctx({ wb2 })), nil, out)
+		assert(lines[1]:find("along: kind=backOff ", 1, true) and lines[1]:find("send=y ret=nil curIsTarget=n backIsTarget=n ", 1, true), lines[1])
+		-- (c) not Auto: the value the menu gives, and the option list
+		g.reset(); g.resetDiag(); lines = {}
+		local wc = groundWindow(41, 41)
+		local get = wc.getParamByKey
+		wc.getParamByKey = function(k)
+			local i = get(k)
+			if i then i.param = { key = k, numbers = { -20, 0, 20, 1000 }, uiType = "SLIDER" } end
+			return i
+		end
+		wc.getCurrentParams = function() return { rtr_ground_along = 1000, rtr_ground_across = 1000 } end
+		l = g.diag(g.step(ctx({ wc })), nil, out)
+		assert(l:find("auto=0 reason=not auto ", 1, true), l)
+		assert(l:find("along: kind=hand win=1 of=1 findErr=- descErr=- idx=7 isAuto=n n=4 last=1000 ui=SLIDER cpAuto=y ", 1, true), l)
+		assert(l:find("value=41 cp=1000 ", 1, true), l)
+		-- (c) no window has the key, one threw
+		g.resetDiag()
+		l = g.diag(g.step(ctx({ { getParamByKey = function() error("API is currently restricted") end } })), nil, out)
+		assert(l:find("along: kind=none win=- of=1 findErr=", 1, true), l)
+		assert(l:find("restricted=rtr_ground_along.getParamByKey,", 1, true), l)
+		-- (d) the position, the height and the save data write refused
+		g.resetDiag()
+		local wd = groundWindow(1000, 1000)
+		l = g.diag(g.step(ctx({ wd }, { position = function() error("API is currently restricted") end })), nil, out)
+		assert(l:find("restricted=getTerrainPosition ", 1, true), l)
+		l = g.diag(g.step(ctx({ wd }, { heightAt = function() error("API is currently restricted") end })), nil, out)
+		assert(l:find("restricted=terrain height ", 1, true), l)
+		local st = memStore(nil); st.setFails = true
+		local rec = g.step(ctx({ wd }))
+		local ok, err = g.record(rec, st, nil)
+		eq(ok, false); assert(err:find("restricted"), err)
+		l = g.diag(rec, err, out)
+		assert(l:find("write=failed: ", 1, true) and l:find("restricted=setGuiSaveData ", 1, true), l)
+		-- the read-back after the send failing is named too
+		g.reset(); g.resetDiag()
+		local we = groundWindow(1000, 1000)
+		local n = 0
+		local get2 = we.getParamByKey
+		we.getParamByKey = function(k)
+			n = n + 1
+			if n > 2 then error("API is currently restricted") end
+			return get2(k)
+		end
+		l = g.diag(g.step(ctx({ we })), nil, out)
+		assert(l:find("rtr_ground_along.getParamByKey(after send)", 1, true), l)
+		-- rampParams and the callout suppress failing (set by the GUI side)
+		g.resetDiag()
+		l = g.diag({ auto = 2, paramsErr = "API is currently restricted", calloutErr = "API is currently restricted" }, nil, out)
+		assert(l:find("restricted=rampParams ", 1, true), l)
+		-- the suppress runs on a sending step only: shown, not compared
+		assert(l:find("values sent=- calloutErr=API is currently restricted ", 1, true), l)
+		eq(g.diag({ auto = 2, paramsErr = "API is currently restricted" }, nil, out), nil)
+	end)
+
+	test("ground auto diag: notes from the GUI side share the cap; the timer's note has its own last line", function()
+		local g = freshGroundAuto()
+		local lines = {}
+		local out = function(l) lines[#lines + 1] = l end
+		eq(g.diagNote("step skipped: action=n grade=y", out), g.DIAG_PREFIX .. "#1 note step skipped: action=n grade=y")
+		eq(g.diagNote("step skipped: action=n grade=y", out), nil, "the same again: no line")
+		-- the timer set again and again between steps: one line, and the
+		-- step's line is not printed again either
+		g.diagNote("timer set: windows=2", out, "timer")
+		g.diag({ auto = 2, sent = 0 }, nil, out)
+		for _ = 1, 10 do
+			g.diagNote("timer set: windows=2", out, "timer")
+			g.diag({ auto = 2, sent = 0 }, nil, out)
+		end
+		eq(#lines, 3)
+		eq(g.diagNote("timer set: windows=1", out, "timer"), g.DIAG_PREFIX .. "#4 note timer set: windows=1")
+		eq(g.diagNote(nil, nil), nil)
+		-- the cap counts the notes too
+		for i = 1, 100 do g.diagNote("n" .. i, out) end
+		eq(#lines, g.DIAG_MAX + 1)
+		eq(lines[#lines], g.DIAG_PREFIX .. "stopped after " .. g.DIAG_MAX .. " lines")
+	end)
+
+	test("ground auto diag: once stopped, the step skips the read-only describe", function()
+		local g = freshGroundAuto()
+		local w = groundWindow(1000, 1000)
+		local cpCalls = 0
+		w.getCurrentParams = function() cpCalls = cpCalls + 1; return {} end
+		g.step(ctx({ w }))
+		eq(cpCalls, 2)
+		g.diagState.stopped = true
+		local rec = g.step(ctx({ w }))
+		eq(cpCalls, 2, "no getCurrentParams once stopped")
+		eq(rec.sent, 0); eq(rec.auto, 2)
+		g.resetDiag()
+	end)
+
+	test("ground auto diag: the step sends the same values, as many times, with or without the lines", function()
+		local function run(withDiag)
+			local g = freshGroundAuto()
+			local w = groundWindow(1000, 1000, { keep = false })
+			local reasons = {}
+			for i = 1, 8 do
+				local r = g.step(ctx({ w }, { heightAt = plane(0.01 * i, 0.002 * i) }))
+				if withDiag then g.diag(r, nil, function() end) end
+				reasons[#reasons + 1] = tostring(r.reason) .. "/" .. tostring(r.sent)
+			end
+			return w.calls, reasons
+		end
+		local c1, r1 = run(false)
+		local c2, r2 = run(true)
+		deepEq(c1, c2, "calls"); deepEq(r1, r2, "reasons")
+	end)
+
 	-- rtr_grade.script.lua in an env with a menu, a mouse and terrain; the
 	-- action the test hands in is the one getActionParams gives.
 	local function groundHook(h, mouseAt)
@@ -9161,7 +9395,9 @@ do
 		local calls = #hk.side.calls
 		timers[1].fn(); timers[2].fn()
 		eq(#hk.side.calls, calls, "nothing written after the tool changed")
-		eq(#hk.logs, 0, tostring(hk.logs[1]))
+		local other = nonDiag(hk.logs)
+		eq(#other, 0, tostring(other[1]))
+		assert(#hk.logs > 0 and #hk.logs < #timers * 10, "the diagnostic lines: some, on a change only")
 	end)
 
 	-- The sliders' initial 0% (the user, 2026-12-11): a fresh menu is not on
@@ -9197,8 +9433,23 @@ do
 			eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong), con .. " along measured")
 			eq(hk.side.defs.rtr_ground_across.value, 0, con .. " across stays 0%")
 			eq(hk.saved[groundAuto.SAVE_KEY].auto, 1, con .. " one key on Auto")
-			eq(#hk.logs, 0, tostring(hk.logs[1]))
+			local other = nonDiag(hk.logs)
+			eq(#other, 0, tostring(other[1]))
 		end
+	end)
+
+	test("ground auto diag: the GUI side says the timer was set and why a timer's step did not run", function()
+		local hk = groundHook(plane(0.05, -0.03, 0), { 100, 200 })
+		hk.run("road_tunnel_ramp/ramp.con", 0)
+		assert(hk.logs[1]:find("note timer set: windows=", 1, true), tostring(hk.logs[1]))
+		-- another tool: the ramp's timer fires with no action
+		hk.run("street/other.con", 0)
+		hk.env.fakeReact.timers[1].fn()
+		local last = hk.logs[#hk.logs]
+		assert(last:find("note step skipped: action=n grade=y", 1, true), last)
+		local n = #hk.logs
+		hk.env.fakeReact.timers[1].fn()
+		eq(#hk.logs, n, "the same skip again: no line")
 	end)
 
 	test("ground auto: the initial 0% builds level ground with no Auto tail, in both constructions", function()
@@ -9260,7 +9511,11 @@ do
 		hk2.run("road_tunnel_ramp/ramp.con", 0)
 		hk2.env.fakeReact.timers[1].fn()
 		assert(hk2.saved[groundAuto.SAVE_KEY].reason:find("^height failed"), hk2.saved[groundAuto.SAVE_KEY].reason)
-		eq(#hk2.logs, 0)
+		eq(#nonDiag(hk2.logs), 0)
+		-- and in the diagnostic lines: the timer set, then the step's
+		eq(#hk2.logs, 2)
+		assert(hk2.logs[1]:find("note timer set: windows=", 1, true), hk2.logs[1])
+		assert(hk2.logs[2]:find("reason=height failed: ", 1, true), hk2.logs[2])
 	end)
 
 	test("ground auto: the guiUpdate script mirrors the ground record next to the menu memory", function()

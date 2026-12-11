@@ -252,6 +252,29 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 `ground auto: cannot load`、`ground auto: step failed`、`ground auto: <フックのエラー>`、
 `ground auto: read port could not start`、提案のスクリプトの `cannot load …ground_auto.lua`。
 
+診断の行（`grep -F 'ground auto diag:'`。原因の切り分け用、`ground_auto.lua` の `M.diag`・`M.diagNote`）:
+状態が前の行と変わったときだけ 1 行、`note timer set` / `note step skipped` も含めて 40 行で
+`stopped after 40 lines` を出して止まる（ゲームを起動し直すと数え直し）。
+比べる状態は、カーソルを動かしても変わらないものだけ（auto・reason・restricted・write と、キーごとの
+`kind`・窓・Auto か・選択肢・エラー文）。その歩で送ったか・`curIsTarget`・`backIsTarget`・`resends`・
+数（value・cp・cur・back・target、測った勾配・位置）・`calloutErr` は `values` 以降に出すだけで、
+カーソルを動かすだけでは行は出ない。
+`kind`: `tracking`（追従している）／`missed`（前に送った値が次の歩で消えていた）／`gaveUp`（3 回で
+あきらめた）／`callFailed`（changeParam が例外）／`backOff`（送った直後に別の値を読んだ = changeParam が
+何もせずに戻った）／`hand`（Auto でない）／`none`（どの窓にもキーが無い）。
+読み方:
+- `kind=callFailed`・`reason=changeParam failed:`・`callErr=` → (a) changeParam の例外
+- `kind=missed` → `kind=gaveUp`・`reason=not kept:` → (b) メニューが値を保たない。
+  送った直後の `backIsTarget` は保たれたかの証拠にならない（changeParam は getParamByKey が読む欄を
+  その場で書く）。保たれたかは次の歩の `cur`（`kind=missed`）で見る
+- `auto=0 reason=not auto` と `kind=hand`・`n=`・`last=`・`cpAuto=`、または `kind=none`・`findErr=`
+  → (c) step が自動を見ていない。窓に getCurrentParams があるのに `cp=-` なら、そのキーはアクションに渡っていない（Hidden）
+- `restricted=<呼び出し>`（getTerrainPosition・terrain height・<key>.changeParam・rampParams・
+  setGuiSaveData など）と `write=failed:` → (d) その呼び出しが断られた。callout の抑止の失敗は
+  `values` の `calloutErr=`
+- `note timer set` が出て step の行が 1 行も出ない → タイマーが発火していない。
+  `note step skipped: action=n|grade=n` → タイマーは動いているが step が走っていない
+
 ### (A) 手動ゲーム内確認
 
 e2e でできない理由: 建設の道具を持つのも、カーソルを地図の上で動かすのも、

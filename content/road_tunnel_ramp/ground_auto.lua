@@ -110,18 +110,57 @@ local resends = {}
 local lastSent = {}
 M.state = { resends = resends, lastSent = lastSent }
 
+-- The diagnostic lines' state (M.diag, below); the step reads stopped
+-- only, to skip describe once the lines have stopped.
+local diagState = { lines = 0, key = nil, stopped = false }
+
 function M.reset()
 	for k in pairs(resends) do resends[k] = nil end
 	for k in pairs(lastSent) do lastSent[k] = nil end
 end
 
--- The first window that has key: its api and getParamByKey's info.
+-- The first window that has key: its api and getParamByKey's info. For the
+-- diagnostic lines (M.diag) also which window it was and the last error a
+-- window threw; which window is returned does not depend on them.
 local function findParam(apis, key)
-	for _, a in ipairs(apis or {}) do
+	local lastErr
+	for i, a in ipairs(apis or {}) do
 		local ok, info = pcall(function() return a.getParamByKey(key) end)
-		if ok and type(info) == "table" and info.index ~= nil then return a, info end
+		if ok and type(info) == "table" and info.index ~= nil then return a, info, i, lastErr end
+		if not ok then lastErr = tostring(info) end
 	end
-	return nil
+	return nil, nil, nil, lastErr
+end
+
+-- Read-only facts about key in the menu, for the diagnostic lines only:
+-- what getParamByKey gave (index, value, the option list's size and last
+-- number, the ui type) and what getCurrentParams (the values the action
+-- gets) holds for key. In pcall: a field the engine type lacks may throw.
+local function describe(a, info, win, err, windows)
+	local d = { win = win, err = err, windows = windows }
+	if not a then return d end
+	d.index, d.value = info.index, info.value
+	d.isAuto = M.isAuto(info.value)
+	pcall(function()
+		local prm = info.param
+		if prm == nil then return end
+		if type(prm.numbers) == "table" then
+			d.n = #prm.numbers
+			d.last = prm.numbers[#prm.numbers]
+		end
+		d.ui = tostring(prm.uiType)
+	end)
+	local okC, cp = pcall(function()
+		if a.getCurrentParams == nil then return nil end
+		return a.getCurrentParams()
+	end)
+	if okC and type(cp) == "table" then
+		local okK, v = pcall(function() return cp[info.param.key] end)
+		d.cp = okK and v or nil
+	elseif not okC then
+		d.cpErr = tostring(cp)
+	end
+	return d
 end
 
 -- One measurement. ctx:
@@ -135,10 +174,19 @@ end
 -- Returns the record for the read port: the keys on Auto, the measured
 -- slopes, the point, the values sent, and why nothing was sent (reason).
 function M.step(ctx)
-	local rec = { reason = nil }
+	-- rec.diag: per key, what the diagnostic lines show (M.diag); nothing
+	-- in the step reads it back
+	local rec = { reason = nil, diag = {} }
 	local auto = {}
+	local windows = type(ctx.apis) == "table" and #ctx.apis or 0
 	for _, key in ipairs(M.KEYS) do
-		local a, info = findParam(ctx.apis, key)
+		local a, info, win, err = findParam(ctx.apis, key)
+		if diagState.stopped then
+			rec.diag[key] = {}
+		else
+			local okD, d = pcall(describe, a, info, win, err, windows)
+			rec.diag[key] = okD and d or { describeErr = tostring(d) }
+		end
 		if a and M.isAuto(info.value) then
 			auto[#auto + 1] = { key = key, api = a, info = info, current = tonumber(info.value) }
 		elseif a then
@@ -181,6 +229,8 @@ function M.step(ctx)
 	local sent = 0
 	for _, e in ipairs(auto) do
 		local target = M.encode(measured[e.key])
+		local d = rec.diag[e.key]
+		d.cur, d.target = e.current, target
 		-- did the menu keep what was sent last? (not counted on once given up)
 		local prev = lastSent[e.key]
 		if prev ~= nil and (resends[e.key] or 0) < M.MAX_RESENDS then
@@ -197,7 +247,23 @@ function M.step(ctx)
 				rec.reason = string.format("not kept: %s read back %s after %d sends of %s",
 					e.key, tostring(e.current), resends[e.key], tostring(prev))
 			else
-				local okC, err = pcall(function() e.api.changeParam(e.info.index, target) end)
+				local okC, err = pcall(function() return e.api.changeParam(e.info.index, target) end)
+				-- diagnostic only: the send, its result, and what the menu
+				-- holds right after it (getParamByKey again, read-only).
+				-- changeParam writes currentParams[index].value in place and
+				-- getParamByKey reads that same field (construction.tl,
+				-- 40460), so back = target unless changeParam returned early
+				-- (no params, index past the end). Whether the menu KEPT the
+				-- value shows on the next step's cur, not here.
+				d.sentNow = true
+				if okC then d.ret = tostring(err) else d.callErr = tostring(err) end
+				if not diagState.stopped then
+					local okB, back = pcall(function()
+						local i2 = e.api.getParamByKey(e.key)
+						return type(i2) == "table" and i2.value or nil
+					end)
+					if okB then d.back = back else d.backErr = tostring(back) end
+				end
 				if okC then
 					sent = sent + 1
 					resends[e.key] = resends[e.key] or 0
@@ -208,9 +274,175 @@ function M.step(ctx)
 				end
 			end
 		end
+		d.resends = resends[e.key]
 	end
 	rec.sent = sent
 	return rec
+end
+
+------------------------------------------------------------------------
+-- Diagnostic lines (stdout.txt): why Auto does not reach the placed ramp
+-- is not known yet (changeParam throwing, the menu not keeping the value,
+-- the step not seeing Auto, the engine refusing a call as restricted), and
+-- the read port's setGuiSaveData is refused in the step timer. One line
+-- when a step's state differs from the last line's, at most DIAG_MAX lines
+-- (the step runs four times a second: printing each would flood the log).
+-- The cursor's point and the measured slopes change with every move, so
+-- they are shown but do not make a line by themselves.
+------------------------------------------------------------------------
+
+M.DIAG_MAX = 40
+M.DIAG_PREFIX = "[road_tunnel_ramp] ground auto diag: "
+M.diagState = diagState
+
+function M.resetDiag()
+	diagState.lines, diagState.key, diagState.timerKey, diagState.stopped = 0, nil, nil, false
+end
+
+local function fmt(v)
+	if v == nil then return "-" end
+	if type(v) == "number" then
+		if v == math.floor(v) and math.abs(v) < 1e15 then return string.format("%d", v) end
+		return string.format("%.6g", v)
+	end
+	if type(v) == "boolean" then return v and "y" or "n" end
+	return (tostring(v):gsub("[\r\n]+", " "))
+end
+
+-- Which calls the engine refused as restricted ("API is currently
+-- restricted"), by name, from the errors the step and the write carry.
+local function restrictedCalls(rec, writeErr)
+	local out = {}
+	local function check(name, err)
+		if type(err) == "string" and err:find("restricted", 1, true) then out[#out + 1] = name end
+	end
+	local reason = type(rec.reason) == "string" and rec.reason or ""
+	if reason:find("^position failed: ") then check("getTerrainPosition", reason) end
+	if reason:find("^height failed: ") then check("terrain height", reason) end
+	for _, key in ipairs(M.KEYS) do
+		local d = type(rec.diag) == "table" and rec.diag[key] or {}
+		check(key .. ".getParamByKey", d.err)
+		check(key .. ".getCurrentParams", d.cpErr)
+		check(key .. ".changeParam", d.callErr)
+		check(key .. ".getParamByKey(after send)", d.backErr)
+	end
+	check("rampParams", rec.paramsErr)
+	check("setGuiSaveData", writeErr)
+	return table.concat(out, ",")
+end
+
+local function near(a, b)
+	a, b = tonumber(a), tonumber(b)
+	if a == nil or b == nil then return nil end
+	return math.abs(a - b) < 1e-6
+end
+
+-- The per-key fields of a line (field in rec.diag[key], label). The state
+-- (what makes a new line) has only what a moving cursor does not change:
+-- which window, Auto or not, the option list, the errors and the key's
+-- kind (see kindOf). Whether this step sent, cur / back against the
+-- target and the numbers (value, cp, cur, back, target) are shown but not
+-- compared: over real ground the rounded target matches the menu on one
+-- step and not on the next, per key, and comparing those would spend the
+-- line cap in seconds.
+local STATE_FIELDS = {
+	{ "kind", "kind" }, { "win", "win" }, { "windows", "of" }, { "err", "findErr" }, { "describeErr", "descErr" },
+	{ "index", "idx" }, { "isAuto", "isAuto" }, { "n", "n" }, { "last", "last" },
+	{ "ui", "ui" }, { "cpAuto", "cpAuto" }, { "cpErr", "cpErr" },
+	{ "callErr", "callErr" }, { "backErr", "backErr" },
+}
+local SHOWN_FIELDS = {
+	{ "sentNow", "send" }, { "ret", "ret" }, { "curIsTarget", "curIsTarget" }, { "backIsTarget", "backIsTarget" },
+	{ "resends", "resends" }, { "value", "value" }, { "cp", "cp" }, { "cur", "cur" }, { "back", "back" }, { "target", "target" },
+}
+
+-- What a key is doing, in words that hold while the cursor moves:
+-- none (no window has it), hand (not on Auto), gaveUp (MAX_RESENDS sends
+-- not kept), missed (the last send was not kept), callFailed (changeParam
+-- threw on this step), backOff (right after a
+-- send the menu read something else: changeParam returned early), tracking.
+local function kindOf(d)
+	if d.win == nil then return "none" end
+	if d.isAuto == false then return "hand" end
+	local r = tonumber(d.resends) or 0
+	if r >= M.MAX_RESENDS then return "gaveUp" end
+	if r >= 1 then return "missed" end
+	if d.callErr ~= nil then return "callFailed" end
+	if d.sentNow and d.back ~= nil and not near(d.back, d.target) then return "backOff" end
+	return "tracking"
+end
+
+local function fieldsPart(d, fields)
+	local parts = {}
+	for _, f in ipairs(fields) do parts[#parts + 1] = f[2] .. "=" .. fmt(d[f[1]]) end
+	return table.concat(parts, " ")
+end
+
+-- d with the derived kinds (a copy: rec.diag stays as the step left it)
+local function withKinds(d)
+	local k = {}
+	for name, v in pairs(d) do k[name] = v end
+	if d.cp ~= nil then k.cpAuto = M.isAuto(d.cp) end
+	k.curIsTarget = near(d.cur, d.target)
+	k.backIsTarget = near(d.back, d.target)
+	k.kind = kindOf(d)
+	return k
+end
+
+-- One numbered line, then the stop line at the cap.
+local function emit(text, out)
+	diagState.lines = diagState.lines + 1
+	local line = M.DIAG_PREFIX .. "#" .. diagState.lines .. " " .. text
+	pcall(out, line)
+	if diagState.lines >= M.DIAG_MAX then
+		diagState.stopped = true
+		pcall(out, M.DIAG_PREFIX .. "stopped after " .. M.DIAG_MAX .. " lines")
+	end
+	return line
+end
+
+-- rec: a step's result; writeErr: the save data write's error (nil when
+-- it worked or was not tried); out: fn(line). Prints one line when the
+-- state differs from the last line's; returns the line, or nil.
+function M.diag(rec, writeErr, out)
+	if type(rec) ~= "table" or type(out) ~= "function" or diagState.stopped then return nil end
+	local diag = type(rec.diag) == "table" and rec.diag or {}
+	-- reason "not kept: … read back <n> …" carries numbers too, but only
+	-- once the sends have stopped (MAX_RESENDS), so it does not follow the cursor
+	local head = string.format("auto=%s reason=%s paramsErr=%s write=%s restricted=%s",
+		fmt(rec.auto), fmt(rec.reason), fmt(rec.paramsErr),
+		writeErr and ("failed: " .. fmt(writeErr)) or "ok", fmt(restrictedCalls(rec, writeErr)))
+	local body, values = {}, {}
+	for _, key in ipairs(M.KEYS) do
+		local short = key:gsub("^rtr_ground_", "")
+		local d = withKinds(diag[key] or {})
+		body[#body + 1] = short .. ": " .. fieldsPart(d, STATE_FIELDS)
+		values[#values + 1] = short .. ": " .. fieldsPart(d, SHOWN_FIELDS)
+	end
+	local stateKey = head .. " | " .. table.concat(body, " | ")
+	if stateKey == diagState.key then return nil end
+	diagState.key = stateKey
+	-- shown only: this step's sends and numbers (the callout suppress runs
+	-- on a sending step only, so its error is here too)
+	local shown = string.format("values sent=%s calloutErr=%s | %s | ground along=%s across=%s at x=%s y=%s angle=%s sentAlong=%s sentAcross=%s",
+		fmt(rec.sent), fmt(rec.calloutErr), table.concat(values, " | "),
+		fmt(rec.along), fmt(rec.across), fmt(rec.x), fmt(rec.y), fmt(rec.angle),
+		fmt(rec.sentAlong), fmt(rec.sentAcross))
+	return emit(stateKey .. " | " .. shown, out)
+end
+
+-- A line from the GUI side, with the same cap and on a change only.
+-- slot nil: about the step (not running: no ramp action, no grade module),
+-- compared with the step's lines. slot "timer": the timer being set, which
+-- getActionParams repeats while the step runs, so it has its own last
+-- line (sharing the step's would print both again on every repeat).
+function M.diagNote(text, out, slot)
+	if type(out) ~= "function" or diagState.stopped then return nil end
+	local field = slot == "timer" and "timerKey" or "key"
+	local stateKey = "note " .. fmt(text)
+	if stateKey == diagState[field] then return nil end
+	diagState[field] = stateKey
+	return emit(stateKey, out)
 end
 
 ------------------------------------------------------------------------
@@ -259,7 +491,8 @@ M.last = last
 -- The write carries the latest x, y, angle, along, across, steps and sends
 -- too, so the mirror shows them as they were at the last write (the step
 -- runs in the menu's Lua state, the mirror in guiUpdate's: only the save
--- data goes between them). Returns true when written.
+-- data goes between them). Returns true when written; false and the
+-- error when the write threw.
 function M.record(rec, store, report)
 	counts.steps = counts.steps + 1
 	counts.sends = counts.sends + (tonumber(rec.sent) or 0)
@@ -275,7 +508,8 @@ function M.record(rec, store, report)
 	local ok, err = pcall(store.set, r)
 	if not ok then
 		if report then report("groundset", "ground auto: writing the save data failed: " .. tostring(err)) end
-		return false
+		-- the error too, for the diagnostic line (M.diag)
+		return false, tostring(err)
 	end
 	for k in pairs(written) do written[k] = nil end
 	for k, v in pairs(r) do written[k] = v end

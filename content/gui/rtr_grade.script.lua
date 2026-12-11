@@ -157,10 +157,25 @@ local function terrainHeight(x, y)
 	return fn(api.type.Vec2f.new(x, y))
 end
 
+-- Where the diagnostic lines go: as proposal.report prints (debugPrint in
+-- the GUI states), but every line, not once per key.
+local function diagOut(line)
+	local out = debugPrint or print
+	if type(out) == "function" then pcall(out, line) end
+end
+
 local function measure()
 	local c = current
 	local ga, grade = getGroundAuto(), getGrade()
-	if not (c and ga and grade) then return end
+	if not (c and ga and grade) then
+		-- the step does not run: say which part is missing (no ground_auto
+		-- = the groundload report already printed, nothing to print with)
+		if ga then
+			pcall(ga.diagNote, string.format("step skipped: action=%s grade=%s",
+				c and "y" or "n", grade and "y" or "n"), diagOut)
+		end
+		return
+	end
 	local okP, params = pcall(proposal.rampParams, c.builder, grade)
 	local rec = ga.step({
 		apis = c.apis,
@@ -175,11 +190,21 @@ local function measure()
 	-- second (construction.tl changeParam, 40459): a picked option shows it,
 	-- a timer's send must not flash it while the cursor moves. Suppressing
 	-- after the send is what changeParam itself fires for Toolbar sliders.
+	-- the diagnostic lines show a failed rampParams (the step then samples
+	-- with defaults) and a failed suppress
+	if not okP then rec.paramsErr = tostring(params) end
 	if (tonumber(rec.sent) or 0) > 0 then
 		local okR, react = pcall(ug_require, "::/gui/main/react.lua")
-		if okR and react then pcall(react.fireEvent, nil, "constructionSetSuppressCallout", true) end
+		if okR and react then
+			local okF, errF = pcall(react.fireEvent, nil, "constructionSetSuppressCallout", true)
+			if not okF then rec.calloutErr = tostring(errF) end
+		elseif not okR then
+			rec.calloutErr = tostring(react)
+		end
 	end
-	ga.record(rec, ga.gameStore(), proposal.report)
+	local _, writeErr = ga.record(rec, ga.gameStore(), proposal.report)
+	-- the diagnostic lines (ground_auto.lua M.diag): on a change only, capped
+	pcall(ga.diag, rec, writeErr, diagOut)
 end
 local function safeMeasure()
 	local ok, err = pcall(measure)
@@ -195,6 +220,9 @@ local function watchGround(builder, sideRef, bottomRef)
 	current = { builder = builder, apis = apis }
 	local react = ug_require "::/gui/main/react.lua"
 	react.onStepTimer(safeMeasure, MEASURE_EVERY)
+	-- the diagnostic lines: the timer was asked for (on a change of the
+	-- windows found only; a timer that never fires shows as no line after)
+	pcall(getGroundAuto().diagNote, "timer set: windows=" .. #apis, diagOut, "timer")
 end
 
 local function install()
