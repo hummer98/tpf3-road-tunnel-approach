@@ -75,7 +75,7 @@ M.TARGET_COUNT, M.TARGET_DEFAULT = 5, 3
 M.FORM_CURVATURE = 3
 -- The longest Auto length: ramps up to 400m were built before 1.4 and are
 -- still read (ramp_geometry.lengthOf's clamp); the menu's deepest, gentlest
--- case asks for 1.5 * 25 / 0.10 = 375m.
+-- case asks for 1.5 * 25 / 0.10 = 375m, 376m in 2m steps.
 M.AUTO_MAX = 400
 
 -- Which menu placed p. Ramps placed before 1.5 hold rtr_curvature (every
