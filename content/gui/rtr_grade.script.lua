@@ -103,6 +103,100 @@ local function remember(builder, sideRef, bottomRef)
 	mem.onAction(kind, apis, mem.gameStore(), proposal.report)
 end
 
+-- The ground slopes' Auto (road_tunnel_ramp/ground_auto.lua): while a
+-- ramp or median action is made, a react step timer measures the ground
+-- under the cursor and writes it into the menu. getActionParams runs inside
+-- the construction menu's action recipe (construction.tl actionFn), where a
+-- recipe may register a step timer (react.lua onStepTimer asserts it is
+-- called in one; the menu's own recipe, construction.tl, registers one in
+-- each of its renders, so a timer per render is the engine's usual use).
+-- The timer reads `current`, the last action's context, so a timer from an
+-- earlier render measures for the action now shown. All in pcall: nothing
+-- may throw into getActionParams.
+local MEASURE_EVERY = 0.25  -- s: the cursor's ground, a few times a second
+local groundAuto, current
+local function getGroundAuto()
+	if groundAuto == nil then
+		local ok, g = pcall(require, "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua")
+		groundAuto = ok and type(g) == "table" and g or false
+		if not groundAuto then proposal.report("groundload", "ground auto: cannot load: " .. tostring(g)) end
+	end
+	return groundAuto or nil
+end
+
+local gradeModule
+local function getGrade()
+	if gradeModule == nil then
+		local ok, g = pcall(require, "road_tunnel_ramp::/road_tunnel_ramp/grade.lua")
+		gradeModule = ok and type(g) == "table" and g.groundAt and g or false
+	end
+	return gradeModule or nil
+end
+
+-- The construction's rotation: the builder's (radians, construction_react_util
+-- getActionParams: -toRadians(rotation param)).
+local function angleOf(builder)
+	local ok, r = pcall(function() return builder.rotation end)
+	if ok and type(r) == "number" then return r end
+	return nil
+end
+
+local function mousePosition()
+	local mouse = api.gui.mouse
+	if not mouse.hasTerrainPosition() then return nil end
+	local pos = mouse.getTerrainPosition()
+	return pos.x, pos.y
+end
+
+-- Base height, as the ground line under the cursor reads it
+-- (rtr_proposal.script.lua heightFn): the preview's own cut must not feed
+-- back into the slope.
+local function terrainHeight(x, y)
+	local terrain = api.engine.terrain
+	local fn = terrain.getBaseHeightAt or terrain.getHeightAt
+	return fn(api.type.Vec2f.new(x, y))
+end
+
+local function measure()
+	local c = current
+	local ga, grade = getGroundAuto(), getGrade()
+	if not (c and ga and grade) then return end
+	local okP, params = pcall(proposal.rampParams, c.builder, grade)
+	local rec = ga.step({
+		apis = c.apis,
+		params = okP and params or {},
+		position = mousePosition,
+		angle = angleOf(c.builder),
+		heightAt = terrainHeight,
+		grade = grade,
+	})
+	-- changeParam on a slider without a location (both ground slopes) fires
+	-- constructionOpenCalloutFromParams, which opens the info callout for a
+	-- second (construction.tl changeParam, 40459): a picked option shows it,
+	-- a timer's send must not flash it while the cursor moves. Suppressing
+	-- after the send is what changeParam itself fires for Toolbar sliders.
+	if (tonumber(rec.sent) or 0) > 0 then
+		local okR, react = pcall(ug_require, "::/gui/main/react.lua")
+		if okR and react then pcall(react.fireEvent, nil, "constructionSetSuppressCallout", true) end
+	end
+	ga.record(rec, ga.gameStore(), proposal.report)
+end
+local function safeMeasure()
+	local ok, err = pcall(measure)
+	if not ok then proposal.report("groundstep", "ground auto: step failed: " .. tostring(err)) end
+end
+
+local function watchGround(builder, sideRef, bottomRef)
+	if not getGroundAuto() then return end
+	local apis = {}
+	local side, bottom = apiOf(sideRef), apiOf(bottomRef)
+	if side then apis[#apis + 1] = side end
+	if bottom then apis[#apis + 1] = bottom end
+	current = { builder = builder, apis = apis }
+	local react = ug_require "::/gui/main/react.lua"
+	react.onStepTimer(safeMeasure, MEASURE_EVERY)
+end
+
 local function install()
 	local cru = ug_require "::/gui/construction/construction_react_util.tl"
 	if cru.__rtrGradeInstalled then return end
@@ -111,9 +205,11 @@ local function install()
 	cru.getActionParams = function(...)
 		local result = originalGetActionParams(...)
 		local action = result and result.constructionActionParams
+		local ramp = false
 		if action and action.constructionBuilder ~= nil then
 			local ok, isRamp = pcall(proposal.isRamp, action.constructionBuilder)
-			if ok and isRamp then
+			ramp = ok and isRamp
+			if ramp then
 				if not wrapped[action] then
 					wrapped[action] = true
 					hook(action)
@@ -122,8 +218,13 @@ local function install()
 				local sideRef, bottomRef = select(5, ...), select(8, ...)
 				local okM, err = pcall(remember, action.constructionBuilder, sideRef, bottomRef)
 				if not okM then proposal.report("memhook", "menu memory: " .. tostring(err)) end
+				local okG, errG = pcall(watchGround, action.constructionBuilder, sideRef, bottomRef)
+				if not okG then proposal.report("groundhook", "ground auto: " .. tostring(errG)) end
 			end
 		end
+		-- another tool: a timer still running from the ramp's render must
+		-- not write into that tool's menu
+		if not ramp then current = nil end
 		return result
 	end
 	cru.__rtrGradeInstalled = true

@@ -33,6 +33,8 @@ local M = {}
 
 -- The Auto lengths (tools/auto_length.py writes it from the measured table).
 local auto = require "road_tunnel_ramp::/road_tunnel_ramp/auto_length.lua"
+-- The ground slope sliders' Auto (its value carries the measured slope).
+local groundAuto = require "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua"
 
 -- The retaining wall's cross-section, per side, measured from the street
 -- template's outer edge (rtr_wall). Every number is the distance out from
@@ -358,6 +360,9 @@ M.autoLengthFor = auto.lengthFor
 -- longer ramp, so P (longer) reaches it, and Auto stays where it was.
 M.AUTO_GENTLE = -1
 
+-- The ground slope sliders' Auto (ground_auto.lua, why its number there).
+M.GROUND_AUTO = groundAuto.AUTO
+
 local function lengthNumber(p)
 	if type(p) ~= "table" then return nil end
 	local v = p[M.OLD_KEYS[M.LENGTH_KEY]]
@@ -507,8 +512,10 @@ function M.spec(cap, p)
 		-- Ground plane (see ground in M.layout): along = % rise toward
 		-- the tunnel, across = % rise to the right when facing it, so
 		-- gy (rise toward local +Y, the left) takes the opposite sign.
-		gx = value(p, "rtr_ground_along", 0, -20, 20) / 100,
-		gy = -value(p, "rtr_ground_across", 0, -20, 20) / 100,
+		-- Auto (ground_auto.lua) carries the slope measured while placing;
+		-- the slopeOf clamp is value()'s (+-20, not a number: 0).
+		gx = groundAuto.slopeOf(p, "rtr_ground_along") / 100,
+		gy = -groundAuto.slopeOf(p, "rtr_ground_across") / 100,
 		tunnelRef = cap.tunnelRef,
 		tunnelHeight = cap.tunnelHeight or 10.55,
 		-- The flat approach handed over as an ordinary street (see the
