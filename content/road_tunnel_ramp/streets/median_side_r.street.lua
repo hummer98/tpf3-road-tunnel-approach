@@ -1,5 +1,5 @@
 -- Street style of the median ramp's side street median_side_r.street_template
--- (6.5m, sidewalk 3m on the right of travel): the base game's town_new.street
+-- (6.5m, sidewalk 1.5m on the right of travel): the base game's town_new.street
 -- (base/content/infrastructure/street.zip, street/town/town_new.street.lua)
 -- with its paths written out, every street asset on the sidewalk's side
 -- only, and town_old's post-top lamp (street_light_eu_a) for its light.
@@ -27,7 +27,9 @@
 -- 0.6m in from the curb (town_old: 2.4 from the outer edge of a 3m
 -- sidewalk), spaced as on town_old (offset 6, distance 12: it is the
 -- shorter lamp); the fireplug and the bin at the outer edge, as on
--- town_new.
+-- town_new. The sidewalk spans 5 to 6.5m from the left edge: the empty
+-- 1.5m band on the wall side (the template says why) comes first, so
+-- the light stands at 5.6 (4.1 on the 3m sidewalk before 2026-12-12).
 function data()
 return {
 	roadType = "STREET",
@@ -120,7 +122,7 @@ return {
 			offset = 6.0,
 			distance = 12.0,
 			prob = 1.0,
-			offsetOrth = 4.1,
+			offsetOrth = 5.6,
 			randRot = false,
 			oneSideOnly = true,
 			alignToElevation = false,

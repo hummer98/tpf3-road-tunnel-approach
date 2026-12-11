@@ -23,10 +23,13 @@ return {
 		},
 		emissions = { noise = 0, pollution = 0, pollutionRadius = 0, radius = 0, },
 		fillGroundTex = "::/infrastructure/street/shared/town_street_fill.gtex",
+		-- sidewalk 1.75 | lane 4 | lane 4 | band 1.75, the same width either side
+		-- of the middle, as median_side_r (which says why).
 		laneConfigs = {
-			{ forward = false, height = 0.15, offset = 0.15, speed = 13.89, transportModes = { "PERSON", "CARGO", }, width = 3.5, },
+			{ forward = false, height = 0.15, offset = 0.15, speed = 13.89, transportModes = { "PERSON", "CARGO", }, width = 1.75, },
 			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { "CAR", "BUS", "TRUCK", "TRAM", }, width = 4, },
 			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { "CAR", "BUS", "TRUCK", }, width = 4, },
+			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { }, width = 1.75, },
 		},
 		maintenanceCost = 15,
 		modifiers = { maxSpeedModifier = 0, noiseModifier = 0, pollutionModifier = 0, },

@@ -3411,6 +3411,81 @@ test("median: median_side_r is in the street menu with the base one-way small st
 	end
 end)
 
+-- The side streets' lanes are symmetric about their middle (2026-12-12,
+-- the user: 「Aにします」): the engine lays a street's node line on the
+-- middle of its laneConfigs' width, so lane 3.5 + sidewalk 3 put the lane
+-- off that line and it and its tram track stepped sideways where the side
+-- street joined another (rta_side_test_1). An empty band on the wall side
+-- evens it out within the same width (24m for entry 4).
+test("median: every side street and its tram copies: lanes symmetric about the middle, the width kept, an empty band by the wall, the sidewalk outside", function()
+	local STREETS = "road_tunnel_ramp::/road_tunnel_ramp/streets/"
+	-- (stem, width, the lanes' widths left to right in the build direction)
+	local cases = {
+		{ "median_side_r", 6.5, { 1.5, 3.5, 1.5 } },
+		{ "median_side_l", 6.5, { 1.5, 3.5, 1.5 } },
+		{ "median_c_side_r", 11.5, { 1.75, 4, 4, 1.75 } },
+		{ "median_c_side_l", 11.5, { 1.75, 4, 4, 1.75 } },
+	}
+	local n = 0
+	for _, c in ipairs(cases) do
+		local stem, W, widths = c[1], c[2], c[3]
+		local right = stem:sub(-2) == "_r"
+		for _, suffix in ipairs({ "", "_tram", "_tram_electrified" }) do
+			local name = stem .. suffix
+			local t = templateOf(STREETS .. name .. ".street_template")
+			local L = t.laneConfigs
+			n = n + 1
+			eq(#L, #widths, name .. ": lane count")
+			near(laneWidth(t), W, 1e-9, name .. ": the width kept")
+			for i = 1, #L do
+				near(L[i].width, widths[i], 1e-9, name .. " lane " .. i .. " width")
+				-- mirrored about the middle
+				near(L[i].width, L[#L + 1 - i].width, 1e-9, name .. " lane " .. i .. ": the same width as its mirror")
+			end
+			-- what lies left of the middle is as wide as what lies right of it
+			local acc, mid = 0, nil
+			for i = 1, #L do
+				if math.abs(acc - W * 0.5) < 1e-9 then mid = i end
+				acc = acc + L[i].width
+			end
+			-- (an odd count has a lane across the middle; it is the middle one)
+			if #L % 2 == 1 then
+				local before = 0
+				for i = 1, (#L - 1) / 2 do before = before + L[i].width end
+				near(before + L[(#L + 1) / 2].width * 0.5, W * 0.5, 1e-9, name .. ": the middle lane on the middle")
+			else
+				eq(mid, #L / 2 + 1, name .. ": a lane boundary on the middle")
+			end
+			-- the wall side (left of travel on _r, right on _l) carries nothing;
+			-- the sidewalk is the other outer lane, the car lanes between
+			local band = right and 1 or #L
+			local sw = right and #L or 1
+			local b = L[band]
+			eq(#b.transportModes, 0, name .. ": the wall side's band carries nothing")
+			eq(b.height, 0, name .. ": the band flat")
+			eq(b.offset, 0, name .. ": the band's offset 0")
+			assert(hasMode(L[sw], "PERSON"), name .. ": the sidewalk on the outer side")
+			eq(L[sw].height, 0.15, name .. ": the sidewalk's height as before")
+			eq(L[sw].offset, right and -0.15 or 0.15, name .. ": the sidewalk's offset as before")
+			for i = 1, #L do
+				if i ~= band and i ~= sw then
+					assert(hasMode(L[i], "CAR") and not hasMode(L[i], "PERSON"), name .. " lane " .. i .. ": a car lane inside")
+					assert(#L[i].transportModes > 0, name .. " lane " .. i .. ": no empty inner lane (\"Sidewalk in inner lane\")")
+				end
+			end
+			-- the tram goes on a car lane only
+			for i = 1, #L do
+				if hasMode(L[i], "TRAM") then
+					assert(hasMode(L[i], "CAR"), name .. " lane " .. i .. ": the track on a car lane")
+				end
+			end
+			-- the decoration still on the wall side (true = left)
+			eq(t.defaultEdgeDecorations[1][2], right, name .. ": no-houses decoration on the band's side")
+		end
+	end
+	eq(n, 12, "four side streets, three kinds each")
+end)
+
 -- The side streets' tram copies (2026-12-08, 案 A: the game's Tram Track
 -- Tool on a side street after the build). Written by
 -- tools/make_tram_templates.py, named and styled as the base game's tram
@@ -3419,7 +3494,9 @@ end)
 test("median: each side street has a tram and an electrified tram copy: its style, lanes, sidewalk and wall-side decoration, the track on the car lane by the sidewalk, hidden", function()
 	local STREETS = "road_tunnel_ramp::/road_tunnel_ramp/streets/"
 	-- (stem, the 1-based lane with the track)
-	local cases = { { "median_side_r", 1 }, { "median_side_l", 2 }, { "median_c_side_r", 2 }, { "median_c_side_l", 2 } }
+	-- (since 2026-12-12 an empty band on the wall side comes before the
+	-- car lanes on _r and after them on _l)
+	local cases = { { "median_side_r", 2 }, { "median_side_l", 2 }, { "median_c_side_r", 3 }, { "median_c_side_l", 2 } }
 	local n = 0
 	for _, c in ipairs(cases) do
 		local stem, track = c[1], c[2]

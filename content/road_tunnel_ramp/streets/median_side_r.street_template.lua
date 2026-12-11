@@ -3,8 +3,10 @@
 -- can be built). laneConfigs run left to right in the build direction
 -- (the game's StreetTemplate type, api/tealdef/api/type.d.tl);
 -- median_geometry.lua picks _l or _r so the sidewalk lands outside
--- (entries 2 and 4). The lane is 3.5m (4.5m before 2026-11-24), 6.5m in all,
--- so the median from a four-lane street is its 24m across (median_geometry).
+-- (entries 2 and 4). The lane is 3.5m (4.5m before 2026-11-24), with an
+-- empty 1.5m band on the wall side and a 1.5m sidewalk (3m, no band, before
+-- 2026-12-12), 6.5m in all, so the median from a four-lane street is its
+-- 24m across (median_geometry).
 -- In the build menu too, as the street the player joins the side streets
 -- with (the user, 2026-11-24: 「側道用の道路をMODで提供します。片側にしか歩道
 -- がない一方通行です。ツールシルエットは流用でOK。」). Only this one: a
@@ -36,9 +38,23 @@ return {
 		},
 		emissions = { noise = 0, pollution = 0, pollutionRadius = 0, radius = 0, },
 		fillGroundTex = "::/infrastructure/street/shared/town_street_fill.gtex",
+		-- Band 1.5 | lane 3.5 | sidewalk 1.5, the same width either side of
+		-- the middle. Why: the engine lays the street's node line on the middle
+		-- of the lanes' total width (a template has no field for a centre), so
+		-- lane 3.5 + sidewalk 3 put the lane 1.5m off that line, and where the
+		-- side street met another street its lane and tram track stepped 1.5m
+		-- sideways [measured, rta_side_test_1 A; a lane's offset moves only its
+		-- path, B and C]. A band that carries nothing (transportModes empty)
+		-- on the wall side lays fine [measured, rta_side_test_1 D]; it is the
+		-- outermost lane, as an empty or PERSON inner lane fails ("Sidewalk in
+		-- inner lane", TF3 knowledge). The width stays 6.5m by taking the band
+		-- off the sidewalk, so the median keeps the four-lane street's 24m (the
+		-- user, 2026-12-12: 「Aにします」「気にしているのは24mを守りたいという
+		-- 点です一番ニーズが多いんです」).
 		laneConfigs = {
+			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { }, width = 1.5, },
 			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { "CAR", "BUS", "TRUCK", }, width = 3.5, },
-			{ forward = true, height = 0.15, offset = -0.15, speed = 13.89, transportModes = { "PERSON", "CARGO", }, width = 3, },
+			{ forward = true, height = 0.15, offset = -0.15, speed = 13.89, transportModes = { "PERSON", "CARGO", }, width = 1.5, },
 		},
 		maintenanceCost = 15,
 		-- with the base one-way small town streets (100 to 140), before
