@@ -173,6 +173,13 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 | 設置の前の長さ | 配置カーソルの下の勾配の行 | 「(Auto, max 25%: 96m)」のように出て、勾配が 25.0% 以下（自動の長さの方が長い所では、その長さと 25% 未満の勾配） |
 | 計算だけ | `eval 'local g = require("road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"); return g.lengthOf({ constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 3 }, 3)'` | 96 |
 | 設置した後の長さ | `tools/e2e/placed_read.lua` の `params_*` には長さが無いので、建設物の `params.constructOpt56` を `eval` で読む | -1 でなく、行に出た長さの数 |
+| スライダーの札 | ランプと中央のランプの建設メニューの長さの段（英語と日本語で 1 回ずつ） | 「Auto (max 25%)」「自動（最大 25%）」と訳されて出る（キーのまま・`{grade}` のままでない）。ツールチップに 2 つの自動の説明が出る |
+| 段送り | 100m で P → 自動 → P → 自動（最大 25%）→ P で動かない → O で自動 → O で 100m | そのとおりに動く |
+| 読み込み（`updateFn` の中の require） | 自動（最大 25%）で設置する。`ramp_geometry.lua` は、この段のときだけ関数の中で `grade.lua` を require する | 落ちない・ログに require のエラーが無い。中央のランプも同じ |
+| いちばん長い坂 | ランプを曲率 Very steep・深さ 25 m・自動（最大 25%）で設置する（188 m。これまでの最長は 118 m） | 設置できる。壁・路面・地形の切り欠きが途中で切れたり浮いたりしない（`frame` の絵で判定） |
+
+自動の長さがすでに 25% 以下の所（道 4・曲率 Shallow・深さ 13〜20 m など、単体テストの
+計算で 520 通り中 17 件）は、2 つの自動が同じ長さになる。仕様どおり（自動より短くしない）。
 
 ## 地面の勾配の自動（見送り、1.5.0）
 

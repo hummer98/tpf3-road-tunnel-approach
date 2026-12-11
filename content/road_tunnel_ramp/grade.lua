@@ -85,10 +85,11 @@ function M.gentleLength(shortest, c, D)
 end
 
 -- The descent's length (m) built from p, as ramp_geometry.lengthOf: Auto
--- (the gentle one: gentleLength over it) is looked up for p.rtr_street (the median's numbers are the ramp's), the
--- ramp's initial 3 when missing. Without ramp_geometry (not loadable in
--- this state) Auto takes the grade formula at LIMIT, up to a whole 2m:
--- the measured lengths' floor, so the line shows no grade over 40%.
+-- (the gentle one: gentleLength over it) is looked up for p.rtr_street
+-- (the median's numbers are the ramp's), the ramp's initial 3 when
+-- missing. Without ramp_geometry (not loadable in this state) Auto
+-- takes the grade formula at LIMIT, up to a whole 2m: the measured
+-- lengths' floor, so the line shows no grade over 40%.
 function M.lengthOf(p)
 	if M.isAuto(p) then
 		local c = value(p, "rtr_curvature", 3, 1, 5)
@@ -124,9 +125,10 @@ function M.formatAutoTail(tail, length)
 	return (tail:gsub("{length}", (string.format("%d", length):gsub("%%", "%%%%"))))
 end
 
--- The gentle Auto's words name the grade it keeps ({grade}, GENTLE_GRADE
--- in whole percent) rather than a word like "gentle", which the slope
--- curvature already uses for one of its shapes; the number stays here.
+-- The gentle Auto's line under the cursor names the grade it keeps
+-- ({grade}, GENTLE_GRADE in whole percent) rather than a word like
+-- "gentle", which the slope curvature already uses for one of its
+-- shapes; the number stays here.
 -- A non-string (a missing translation) comes back as it is.
 function M.formatGentle(template)
 	if type(template) ~= "string" then return template end

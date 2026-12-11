@@ -4,8 +4,6 @@
 -- .con.lua requires its own module the same way, grimes_unterfuehrung
 -- unterfuehrung_simple.con.lua].
 local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
--- The gentle Auto's label names its grade (grade.lua formatGentle).
-local gradeText = require "road_tunnel_ramp::/road_tunnel_ramp/grade.lua"
 
 -- Length and depth sit in the bottom bar (location Toolbar), where the
 -- construction keys step them (ramp_geometry.lua LENGTH_KEY); the step
@@ -38,16 +36,20 @@ end
 
 function data()
 local lengthValues, lengthNumbers = metres(40, 100, 2)
--- Auto after the metres (ramp_geometry.lua AUTO_LENGTH, why there): P past
--- 100m reaches it, O from it goes back to 100m. Its number 0 lies off the metres, but
--- the slider finds an option by the nearest number [source: 40456 gui
--- script_param_util.tl findNumberIndex1], and 0 is exactly its own.
+-- Auto after the metres (ramp_geometry.lua AUTO_LENGTH, why there): P
+-- past 100m reaches it, O from it goes back to 100m. Its number 0 lies
+-- off the metres, but the slider finds an option by the nearest number
+-- [source: 40456 gui script_param_util.tl findNumberIndex1], and 0 is
+-- exactly its own.
 lengthValues[#lengthValues + 1] = _("rtr_length_auto")
 lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_LENGTH
 local autoIndex = #lengthNumbers
 -- Auto gentle after it (ramp_geometry.lua AUTO_GENTLE, why there): P from
 -- Auto reaches it, O from it goes back to Auto. -1 is nearest to itself.
-lengthValues[#lengthValues + 1] = gradeText.formatGentle(_("rtr_length_auto_gentle"))
+-- Its label writes the grade out ("max 25%"): what _() returns in a
+-- .con is not on record, so the label is not edited after it (a test
+-- ties the number to grade.lua GENTLE_GRADE).
+lengthValues[#lengthValues + 1] = _("rtr_length_auto_gentle")
 lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_GENTLE
 -- From ramp_geometry.lua APPROACH_MIN (why there), in 2m steps.
 local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.APPROACH_MAX, 2)

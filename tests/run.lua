@@ -8016,8 +8016,19 @@ test("gentle: both slider labels and the line's tail are in all 13 languages, ja
 		local tail = block:match('"rtr_grade_auto_gentle"%s*:%s*"([^"]*)"')
 		assert(label and label ~= "", lang .. " label")
 		assert(tail and tail:find("{length}", 1, true), lang .. " tail slot")
-		-- the grade by number, not a curvature shape's word (Gentle is one)
-		assert(label:find("{grade}", 1, true) and tail:find("{grade}", 1, true), lang .. " {grade} slot")
+		-- the grade by number, not a curvature shape's word (Gentle is one).
+		-- The slider label writes it out (a .con's _() result is not
+		-- edited), so it must be GENTLE_GRADE; the line fills its slot.
+		local pct = string.format("%d", math.floor(grade.GENTLE_GRADE * 100 + 0.5))
+		assert(not label:find("{grade}", 1, true), lang .. " label has no slot left: " .. label)
+		assert(label:find(pct, 1, true), lang .. " label names " .. pct .. "%: " .. label)
+		assert(tail:find("{grade}", 1, true), lang .. " tail {grade} slot")
+		-- the length tooltip names both Autos and no longer calls Auto the last option
+		local tip = block:match('"rtr_length_tooltip"%s*:%s*"(.-)",\n')
+		assert(tip and tip:find(label, 1, true), lang .. " tooltip names " .. label)
+		for _, stale in ipairs({ "last option", "最後の", "letzte Option", "última opción", "dernière option", "ultima opzione", "마지막", "laatste optie", "ostatnia opcja", "última opção", "последний", "最后一项", "最後一項" }) do
+			assert(not tip:find(stale, 1, true), lang .. " tooltip still says " .. stale)
+		end
 		for _, shape in ipairs({ "shallow", "gentle", "normal", "steep", "very_steep" }) do
 			local word = block:match('"rtr_curvature_' .. shape .. '"%s*:%s*"([^"]*)"')
 			assert(word and not label:find(word, 1, true), lang .. " label uses the curvature word " .. tostring(word))
