@@ -17,7 +17,7 @@ Snap it to the end of a street. It lays a flat approach street, the descent in a
 - Up to three streets side by side (a divided highway or 2+1 with the one-way highways).
 - Tram track: none, both outer lanes, or only the right or left lane, with or without catenary, on the approach, the descent and the tunnel stub alike.
 - Street type, tram track and catenary can be changed after placement: click the placed ramp and use its settings button. Only the ramp itself is rebuilt; the flat approach is an ordinary street once built and keeps its street type; a Tram track change does not lay track there (lay it with the Tram Track Tool). Changing the settings costs nothing.
-- Ramp length 40–100 m or Auto (initially; the shortest length the game accepts for the street, curvature and depth), approach length 4–50 m, underground depth 13–25 m in 1 m steps, slope curvature (five shapes), retaining wall 1.5 m (with a parapet) or 3.4 m, traffic side and direction.
+- Ramp length 40–100 m or Auto (initially; the shortest length the game accepts at every angle for the street, curvature and depth), approach length 4–50 m, underground depth 13–25 m in 1 m steps, slope curvature (five shapes), retaining wall 1.5 m (with a parapet) or 3.4 m, traffic side and direction.
 - Portal cover length 12–24 m (18 m initially; it starts 6 m in front of the portal). The mod setting **Initial portal cover length** picks the value new ramps start on.
 - Ground slope along and across (−20 to +20%): the walls, coping and cover follow sloped ground. The steepest grade of the settings and the measured slope of the ground under the cursor are shown under the build cursor.
 
