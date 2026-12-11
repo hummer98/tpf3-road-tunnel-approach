@@ -201,7 +201,7 @@ worker で、`api.gui.mouse.getTerrainPosition` と `setGuiSaveData` が
 
 1. ランプか中央のランプの建設の道具を持つと、GUI の状態
    （`content/gui/rtr_grade.script.lua`）が、アクションの `getProposalStringsFn` を包む
-   （`watchProposals`。Fn のある 40444 と 40459〜40460。40456〜40458 には Fn が無く【ソース】、
+   （`watchProposals`。Fn のある 40444 と 40459〜40460。40456 には Fn が無く【ソース】（40457・40458 は資料が無く【推測】で同じ）、
    自動は測らず平らに建つ（`groundwatch` が 1 回出ることがある）。返す行は元の Fn のもので、こちらの行は足さない。
    元の Fn が nil なら `{}`）。この Fn は GUI のスレッドで提案ごとに 1 回呼ばれる
    （引数 `(proposal, proposalData, proposalStringsInput, strings, params)`、返した行は
@@ -225,8 +225,9 @@ worker で、`api.gui.mouse.getTerrainPosition` と `setGuiSaveData` が
 6. 設置したランプの params には測った値（1003.7 など）が残り、建て直しても
    同じ勾配のまま。建設メニューの記憶は 500 以上を 1000 に戻して覚える
    （別の場所で前の勾配を使わない）。
-7. ランプでない道具に持ち替えたとき、別のランプの道具（ランプ ↔ 中央のランプ）を初めて持ったときは、
-   最後に測った値を捨てる（次のランプの提案を測るまで送らない）。
+7. ランプでない道具に持ち替えたとき、ランプの種類が変わったとき（ランプ ↔ 中央のランプ）は、
+   最後に測った値を捨てる（次のランプの提案を測るまで送らない）。同じ種類の描き直し
+   （`changeParam` のたびに起きる【ソース】construction.tl 1891、40460）では捨てない。
 
 ### 読み方（読むだけ）
 

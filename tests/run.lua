@@ -9518,15 +9518,22 @@ do
 		hk.run("road_tunnel_ramp/median.con")
 		eq(#react.timers, 2)
 		eq(g.observed(), nil, "the ramp's measurement dropped for the median")
+		-- the same kind rendered anew (changeParam re-renders the action,
+		-- the step's own send among them): the measurement stays
+		hk.show(100, 200, 0.5)
+		hk.run("road_tunnel_ramp/median.con")
+		assert(g.observed() ~= nil, "kept over a re-render of the same kind")
+		hk.tick(3)
+		eq(hk.saved[groundAuto.SAVE_KEY].reason, nil, "no 'none yet' after a re-render")
 		-- another tool: no timer, the ramp's measurement dropped, and a
 		-- running timer no longer writes
 		hk.show(100, 200, 0.5)
 		hk.side.defs.rtr_ground_along.value = 1000
 		hk.run("station/rail/modular.con")
-		eq(#react.timers, 2, "no timer for other constructions")
+		eq(#react.timers, 3, "no timer for other constructions")
 		eq(g.observed(), nil, "the observation cleared")
 		local calls = #hk.side.calls
-		hk.tick(1); hk.tick(2)
+		hk.tick(1); hk.tick(2); hk.tick(3)
 		eq(#hk.side.calls, calls, "nothing written after the tool changed")
 		eq(hk.mouseCalls.n, 0, "the mouse is never read")
 		local other = plainLogs(hk.logs)

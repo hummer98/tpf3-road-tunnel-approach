@@ -219,7 +219,8 @@ end
 -- otherwise queue one each per tick. A join that never runs (react drops
 -- the rest of a batch when one join throws, _reactDoExecuteJoins) would
 -- leave queued set for good and Auto silent: after STALE_TICKS ticks
--- without the join running (about 2 s at MEASURE_EVERY 0.25) it is queued
+-- without the join running (about 2 s at MEASURE_EVERY 0.25 with one
+-- timer; every live render's timer ticks it, so sooner with more) it is queued
 -- again. Ticks, not a clock: os.clock is CPU time on Linux.
 local STALE_TICKS = 8
 local queued = false
@@ -269,6 +270,7 @@ local function install()
 	if cru.__rtrGradeInstalled then return end
 	local originalGetActionParams = cru.getActionParams
 	local wrapped = setmetatable({}, { __mode = "k" })
+	local lastKind
 	cru.getActionParams = function(...)
 		local result = originalGetActionParams(...)
 		local action = result and result.constructionActionParams
@@ -277,11 +279,18 @@ local function install()
 			local ok, isRamp = pcall(proposal.isRamp, action.constructionBuilder)
 			ramp = ok and isRamp
 			if ramp then
+				-- the other kind of ramp (ramp to median or back): the last
+				-- measurement is not this one's. Not on every new action:
+				-- changeParam, the step's own send among them, renders the
+				-- action anew (construction.tl 1891, updateAction, 40460).
+				local okK, kind = pcall(proposal.kind, action.constructionBuilder)
+				kind = okK and kind or nil
+				if kind ~= lastKind then
+					lastKind = kind
+					if groundAuto then pcall(groundAuto.clearObservation) end
+				end
 				if not wrapped[action] then
 					wrapped[action] = true
-					-- a new ramp action (ramp to median, or a new render):
-					-- the last action's measurement is not this one's
-					if groundAuto then pcall(groundAuto.clearObservation) end
 					hook(action)
 					-- after hook: on 40444 this goes around wrapAction's Fn
 					local okW, errW = pcall(watchProposals, action)
@@ -300,6 +309,7 @@ local function install()
 		-- into the next ramp's before that one has its own
 		if not ramp then
 			current = nil
+			lastKind = nil
 			if groundAuto then pcall(groundAuto.clearObservation) end
 		end
 		return result
