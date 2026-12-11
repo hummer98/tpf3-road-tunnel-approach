@@ -108,7 +108,8 @@ end
 -- under the cursor and writes it into the menu. getActionParams runs inside
 -- the construction menu's action recipe (construction.tl actionFn), where a
 -- recipe may register a step timer (react.lua onStepTimer asserts it is
--- called in one; construction.tl registers its own in the same render).
+-- called in one; the menu's own recipe, construction.tl, registers one in
+-- each of its renders, so a timer per render is the engine's usual use).
 -- The timer reads `current`, the last action's context, so a timer from an
 -- earlier render measures for the action now shown. All in pcall: nothing
 -- may throw into getActionParams.
@@ -169,6 +170,15 @@ local function measure()
 		heightAt = terrainHeight,
 		grade = grade,
 	})
+	-- changeParam on a slider without a location (both ground slopes) fires
+	-- constructionOpenCalloutFromParams, which opens the info callout for a
+	-- second (construction.tl changeParam, 40459): a picked option shows it,
+	-- a timer's send must not flash it while the cursor moves. Suppressing
+	-- after the send is what changeParam itself fires for Toolbar sliders.
+	if (tonumber(rec.sent) or 0) > 0 then
+		local okR, react = pcall(ug_require, "::/gui/main/react.lua")
+		if okR and react then pcall(react.fireEvent, nil, "constructionSetSuppressCallout", true) end
+	end
 	ga.record(rec, ga.gameStore(), proposal.report)
 end
 local function safeMeasure()

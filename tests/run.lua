@@ -1290,6 +1290,8 @@ local REACT_NAME = "::/gui/main/react.lua"
 local function newFakeReact()
 	local r = { timers = {} }
 	r.onStepTimer = function(fn, interval) r.timers[#r.timers + 1] = { fn = fn, interval = interval } end
+	r.fired = {}
+	r.fireEvent = function(_, name, value) r.fired[#r.fired + 1] = { name = name, value = value } end
 	return r
 end
 
@@ -8618,7 +8620,7 @@ test("menu memory: the guiUpdate read port copies the save data every 30 frames"
 	setfenv(c, env); c()
 	local script = env.data()
 	for _ = 1, 29 do script.guiUpdate() end
-	eq(mod.mirror, nil, "not yet")
+	eq(mod and mod.mirror, nil, "not yet")
 	script.guiUpdate()
 	eq(mod.mirror.ramp.rtr_runout, 40)
 	eq(mod.mirror.ramp.junk, nil)
@@ -8980,6 +8982,12 @@ do
 		eq(hk.side.defs.rtr_ground_across.value, groundAuto.encode(wantAcross))
 		local rec = hk.saved[groundAuto.SAVE_KEY]
 		eq(rec.sends, 2); eq(rec.x, 100); eq(rec.angle, 0.5)
+		-- the send's info callout is suppressed (changeParam opens it for these sliders)
+		local fired = hk.env.fakeReact.fired
+		eq(#fired, 1); eq(fired[1].name, "constructionSetSuppressCallout"); eq(fired[1].value, true)
+		-- nothing sent (the same ground again): nothing fired
+		timers[1].fn()
+		eq(#fired, 1, "no send, no event")
 		-- the cursor leaves the map: the record says so, the menu keeps the last value
 		mouseAt[1] = nil
 		timers[1].fn()
@@ -9045,6 +9053,32 @@ do
 		for _ = 1, 30 do s.guiUpdate() end
 		eq(g.mirror.reason, "no terrain position")
 		eq(#printed, 0)
+	end)
+
+	test("ground auto: the ground read port runs when the menu memory's cannot load", function()
+		local saved = { [groundAuto.SAVE_KEY] = { reason = "not auto" } }
+		local mods, printed = {}, {}
+		local env
+		env = setmetatable({
+			require = function(name)
+				if name ~= GROUND_AUTO_NAME then error("no such module " .. name) end
+				if not mods[name] then
+					local c = assert(loadfile(root .. "/content/road_tunnel_ramp/ground_auto.lua"))
+					setfenv(c, env)
+					mods[name] = c()
+				end
+				return mods[name]
+			end,
+			print = function(m) printed[#printed + 1] = m end,
+			api = { gui = { game = { getGuiSaveData = function(k) return saved[k] end } } },
+		}, { __index = _G })
+		local c = assert(loadfile(root .. "/content/rtr_menu_memory.script.lua"))
+		setfenv(c, env); c()
+		local s = env.data()
+		for _ = 1, 60 do s.guiUpdate() end
+		eq(mods[GROUND_AUTO_NAME].mirror.reason, "not auto")
+		eq(#printed, 1, "the menu memory's failure, once")
+		assert(printed[1]:find("menu memory: read port could not start", 1, true), printed[1])
 	end)
 end
 

@@ -16,20 +16,20 @@ local groundFailed = false
 local script = {}
 
 function script.guiUpdate()
-	if failed then return end
-	if not memory then
-		local ok, m = pcall(require, "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua")
-		if not ok or type(m) ~= "table" then
-			failed = true
-			pcall(print, "[road_tunnel_ramp] menu memory: read port could not start: " .. tostring(m))
-			return
-		end
-		memory = m
-	end
+	if failed and groundFailed then return end
 	frames = frames + 1
 	if frames < READ_EVERY then return end
 	frames = 0
-	pcall(memory.refreshMirror, memory.gameStore())
+	if not memory and not failed then
+		local ok, m = pcall(require, "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua")
+		if ok and type(m) == "table" then
+			memory = m
+		else
+			failed = true
+			pcall(print, "[road_tunnel_ramp] menu memory: read port could not start: " .. tostring(m))
+		end
+	end
+	if memory then pcall(memory.refreshMirror, memory.gameStore()) end
 	if not ground and not groundFailed then
 		local ok, g = pcall(require, "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua")
 		if ok and type(g) == "table" then
