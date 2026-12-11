@@ -2387,7 +2387,7 @@ test("ground: extreme, out-of-range and odd values stay finite and clamp", funct
 	same({ rtr_ground_along = "x", rtr_ground_across = 0 / 0 }, {}, "non-numbers fall back to 0")
 end)
 
-test("contract: ground slope sliders run -20..+20% in 1% steps, then Auto, the initial setting", function()
+test("contract: ground slope sliders run -20..+20% in 1% steps, then Auto; 0% is the initial setting", function()
 	for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
 		data = false
 		assert(loadfile(root .. "/content/road_tunnel_ramp/" .. file))()
@@ -2405,9 +2405,16 @@ test("contract: ground slope sliders run -20..+20% in 1% steps, then Auto, the i
 			-- Auto last, on ground_auto's number; P past +20% reaches it
 			eq(prm.numbers[42], groundAuto.AUTO, what .. " Auto's number")
 			eq(prm.values[42], "rtr_ground_auto", what .. " Auto's label")
-			eq(prm.defaultIndex, 42, what .. " initial setting Auto")
-			-- unmeasured Auto builds what the old initial 0% did
-			eq(groundAuto.slopeOf({ [key] = prm.numbers[prm.defaultIndex] }, key), 0, what .. " Auto unmeasured = level")
+			-- 0% initially, not Auto (the user, 2026-12-11): Auto measures
+			-- along the cursor's rotation, which can differ from the heading
+			-- a ramp snapped to a street end gets; it works only when picked
+			eq(prm.defaultIndex, 21, what .. " initial setting index")
+			eq(prm.numbers[prm.defaultIndex], 0, what .. " initial setting 0%")
+			eq(prm.values[prm.defaultIndex], "0%", what .. " initial label")
+			eq(groundAuto.isAuto(prm.numbers[prm.defaultIndex]), false, what .. " initial setting is not Auto")
+			eq(groundAuto.slopeOf({ [key] = prm.numbers[prm.defaultIndex] }, key), 0, what .. " initial = level")
+			-- unmeasured Auto builds level ground too
+			eq(groundAuto.slopeOf({ [key] = prm.numbers[42] }, key), 0, what .. " Auto unmeasured = level")
 			-- the slider's nearest option for any measured slope is Auto
 			for _, slope in ipairs({ -20, -0.1, 0, 7.3, 20 }) do
 				local v, best, bestD = groundAuto.encode(slope), nil, nil
@@ -9155,6 +9162,89 @@ do
 		timers[1].fn(); timers[2].fn()
 		eq(#hk.side.calls, calls, "nothing written after the tool changed")
 		eq(#hk.logs, 0, tostring(hk.logs[1]))
+	end)
+
+	-- The sliders' initial 0% (the user, 2026-12-11): a fresh menu is not on
+	-- Auto, so the timer measures nothing and writes nothing into the menu
+	-- until Auto is picked; then it measures as before. Both constructions.
+	test("ground auto: from the initial 0% nothing is measured or sent until Auto is picked", function()
+		for _, con in ipairs({ "road_tunnel_ramp/ramp.con", "road_tunnel_ramp/median.con" }) do
+			local mouseAt = { 100, 200 }
+			local hk = groundHook(plane(0.05, -0.03), mouseAt)
+			local initial = {}
+			for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+				if con:find(file:gsub("%.lua$", ""), 1, true) then
+					local spec = loadData("/content/road_tunnel_ramp/" .. file)
+					for _, prm in ipairs(spec.params) do initial[prm.key] = prm.numbers[prm.defaultIndex] end
+				end
+			end
+			eq(initial.rtr_ground_along, 0, con .. " along initially"); eq(initial.rtr_ground_across, 0, con .. " across initially")
+			hk.side.defs.rtr_ground_along.value = initial.rtr_ground_along
+			hk.side.defs.rtr_ground_across.value = initial.rtr_ground_across
+			hk.run(con, 0.5)
+			local timers = hk.env.fakeReact.timers
+			eq(#timers, 1, con .. " timer")
+			timers[1].fn(); timers[1].fn()
+			eq(#hk.side.calls, 0, con .. ": nothing sent on 0%")
+			eq(hk.side.defs.rtr_ground_along.value, 0); eq(hk.side.defs.rtr_ground_across.value, 0)
+			local rec = hk.saved[groundAuto.SAVE_KEY]
+			eq(rec.reason, "not auto", con .. " reason"); eq(rec.auto, 0); eq(rec.sends, 0)
+			eq(#hk.env.fakeReact.fired, 0, con .. ": no callout suppressed without a send")
+			-- the player picks Auto on the along slider only: only it is measured
+			hk.side.defs.rtr_ground_along.value = groundAuto.AUTO
+			timers[1].fn()
+			local wantAlong = planeSlopes(0.05, -0.03, 0.5)
+			eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong), con .. " along measured")
+			eq(hk.side.defs.rtr_ground_across.value, 0, con .. " across stays 0%")
+			eq(hk.saved[groundAuto.SAVE_KEY].auto, 1, con .. " one key on Auto")
+			eq(#hk.logs, 0, tostring(hk.logs[1]))
+		end
+	end)
+
+	test("ground auto: the initial 0% builds level ground with no Auto tail, in both constructions", function()
+		local function initialOf(file)
+			local p = {}
+			for _, prm in ipairs(loadData("/content/road_tunnel_ramp/" .. file).params) do p[prm.key] = prm.numbers[prm.defaultIndex] end
+			return p
+		end
+		local rp, mp = initialOf("ramp.con.lua"), initialOf("median.con.lua")
+		eq(groundAuto.anyAuto(rp), false, "ramp: no key on Auto"); eq(groundAuto.anyAuto(mp), false, "median: no key on Auto")
+		-- the initial menu builds what explicit 0% builds, and so does unmeasured Auto
+		local ok, why = sameValue(script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = rp.rtr_ground_along, rtr_ground_across = rp.rtr_ground_across })),
+			script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = groundAuto.AUTO, rtr_ground_across = groundAuto.AUTO })), "ramp")
+		assert(ok, why)
+		ok, why = sameValue(median.updateFn(medianCap, { rtr_ground_along = mp.rtr_ground_along, rtr_ground_across = mp.rtr_ground_across }),
+			median.updateFn(medianCap, { rtr_ground_along = groundAuto.AUTO, rtr_ground_across = groundAuto.AUTO }), "median")
+		assert(ok, why)
+		-- the ground line under the cursor has no "(Auto: ...)" tail on the initial menu
+		local m = loadProposal()
+		local base = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3,
+			rtr_ground_along = rp.rtr_ground_along, rtr_ground_across = rp.rtr_ground_across }
+		local out = m.getProposalStrings(rampProposal(nil, base), {})
+		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "initial: no Auto tail")
+	end)
+
+	-- The build menu's memory with the initial 0%: a player who keeps 0%
+	-- gets 0% back, one who picked Auto gets Auto back (not a slope measured
+	-- somewhere else), and a hand-picked slope stays as picked.
+	test("ground auto: the menu memory keeps the initial 0%, Auto and a hand-picked slope apart", function()
+		local v = memory.plainValues({ rtr_ground_along = 0, rtr_ground_across = 0 })
+		eq(v.rtr_ground_along, 0, "0% kept"); eq(v.rtr_ground_across, 0)
+		v = memory.plainValues({ rtr_ground_along = 1000, rtr_ground_across = 0 })
+		eq(v.rtr_ground_along, 1000, "Auto kept as Auto"); eq(v.rtr_ground_across, 0, "the other stays 0%")
+		v = memory.plainValues({ rtr_ground_along = 1004.2, rtr_ground_across = 7 })
+		eq(v.rtr_ground_along, 1000, "measured Auto kept as plain Auto"); eq(v.rtr_ground_across, 7, "hand-picked")
+		-- put back onto the real slider: each lands on its own option
+		for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+			for _, prm in ipairs(loadData("/content/road_tunnel_ramp/" .. file).params) do
+				if memory.GROUND_KEYS[prm.key] then
+					eq(memory.snap(prm.numbers, 0), 0, file .. " " .. prm.key .. " 0% back to 0%")
+					eq(memory.snap(prm.numbers, prm.numbers[prm.defaultIndex]), 0, file .. " initial back to 0%")
+					eq(memory.snap(prm.numbers, 1000), groundAuto.AUTO, file .. " Auto back to Auto")
+					eq(memory.snap(prm.numbers, 7), 7, file .. " 7% back to 7%")
+				end
+			end
+		end
 	end)
 
 	test("ground auto: a failing react or step is reported once and does not break getActionParams", function()

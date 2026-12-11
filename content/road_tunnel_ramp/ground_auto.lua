@@ -17,8 +17,10 @@
 --
 -- When nothing is measured (cursor off the map, height not readable, or the
 -- menu not keeping the value) the param stays AUTO, which builds level
--- ground (0%), the slider's initial setting before Auto: never a slope that
--- was not measured.
+-- ground (0%), the sliders' initial setting: never a slope that was not
+-- measured. Auto is not the initial setting (the user, 2026-12-11): it
+-- measures along the cursor's rotation, which can differ from the heading
+-- the ramp gets when it snaps to a street end, so it works only when picked.
 --
 -- No engine access here (the GUI side passes the menu and the terrain in),
 -- so the tests run it offline. The read port: M.step's record goes to the

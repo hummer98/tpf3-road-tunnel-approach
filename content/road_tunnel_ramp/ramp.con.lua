@@ -61,12 +61,14 @@ local gradeValues, gradeNumbers = percents(-20, 20)
 -- Auto last (ground_auto.lua, why its number there): P past +20% reaches
 -- it. The GUI writes the slope it measures under the cursor into the
 -- param while Auto is chosen; the slider still shows Auto, the nearest
--- option to AUTO + slope. Initial setting: when nothing is measured
--- (or the menu does not keep the value) Auto builds level ground, which
--- the slider started on before.
+-- option to AUTO + slope. When nothing is measured (or the menu does
+-- not keep the value) Auto builds level ground.
+-- Initial setting 0% (level), not Auto (the user, 2026-12-11): Auto
+-- measures along the cursor's rotation, which can differ from the heading
+-- the ramp gets when it snaps to a street end; Auto works only when picked.
+local groundLevelIndex = 21
 gradeValues[#gradeValues + 1] = _("rtr_ground_auto")
 gradeNumbers[#gradeNumbers + 1] = geometry.GROUND_AUTO
-local groundAutoIndex = #gradeNumbers
 local coverValues, coverNumbers = metres(geometry.LID_MIN, geometry.LID_MAX, 1)
 local runoutValues, runoutNumbers = metres(geometry.RUNOUT_MIN, geometry.RUNOUT_MAX, 10)
 return {
@@ -307,7 +309,7 @@ return {
 			uiType = "Slider",
 			values = gradeValues,
 			numbers = gradeNumbers,
-			defaultIndex = groundAutoIndex,
+			defaultIndex = groundLevelIndex,  -- 0%
 		},
 		{
 			key = "rtr_ground_across",
@@ -316,7 +318,7 @@ return {
 			uiType = "Slider",
 			values = gradeValues,
 			numbers = gradeNumbers,
-			defaultIndex = groundAutoIndex,
+			defaultIndex = groundLevelIndex,  -- 0%
 		},
 	},
 	snapping = { rail = false, road = true, water = false },
