@@ -58,8 +58,7 @@ local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.A
 -- it: its params hold the number itself, which updateFn reads as it is.
 local depthValues, depthNumbers = metres(13, 25, 1)
 local gradeValues, gradeNumbers = percents(-20, 20)
--- Auto last (ground_auto.lua, why its number there): P past +20% reaches
--- it. The GUI writes the slope it measures under the cursor into the
+-- Auto last (ground_auto.lua, why its number there). The GUI writes the slope it measures under the cursor into the
 -- param while Auto is chosen; the slider still shows Auto, the nearest
 -- option to AUTO + slope. When nothing is measured (or the menu does
 -- not keep the value) Auto builds level ground.

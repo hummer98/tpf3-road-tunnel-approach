@@ -20,9 +20,10 @@ The first public release is 1.0.0 (`revision` 10000).
   built with. Auto stays the initial option. Both constructions have it.
 - **Ground slope "Auto"**, the last option of the two ground slope sliders
   (both constructions). The initial setting stays 0%; Auto measures only
-  when you pick it: while the build cursor moves, the slope of the ground under it (the fit the "Ground
-  slope" line shows) is written into the two settings in 0.1% steps, so a
-  ramp on a hillside no longer needs the values copied by hand. The line
+  when you pick it: while the build cursor moves, the slope of the ground
+  under it (the fit the "Ground slope" line shows) is written into the two
+  settings in 0.1% steps, so a ramp on a hillside no longer needs the
+  values copied by hand. The line
   ends with the slopes the ramp is built with ("(Auto: along +6.0%, across
   -4.0%)"); where the ground cannot be read, Auto builds level ground (0%).
   A placed ramp keeps the slope it was built with. The build menu's memory
@@ -30,8 +31,6 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ### Changed
 - The ground slope sliders' tooltips explain Auto (all languages).
-- Stepping a ground slope up with the option key (P) now goes from +20% on
-  to Auto, the last option.
 - The length slider's tooltip no longer calls Auto the last option and
   explains both Autos (all languages).
 

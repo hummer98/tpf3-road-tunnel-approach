@@ -129,16 +129,10 @@ step at both ends; Steep and Very steep keep the ends flat for longer and
 steepen the middle.
 
 On sloped ground, pick Auto for the two ground slope settings (they start
-at 0%): while you move the build cursor they take the slope of the ground under it, and the
-"Ground slope" line ends with the values the ramp is built with ("(Auto:
-along +6.0%, across -4.0%)"). The ground is measured where the cursor is;
-when the ramp snaps to a road, the line's first values (read at the snapped
-spot) can differ from the Auto ones; pick the slope by hand then, or move
-the cursor until they agree. Where nothing can be read (the cursor off the
-map), Auto builds level ground (0%). A placed ramp keeps the slope it was
-built with. Choosing Auto again in a placed ramp's settings window rebuilds
-it unmeasured, on level ground (0%); to have the ground measured, place the
-ramp again. The walls, coping and portal
+at 0%): while you move the build cursor they take the slope of the ground
+under it, and the "Ground slope" line ends with the values the ramp is
+built with ("(Auto: along +6.0%, across -4.0%)"). A placed ramp keeps the
+slope it was built with. The walls, coping and portal
 cover then lie on that slope, the ground beside and past the portal cover is
 banked to it, and the portal moves to where the earth above the tunnel is
 deep enough measured from the slope (at the lower edge of the portal cover).
@@ -486,7 +480,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 
 標準での最大勾配は、およそ 1.5 × 深さ ÷ 長さ です（深さ 16 m・長さ 100 m で 24%）。ゲームは 40% より急な道路を受け付けません（向きによっては 40% ちょうども受け付けません）。自動の長さはその内に収まり、最短の長さで 40% ちょうどになる所は 2 m 長くしています（平らな地面で 1本のときに測った値です。2本・3本並べたときと傾斜地でも同じ表を使いますが、そこでは測っていません）。100 m でも受け付けられなかった所（急で 24 m 以上、非常に急で 22 m 以上、2車線高速道路のゆるいで 20 m 以上）では、自動の長さは 100 m を超え、最大 118 m になります。自動（最大 25%）は、同じ式を 25% で解いた長さで、66 m（ゆるい・13 m）から 188 m（非常に急・25 m）です。自動の長さの方が長い所では、自動の長さを使います。どちらの自動も、設置したときに長さが決まり、設置したランプの長さは後から変わりません。ゆるい・なだらかは直線に近く、両端にわずかな勾配の段差があります。急・非常に急は両端を長く平らに保ち、中央を急にします。
 
-傾斜地では、2つの地面の勾配の設定で自動を選びます（初期設定は 0%）。配置カーソルを動かすあいだ、カーソルの下の地面の勾配が設定に入り、「地面の勾配」の行の終わりに、建てる勾配が出ます（「（自動: 縦断 +6.0%、横断 -4.0%）」）。地面を測るのはカーソルの位置なので、ランプが道路に吸い付いたときは、行の初めの値（吸い付いた位置で読んだ値）と自動の値がずれることがあります。そのときは勾配を手で選ぶか、2つがそろう所までカーソルを動かしてください。読めない所（カーソルが地図の外）では、自動は平ら（0%）で建てます。設置したランプは、建てたときの勾配のままです。設置したランプの設定ウィンドウで自動を選び直すと、測らずに平ら（0%）で建て直されます。地面を測らせたいときは、設置し直してください。擁壁・笠石・ポータル天蓋がその勾配に沿い、天蓋の脇と先の地面もその勾配に合わせて土手を作ります。ポータルの位置は、その勾配から（ポータル天蓋の低い側の端で）測ったトンネルの上の土の厚さで決まります。道路そのものは接続先の道路と同じ高さで水平のままなので、勾配を入れたときは手前の道路にも接続点から擁壁と笠石が付き、その間の地面を道路の高さまで削るか盛ります。ランプの深さで潜りきれないほど急な下り坂では、下り坂全体が切り通しのままになり、ポータル天蓋と、坑口から 30 m 先までのトンネルの上の地面は、底のトンネルより上に保たれます（天蓋が短いときは、その先を板のない盛土にします）。擁壁・笠石・土手は掘割の始まりから天蓋まで盛土として上がっていきます（急な坂ほど大きな盛土になるので、そういう地面には長いか深いランプが向いています）。
+傾斜地では、2つの地面の勾配の設定で自動を選びます（初期設定は 0%）。配置カーソルを動かすあいだ、カーソルの下の地面の勾配が設定に入り、「地面の勾配」の行の終わりに、建てる勾配が出ます（「（自動: 縦断 +6.0%、横断 -4.0%）」）。設置したランプは、建てたときの勾配のままです。擁壁・笠石・ポータル天蓋がその勾配に沿い、天蓋の脇と先の地面もその勾配に合わせて土手を作ります。ポータルの位置は、その勾配から（ポータル天蓋の低い側の端で）測ったトンネルの上の土の厚さで決まります。道路そのものは接続先の道路と同じ高さで水平のままなので、勾配を入れたときは手前の道路にも接続点から擁壁と笠石が付き、その間の地面を道路の高さまで削るか盛ります。ランプの深さで潜りきれないほど急な下り坂では、下り坂全体が切り通しのままになり、ポータル天蓋と、坑口から 30 m 先までのトンネルの上の地面は、底のトンネルより上に保たれます（天蓋が短いときは、その先を板のない盛土にします）。擁壁・笠石・土手は掘割の始まりから天蓋まで盛土として上がっていきます（急な坂ほど大きな盛土になるので、そういう地面には長いか深いランプが向いています）。
 
 ポータル天蓋は坑口の 6 m 手前から始まり、「ポータル天蓋の長さ」だけ延びて、トンネルの天井の上の土がいちばん薄い入口近くを覆います。天蓋の脇の土手と、天蓋の下に保つ地面も、天蓋の端で終わります。底のトンネルの長さ（地下トンネル長）は、天蓋の長さによらず変わりません（1.0.0 の天蓋は、いつも全体 36 m、坑口から 30 m 先まででした）。
 
