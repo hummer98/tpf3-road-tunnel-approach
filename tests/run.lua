@@ -7729,9 +7729,50 @@ test("auto: the table covers every street, curvature and depth, never shorter wi
 	end
 end)
 
+-- 1.4.1: the table was measured at one heading; an edge at exactly 0.40
+-- (the templates' maxSlope) was refused at 19 of 72 headings, 0.39975 was
+-- taken at all [measured 2026-12-11, rta140s_e2e_20261211], so no Auto
+-- length may build an edge at 0.3999 or over (tools/auto_length.py
+-- EDGE_LIMIT), in the ramp or the median approach, on flat ground.
+test("auto: no Auto ramp or median builds an edge at the 0.40 limit", function()
+	local function steepest(r)
+		local best = 0
+		for _, list in ipairs(r.edgeLists or {}) do
+			local e = list.edges
+			for i = 1, #e, 2 do
+				for _, t in ipairs({ e[i][2], e[i + 1][2] }) do
+					best = math.max(best, math.abs(t[3]) / math.sqrt(t[1] * t[1] + t[2] * t[2]))
+				end
+			end
+		end
+		return best
+	end
+	local n, worst = 0, 0
+	for s = 1, autoLen.STREETS do
+		for c = 1, autoLen.CURVATURES do
+			for d = autoLen.DEPTH_MIN, autoLen.DEPTH_MAX do
+				local p = { constructOpt56 = 0, constructOpt78 = d, rtr_curvature = c, rtr_street = s }
+				local g = steepest(script.updateFn(defaultCap(), defaultParams(p)))
+				assert(g < 0.3999, string.format("ramp %d/%d/%d: %.6f", s, c, d, g))
+				if medianGeo.CENTRES[s] then
+					local gm = steepest(median.updateFn(medianCap, p))
+					assert(gm < 0.3999, string.format("median %d/%d/%d: %.6f", s, c, d, gm))
+					g = math.max(g, gm)
+				end
+				n, worst = n + 1, math.max(worst, g)
+			end
+		end
+	end
+	eq(n, 520, "cells")
+	-- the steepest kept: 0.39975 (curvature 3, 24m, 90m), taken at every heading
+	near(worst, 0.399749895757, 1e-9, "steepest Auto edge")
+end)
+
 test("auto: lookups round, clamp and refuse non-numbers", function()
-	-- measured (tools/data): town_new_small, cubic, 16m -> 60m
-	eq(autoLen.lengthFor(3, 3, 16), 60, "3/3/16")
+	-- measured (tools/data): town_new_small, cubic, 16m -> 60m, lengthened
+	-- to 62m in 1.4.1: 60m built an edge at exactly 0.40, refused at 19
+	-- of 72 headings [measured 2026-12-11, rta140s_e2e_20261211]
+	eq(autoLen.lengthFor(3, 3, 16), 62, "3/3/16")
 	eq(autoLen.extrapolated(3, 3, 16), false, "measured")
 	-- a 0.5m depth placed before 1.4 takes the deeper row (never steeper)
 	eq(autoLen.lengthFor(3, 3, 16.5), autoLen.lengthFor(3, 3, 17), "16.5 -> 17")
@@ -7739,7 +7780,7 @@ test("auto: lookups round, clamp and refuse non-numbers", function()
 	eq(autoLen.lengthFor(3, 3, 40), autoLen.lengthFor(3, 3, 25), "above the range -> 25")
 	eq(autoLen.lengthFor(0, 3, 16), autoLen.lengthFor(1, 3, 16), "street 0 -> 1")
 	eq(autoLen.lengthFor(9, 9, 16), autoLen.lengthFor(8, 5, 16), "street / curvature past the end")
-	eq(autoLen.lengthFor("3", "3", "16"), 60, "strings")
+	eq(autoLen.lengthFor("3", "3", "16"), 62, "strings")
 	eq(autoLen.lengthFor(nil, 3, 16), nil, "nil street")
 	eq(autoLen.lengthFor(3, nil, 16), nil, "nil curvature")
 	eq(autoLen.lengthFor(3, 3, nil), nil, "nil depth")
@@ -7762,8 +7803,8 @@ test("auto: ramp_geometry resolves Auto before the clamp; numbers and old keys a
 	eq(grade.isAuto({ constructOpt56 = 0, rtr_length = 60 }), false, "old key wins (grade)")
 	eq(rampGeo.isAutoLength({}), false, "missing")
 	eq(rampGeo.isAutoLength(nil), false, "nil params")
-	eq(rampGeo.lengthOf({ constructOpt56 = 0, constructOpt78 = 16, rtr_curvature = 3 }, 3), 60, "Auto 3/3/16")
-	eq(rampGeo.lengthOf({ constructOpt56 = 0 }, 3), 60, "Auto with the initial depth and curvature")
+	eq(rampGeo.lengthOf({ constructOpt56 = 0, constructOpt78 = 16, rtr_curvature = 3 }, 3), 62, "Auto 3/3/16")
+	eq(rampGeo.lengthOf({ constructOpt56 = 0 }, 3), 62, "Auto with the initial depth and curvature")
 	-- no lookup (no street): the gentlest option, not 0 clamped to 40m
 	eq(rampGeo.lengthOf({ constructOpt56 = 0 }, nil), 100, "Auto without a street: 100m")
 	eq(rampGeo.lengthOf({ constructOpt56 = 72 }, 3), 72, "a number")
