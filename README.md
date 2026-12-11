@@ -195,7 +195,7 @@ centre, 1.5 m wall, approach 30 m), looking down, the tunnel to the right. It is
 x (m):    -30       0             59  65   77        100      130
           snap      |             lid portal lid end          tunnel end
 y +12.0             |====== side street <- =|
-y  +8.75            |  (centre line; 3.5 m lane, 3 m sidewalk outside)
+y  +8.75            |  (centre line; 1.5 m strip, 3.5 m lane, 1.5 m sidewalk)
 y  +5.5             |== side street's inner edge = coping's outer edge
 y  +5.5        coping (0-59) / portal cover (59-77), outer edge
 y  +4.0..5.0   wall (0-65)
@@ -236,10 +236,11 @@ yourself, with ordinary streets (see below).
 - Entry street: the town street the approach stands for, by its lanes.
   **2** (Small Street, 16 m) and **4** (Medium Street, 24 m, initial
   setting): one lane in each side street (6.5 m: 1.5 m empty strip by the
-  wall, 3.5 m lane, 1.5 m sidewalk; with entry 4 the whole is the Medium Street's 24 m).
-  **6** (Large Street, 32 m): two lanes in each side street (11.5 m: 1.75 m
-  empty strip by the wall, 2 x 4 m, 1.75 m sidewalk). The centre carries one lane each way in all three (one
-  way with the highway).
+  wall, 3.5 m lane, 1.5 m sidewalk; with entry 4 the whole is the Medium
+  Street's 24 m). **6** (Large Street, 32 m): two lanes in each side
+  street (11.5 m: 1.75 m empty strip by the wall, 2 x 4 m, 1.75 m
+  sidewalk). The centre carries one lane each way in all three (one way
+  with the highway).
 - Fork and merge: yours to lay. I wanted this to be one piece that joins a
   four-lane street cleanly at both ends. I tried every way I could find and
   the game would not have it. Sorry: this part is yours to draw. Snapped to

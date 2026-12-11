@@ -54,15 +54,16 @@ M.CENTRE_DEFAULT = 8
 -- なら 2->1+1->2 4->1+1->4 6->2+2->6 （中2+2は一方通行) ができればいい
 -- んですよね」. The centre always carries one lane each way (the two-lane
 -- street chosen above); the side streets the rest, one way each:
---   2: 1 + 1 (median_side_*, one 3.5m lane, sidewalk 1.5m outside, an
---      empty 1.5m band by the wall, 6.5m: the band keeps the lane on the
---      street's middle, where the engine lays its node line, and the 6.5m
---      keeps entry 4's 24m, the templates say why; the user:
+--   2: 1 + 1 (median_side_*, 6.5m: an empty 1.5m band by the wall, one
+--      3.5m lane, a 1.5m sidewalk outside. The band puts the lane on the
+--      street's middle, where the engine lays the node line, so it meets
+--      the next street without a shift; 6.5m keeps entry 4 at 24m. The
+--      templates say more. The user:
 --      「1車線の歩道付きはバニラUIからは配線できないので高速で代用しました」,
 --      so this mod's one-lane town street takes the highway's place)
 --   4: 1 + 1, the same side street
---   6: 2 + 2 (median_c_side_*, two lanes of 4m, sidewalk 1.75m outside,
---      an empty 1.75m band by the wall, 11.5m)
+--   6: 2 + 2 (median_c_side_*, 11.5m: an empty 1.75m band by the wall,
+--      two 4m lanes, a 1.75m sidewalk outside)
 -- street: the town street the entry stands for (its width is the median's
 -- across with the initial settings, tests).
 -- Side templates are named by where the sidewalk is seen along the edge:
