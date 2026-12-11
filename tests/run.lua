@@ -8827,13 +8827,48 @@ do
 		w.defs.rtr_ground_across.value = 1000
 		ga.step(ctx({ w }))
 		eq(#w.calls, 2 * ga.MAX_RESENDS + 2, "sent again after a manual pick")
-		-- new ground: a new target, sent again
+		-- given up, new ground does not start it again (only a manual pick does)
 		ga.reset()
 		local w2 = groundWindow(1000, 1000, { keep = false })
 		for _ = 1, 4 do ga.step(ctx({ w2 })) end
 		eq(#w2.calls, 6)
-		ga.step(ctx({ w2 }, { heightAt = plane(0.01, 0.01) }))
-		eq(#w2.calls, 8, "another slope is another target")
+		local r2 = ga.step(ctx({ w2 }, { heightAt = plane(0.01, 0.01) }))
+		eq(#w2.calls, 6, "another slope after giving up: still left")
+		assert(r2.reason:find("^not kept: rtr_ground_%a+ read back 1000 after 3 sends of 10"), tostring(r2.reason))
+		-- level ground (the target is what the menu holds) does not reset it either
+		r2 = ga.step(ctx({ w2 }, { heightAt = plane(0, 0) }))
+		eq(#w2.calls, 6, "level ground after giving up: still left")
+	end)
+
+	test("ground auto: a moving cursor (a new target each step) still ends in not kept", function()
+		-- the review's case: the misses were counted only while the target
+		-- stayed the same, so a cursor that never rests sent forever
+		ga.reset()
+		local w = groundWindow(1000, 1000, { keep = false })
+		local last
+		for i = 1, 8 do last = ga.step(ctx({ w }, { heightAt = plane(0.01 * i, -0.005 * i) })) end
+		eq(#w.calls, 2 * ga.MAX_RESENDS, "3 sends a key, whatever the targets")
+		assert(last.reason:find("^not kept: "), tostring(last.reason))
+		eq(last.sent, 0)
+		-- a menu that keeps the values: a moving cursor sends every step, never gives up
+		ga.reset()
+		local k = groundWindow(1000, 1000)
+		for i = 1, 8 do
+			last = ga.step(ctx({ k }, { heightAt = plane(0.01 * i, -0.005 * i) }))
+			eq(last.reason, nil, "kept, step " .. i)
+			eq(last.sent, 2, "sent at step " .. i)
+		end
+		eq(k.defs.rtr_ground_along.value, ga.encode(planeSlopes(0.08, -0.04, 0)), "the last ground")
+		-- kept for a while, then the menu stops keeping: counted from there
+		ga.reset()
+		local opts = {}
+		local m = groundWindow(1000, 1000, opts)
+		ga.step(ctx({ m }, { heightAt = plane(0.01, 0) }))
+		ga.step(ctx({ m }, { heightAt = plane(0.02, 0) }))
+		opts.keep = false
+		for i = 3, 8 do last = ga.step(ctx({ m }, { heightAt = plane(0.01 * i, 0) })) end
+		eq(#m.calls, 2 + ga.MAX_RESENDS, "2 kept sends, then 3 not kept")
+		assert(last.reason:find("^not kept: rtr_ground_along"), tostring(last.reason))
 		-- changeParam throwing: a reason, nothing raised
 		ga.reset()
 		local r = ga.step(ctx({ groundWindow(1000, 1000, { fails = true }) }))
@@ -8853,6 +8888,12 @@ do
 		eq(st.sets, 1)
 		eq(g.last.sentAlong, 1003, "the last sent values stay in the record")
 		eq(g.last.steps, 2)
+		-- the cursor moves, the sent values stay: no write, the last record
+		-- (and the next write) has the new point
+		eq(g.record({ auto = 2, x = 5, y = 6, angle = 0.5, along = 3.01, across = 4.02, sent = 0 }, st, rep), false)
+		eq(st.sets, 1)
+		eq(g.last.x, 5); eq(g.last.angle, 0.5); eq(g.last.along, 3.01); eq(g.last.steps, 3)
+		eq(st.data.x, 1, "the save data keeps the point of the last write")
 		-- a reason, junk fields dropped
 		eq(g.record({ auto = 2, reason = "no terrain position", junk = {}, x = 0 / 0 }, st, rep), true)
 		eq(st.data.reason, "no terrain position"); eq(st.data.junk, nil); eq(st.data.x, nil)
@@ -8874,6 +8915,45 @@ do
 		g.resetRecord()
 		eq(next(g.last), nil)
 		eq(next(g.plainRecord(nil)), nil)
+	end)
+
+	test("ground auto: a moving cursor writes the save data only when the sent values change", function()
+		-- the review's case: x, y, angle and sends were compared, so a moving
+		-- cursor wrote the save data on every step (four times a second)
+		local g = freshGroundAuto()
+		local st = memStore(nil)
+		local rep, lines = reporter()
+		-- 20 steps over ground that rounds to the same 0.1%: one write
+		for i = 1, 20 do
+			g.record({ auto = 2, x = 100 + i, y = 200 - i, angle = 0.01 * i, along = 3.71 + i * 0.001, across = -4.0,
+				sent = (i == 1) and 2 or 0, sentAlong = (i == 1) and 1003.7 or nil, sentAcross = (i == 1) and 996 or nil }, st, rep)
+		end
+		eq(st.sets, 1, "one write for 20 steps")
+		eq(g.last.x, 120, "the last record is the newest step"); eq(g.last.y, 180)
+		eq(g.last.steps, 20); eq(g.last.sends, 2)
+		-- a new value sent: written, with the newest point and counters
+		eq(g.record({ auto = 2, x = 300, y = 400, angle = 1, along = 5, across = -4, sent = 1, sentAlong = 1005 }, st, rep), true)
+		eq(st.sets, 2)
+		eq(st.data.x, 300); eq(st.data.y, 400); eq(st.data.angle, 1)
+		eq(st.data.sentAlong, 1005); eq(st.data.sentAcross, 996, "the other key's last value carried")
+		eq(st.data.steps, 21); eq(st.data.sends, 3)
+		g.refreshMirror(st)
+		eq(g.mirror.x, 300, "the mirror reads the newest write"); eq(g.mirror.sends, 3)
+		-- the reason comes and goes: each is a write
+		eq(g.record({ auto = 2, reason = "no terrain position" }, st, rep), true)
+		eq(g.record({ auto = 2, x = 1, y = 1, along = 5, across = -4, sent = 0 }, st, rep), true, "the reason went")
+		eq(st.data.reason, nil)
+		-- auto changes (one key picked by hand): a write
+		eq(g.record({ auto = 1, x = 1, y = 1, along = 5, across = -4, sent = 0 }, st, rep), true)
+		eq(st.sets, 5)
+		-- a failed write is tried again on the next step, one report line
+		st.setFails = true
+		eq(g.record({ auto = 0, reason = "not auto" }, st, rep), false)
+		eq(g.record({ auto = 0, reason = "not auto" }, st, rep), false)
+		st.setFails = false
+		eq(g.record({ auto = 0, reason = "not auto" }, st, rep), true, "written once the store works")
+		eq(st.data.reason, "not auto")
+		eq(#lines, 2, "the reporter is called per failure; proposal.report keeps one line per key")
 	end)
 
 	test("ground auto: the menu memory keeps a measured Auto as plain Auto, and its numbers are ground_auto's", function()

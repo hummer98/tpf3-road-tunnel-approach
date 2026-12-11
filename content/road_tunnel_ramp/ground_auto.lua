@@ -100,14 +100,17 @@ end
 -- a ramp or median action is active).
 ------------------------------------------------------------------------
 
--- Sends since the last value the menu kept, per key (this Lua state).
+-- Per key (this Lua state): the value sent last, and how many sends in a
+-- row the menu did not keep. The misses count whatever the target was, so
+-- a cursor that keeps moving (a new target each step) still ends in
+-- "not kept" instead of sending forever.
 local resends = {}
-local lastTarget = {}
-M.state = { resends = resends, lastTarget = lastTarget }
+local lastSent = {}
+M.state = { resends = resends, lastSent = lastSent }
 
 function M.reset()
 	for k in pairs(resends) do resends[k] = nil end
-	for k in pairs(lastTarget) do lastTarget[k] = nil end
+	for k in pairs(lastSent) do lastSent[k] = nil end
 end
 
 -- The first window that has key: its api and getParamByKey's info.
@@ -138,7 +141,7 @@ function M.step(ctx)
 			auto[#auto + 1] = { key = key, api = a, info = info, current = tonumber(info.value) }
 		elseif a then
 			-- a hand-picked slope: whatever was sent before no longer counts
-			resends[key], lastTarget[key] = nil, nil
+			resends[key], lastSent[key] = nil, nil
 		end
 	end
 	rec.auto = #auto
@@ -176,21 +179,27 @@ function M.step(ctx)
 	local sent = 0
 	for _, e in ipairs(auto) do
 		local target = M.encode(measured[e.key])
-		if math.abs(target - e.current) < 1e-6 then
-			resends[e.key], lastTarget[e.key] = nil, target
-		else
-			if lastTarget[e.key] == target then
-				resends[e.key] = (resends[e.key] or 0) + 1
+		-- did the menu keep what was sent last? (not counted on once given up)
+		local prev = lastSent[e.key]
+		if prev ~= nil and (resends[e.key] or 0) < M.MAX_RESENDS then
+			if math.abs(prev - e.current) < 1e-6 then
+				resends[e.key] = 0
 			else
-				resends[e.key], lastTarget[e.key] = 0, target
+				resends[e.key] = (resends[e.key] or 0) + 1
 			end
-			if resends[e.key] >= M.MAX_RESENDS then
+		end
+		if math.abs(target - e.current) < 1e-6 then
+			if (resends[e.key] or 0) < M.MAX_RESENDS then resends[e.key], lastSent[e.key] = nil, nil end
+		else
+			if (resends[e.key] or 0) >= M.MAX_RESENDS then
 				rec.reason = string.format("not kept: %s read back %s after %d sends of %s",
-					e.key, tostring(e.current), resends[e.key], tostring(target))
+					e.key, tostring(e.current), resends[e.key], tostring(prev))
 			else
 				local okC, err = pcall(function() e.api.changeParam(e.info.index, target) end)
 				if okC then
 					sent = sent + 1
+					resends[e.key] = resends[e.key] or 0
+					lastSent[e.key] = target
 					if e.key == M.KEYS[1] then rec.sentAlong = target else rec.sentAcross = target end
 				else
 					rec.reason = "changeParam failed: " .. tostring(err)
@@ -204,7 +213,8 @@ end
 
 ------------------------------------------------------------------------
 -- Read port (the same shape as menu_memory.lua's): the record goes to the
--- GUI save data only when it changes, the guiUpdate script mirrors it.
+-- GUI save data only when what was sent (or why not) changes, the
+-- guiUpdate script mirrors it.
 ------------------------------------------------------------------------
 
 local RECORD_NUMBERS = { "auto", "x", "y", "angle", "along", "across", "sentAlong", "sentAcross", "sent", "steps", "sends" }
@@ -221,9 +231,15 @@ function M.plainRecord(r)
 	return out
 end
 
+-- What makes a write: the values that went to the menu and why nothing
+-- went. The point, the rotation, the slopes and the counters change with
+-- every move of the cursor (four steps a second); writing on them would
+-- call setGuiSaveData that often. They go along with the next write.
+local WRITE_ON = { "auto", "sentAlong", "sentAcross" }
+
 local function sameRecord(a, b)
-	for _, k in ipairs(RECORD_NUMBERS) do
-		if k ~= "steps" and a[k] ~= b[k] then return false end
+	for _, k in ipairs(WRITE_ON) do
+		if a[k] ~= b[k] then return false end
 	end
 	return a.reason == b.reason
 end
@@ -232,12 +248,16 @@ end
 -- a step sends again, and sends counts every send, so a read after the
 -- cursor stops still shows what went to the menu.
 local last = {}
+local written = {}
 local counts = { steps = 0, sends = 0 }
 M.last = last
 
--- Keeps rec (a step's result) and writes it to store when it differs
--- from what was written last (steps alone does not count). Returns true
--- when written.
+-- Keeps rec (a step's result) in M.last, and writes it to store when
+-- auto, sentAlong, sentAcross or reason differ from what was written last.
+-- The write carries the latest x, y, angle, along, across, steps and sends
+-- too, so the mirror shows them as they were at the last write (the step
+-- runs in the menu's Lua state, the mirror in guiUpdate's: only the save
+-- data goes between them). Returns true when written.
 function M.record(rec, store, report)
 	counts.steps = counts.steps + 1
 	counts.sends = counts.sends + (tonumber(rec.sent) or 0)
@@ -246,17 +266,23 @@ function M.record(rec, store, report)
 	if r.sentAcross == nil then r.sentAcross = last.sentAcross end
 	r.steps, r.sends = counts.steps, counts.sends
 	r.sent = nil
-	local changed = not sameRecord(r, last)
+	local changed = not sameRecord(r, written)
 	for k in pairs(last) do last[k] = nil end
 	for k, v in pairs(r) do last[k] = v end
 	if not changed or type(store) ~= "table" then return false end
 	local ok, err = pcall(store.set, r)
-	if not ok and report then report("groundset", "ground auto: writing the save data failed: " .. tostring(err)) end
-	return ok
+	if not ok then
+		if report then report("groundset", "ground auto: writing the save data failed: " .. tostring(err)) end
+		return false
+	end
+	for k in pairs(written) do written[k] = nil end
+	for k, v in pairs(r) do written[k] = v end
+	return true
 end
 
 function M.resetRecord()
 	for k in pairs(last) do last[k] = nil end
+	for k in pairs(written) do written[k] = nil end
 	counts.steps, counts.sends = 0, 0
 end
 

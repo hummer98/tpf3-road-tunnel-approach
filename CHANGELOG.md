@@ -31,6 +31,8 @@ The first public release is 1.0.0 (`revision` 10000).
 ### Changed
 - The ground slope sliders start on Auto instead of 0%, and their tooltips
   explain it (all languages).
+- Stepping a ground slope up with the option key (P) now goes from +20% on
+  to Auto, the last option.
 - The length slider's tooltip no longer calls Auto the last option and
   explains both Autos (all languages).
 

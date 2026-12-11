@@ -201,8 +201,8 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
    `getHeightAt`）から勾配の行と同じ当てはめ（`grade.lua` の `groundAt`）で
    縦断・横断を測る。
 3. 自動の段のキーだけ、値が 0.1% 以上変わったときに `changeParam` で 1000 + 勾配を
-   書く。書いた値が 3 回続けて読み戻せないときは送るのをやめ、理由に
-   `not kept` を残す（手で段を選び直すと数え直す）。
+   書く。書いた値が 3 回続けて読み戻せないとき（送った値が毎回ちがっても数える）は
+   送るのをやめ、理由に `not kept` を残す（手で段を選び直すと数え直す）。
 4. 配置カーソルの下の「地面の勾配」の行は、吸い付いた後の位置で測った地面の後ろに、
    params が持つ値（建てる勾配）を「(Auto: along +6.0%, across -4.0%)」と足す。
 5. 設置したランプの params には測った値（1003.7 など）が残り、建て直しても
@@ -211,9 +211,14 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 
 ### 読み方（読むだけ）
 
-GUI の状態の `eval` で、最後の 1 回の記録を読む（測った値が変わったときだけ
-GUI のセーブデータ `road_tunnel_ramp.ground` に書き、guiUpdate の
-`rtr_menu_memory.script.lua` が 30 フレームごとに `mirror` へ写す）:
+GUI の状態の `eval` で、最後に書いた記録を読む。GUI のセーブデータ
+`road_tunnel_ramp.ground` に書くのは、`auto`・`sentAlong`・`sentAcross`・`reason` の
+どれかが変わったときだけ（カーソルが動くたびには書かない）。書くときは、そのときの
+最新の `x`・`y`・`angle`・`along`・`across`・`steps`・`sends` も一緒に書く。guiUpdate の
+`rtr_menu_memory.script.lua` が 30 フレームごとに `mirror` へ写す。測る側（メニューの
+状態）と `mirror`（guiUpdate の状態）は別の Lua の状態なので、間はセーブデータだけで
+つながる。そのため `x`・`y`・`angle`・`along`・`across`・`steps`・`sends` は「最後に書いたとき」
+の値で、送る値が変わらないままカーソルを動かしても変わらない:
 
 ```sh
 python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ctl.py \
@@ -223,11 +228,11 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 | 項目 | 意味 |
 |---|---|
 | `auto` | 自動の段のキーの数（0〜2） |
-| `x`, `y` | 測った点（マウスの下の地面） |
-| `angle` | 向き（`builder.rotation`、ラジアン） |
-| `along`, `across` | 測った勾配（%） |
+| `x`, `y` | 最後に書いたときに測った点（マウスの下の地面） |
+| `angle` | 同じく向き（`builder.rotation`、ラジアン） |
+| `along`, `across` | 同じく測った勾配（%） |
 | `sentAlong`, `sentAcross` | 最後に `changeParam` で書いた値（1003.7 など。書いた後の記録にも残る） |
-| `steps`, `sends` | 記録を書いた回数と、送った回数の合計（道具を持ち直すとゲームの起動からの数のまま） |
+| `steps`, `sends` | 最後に書いたときの、測った回数と送った回数の合計（道具を持ち直してもゲームの起動からの数のまま） |
 | `reason` | 送らなかった理由（下）。送れたときは無い |
 | `error` | セーブデータが読めなかったときの文 |
 
@@ -278,8 +283,14 @@ e2e でできない理由: 建設の道具を持つのも、カーソルを地�
 2. `pointer 0.5,0.5` → 3 秒待つ → eval で `mirror` を読む。
    合格: `auto = 2`、`reason` が無い、`sentAlong` / `sentAcross` が 1000 ± 20 の中で
    `1000 + along`・`1000 + across` を 0.1 に丸めた値。
-3. `pointer` を斜面の別の点（0.4,0.5 と 0.6,0.5 など）に動かし、同じく読む。
-   合格: 点ごとに `x`, `y`, `along`, `across` が変わり、`sends` が増える。
+3. `pointer` を勾配のちがう斜面の別の点（0.4,0.5 と 0.6,0.5 など）に動かし、同じく読む。
+   合格: 点ごとに `sentAlong` / `sentAcross` が変わり、そのとき `x`, `y`, `along`, `across` も
+   変わり、`sends` が増える（勾配が 0.1% の丸めで同じ点どうしでは、記録は書き直されない）。
+   回転を 0 以外（`angle` が π/2 と π/4 になる回転。回転の変え方は aom-probe に聞く）にして
+   同じ点で読み、2 と同じ合格の条件に加えて、向きに合った符号であること:
+   `angle` = 0 の値（縦断 a、横断 c）に対し π/2 では縦断 ≈ −c、横断 ≈ a、π/4 では
+   縦断 ≈ (a − c)/√2、横断 ≈ (a + c)/√2（`groundAt` の当てはめ、0.2% ほどの差は許す）。
+   配置カーソルの下の「(Auto: …)」も同じ値であること（4 と同じ）。
 4. `frame --out <png>` で配置カーソルの下の行に「(Auto: …)」が出て、`along` / `across`
    と同じ数であること。
 5. 平らな所で `pointer` → 読む。`along`, `across` が 0 に近く、`sentAlong` が 1000 前後。
