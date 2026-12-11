@@ -9,6 +9,19 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-11
+
+### Fixed
+- **Ramps on Auto length can now be built at every heading**.
+  Some combinations of street type, slope curvature and depth could not be
+  placed when the ramp was turned at a slant, even on flat ground: the game
+  said the grade was too steep. Their Auto length built a grade of exactly
+  40%, the game's limit, which the game took at some headings and not at others. These
+  7 combinations are now 2 m longer (Normal curvature at 16 m depth on all
+  street types but the Two-Lane Highway and the Large Street, and Shallow at
+  16 m on "Two lanes, motor vehicles only"); every other Auto length is
+  unchanged. The Median Tunnel Approach uses the same lengths.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added
