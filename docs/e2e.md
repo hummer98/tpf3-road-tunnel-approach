@@ -130,8 +130,8 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 | 欄 | 中身 |
 |---|---|
 | `token` | 最後に書いた GUI の状態の印。読み込み・新しいゲームのあとの最初の action で変わる |
-| `v` | 形の版（1） |
-| `ramp` / `median` | 覚えている値。`constructOpt56`（長さ。0 は自動 = auto_length.lua の `M.AUTO`、-1 は自動（最大 25%）= ramp_geometry.lua の `M.AUTO_GENTLE`）・`constructOpt78`（深さ）・`rtr_*` |
+| `v` | 形の版（2。1.4 の 1 は、読むときに `constructOpt56` の長さを `rtr_ramp_length` に移す） |
+| `ramp` / `median` | 覚えている値。`constructOpt56`（最大勾配の目標 1〜5）・`rtr_ramp_length`（長さ。0 は自動 = auto_length.lua の `M.AUTO`）・`constructOpt78`（深さ）・`rtr_*` |
 | `diag.ramp` / `diag.median` | 戻したときの結果。`restored <ウィンドウにあった数> of <覚えていた数>, changed <変えた数>`、または `gave up: no saved key in the windows`（30 回の action のあいだ、どのウィンドウにも鍵が無かった） |
 | `error` | セーブデータが読めなかったとき、その文 |
 
@@ -157,29 +157,46 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 5. 同じゲームの中で、別のセーブを読み込んでから 1 のセーブに戻る（ゲームを再起動しない）。2 と同じく値が戻ること。セーブの読み込みで GUI の Lua の状態が作り直されないと、`token` で読み込みに気づけず戻らないことがある【推測: 未計測】。戻らなかったら、`mirror` の `token` と `diag` を記録する。
 6. 落ちない・ログに `menu memory:` の行が無いこと。action の作り直しの中で `changeParam` を呼ぶので、2 の戻す瞬間に固まらないことを確認する【推測: 未計測】。
 
-## 長さの自動（最大 25%）（1.5.0）
+## 最大勾配の目標と長さの自動（1.5.0）
 
-長さのスライダーの最後の段。値は `constructOpt56 = -1`（`ramp_geometry.lua` の
-`M.AUTO_GENTLE`、`grade.lua` の `M.AUTO_GENTLE` と同じ数）。長さは
-`max(自動の長さ, 2 × ceil(peakSlope[曲率] × max(深さ, 12.55) ÷ 0.25 ÷ 2))`
-（`grade.lua` の `M.gentleLength`。25% は `M.GENTLE_GRADE` の 1 か所）。
-設置した直後の印の建て直しで、params の `constructOpt56` が組んだ長さ（m）に
-置き換わる（自動と同じ。`placed_mark.lua`）。
+下のバーの最大勾配（`constructOpt56`、1〜5、初期設定 3。O / P で動く）が目標で、
+長さは設定ウィンドウの `rtr_ramp_length`（40〜100 m、0 = 自動が初期設定）。
+自動の長さは `grade.lua` の `M.targetLength`: 表の行（`auto_length.lua`、曲率 3）
+から 2 m ずつ延ばし、`1.5 × max(深さ, 12.55) ÷ 長さ` が目標
+（`M.TARGETS` = 10 / 15 / 20 / 28%）以下になった所。5 は表の行そのもの。
+最長 `M.AUTO_MAX` = 400。坂の形はいつも曲率 3（`M.FORM_CURVATURE`）。
+新しい形かどうかは `grade.lua` の `M.isNewForm`（`rtr_curvature` も旧 `rtr_length` も
+無く、`constructOpt56` が 1〜5、または `constructOpt56` が無く `rtr_ramp_length` がある）。
+1.4 以前に設置したランプは `rtr_curvature` を持つので、前の長さと形のまま建つ。
+設置した直後の印の建て直しで、`rtr_ramp_length` が組んだ長さ（m）に置き換わる
+（`placed_mark.lua`。`constructOpt56` は目標のまま）。
 
 読み方（どれも読むだけ）:
 
 | 読むもの | 方法 | 合格 |
 |---|---|---|
-| 設置の前の長さ | 配置カーソルの下の勾配の行 | 「(Auto, max 25%: 96m)」のように出て、勾配が 25.0% 以下（自動の長さの方が長い所では、その長さと 25% 未満の勾配） |
-| 計算だけ | `eval 'local g = require("road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"); return g.lengthOf({ constructOpt56 = -1, constructOpt78 = 16, rtr_curvature = 3 }, 3)'` | 96 |
-| 設置した後の長さ | `tools/e2e/placed_read.lua` の `params_*` には長さが無いので、建設物の `params.constructOpt56` を `eval` で読む | -1 でなく、行に出た長さの数 |
-| スライダーの札 | ランプと中央のランプの建設メニューの長さの段（英語と日本語で 1 回ずつ） | 「Auto (max 25%)」「自動（最大 25%）」と訳されて出る（キーのまま・`{grade}` のままでない）。ツールチップに 2 つの自動の説明が出る |
-| 段送り | 100m で P → 自動 → P → 自動（最大 25%）→ P で動かない → O で自動 → O で 100m | そのとおりに動く |
-| 読み込み（`updateFn` の中の require） | 自動（最大 25%）で設置する。`ramp_geometry.lua` は、この段のときだけ関数の中で `grade.lua` を require する | 落ちない・ログに require のエラーが無い。中央のランプも同じ |
-| いちばん長い坂 | ランプを曲率 Very steep・深さ 25 m・自動（最大 25%）で設置する（188 m。これまでの最長は 118 m） | 設置できる。壁・路面・地形の切り欠きが途中で切れたり浮いたりしない（`frame` の絵で判定） |
+| 設置の前の長さ | 配置カーソルの下の勾配の行 | 道 3・深さ 18 m・ふつうで「Max grade: 19.9% (Auto: 136m)」 |
+| 計算だけ | `eval 'local g = require("road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"); return g.lengthOf({ constructOpt56 = 3, constructOpt78 = 18 }, 3)'` | 136 |
+| 設置した後の長さ | 建設物の `params.rtr_ramp_length` と `params.constructOpt56` を `eval` で読む | 長さは行に出た数、`constructOpt56` は選んだ目標（1〜5） |
+| スライダーの札 | ランプと中央のランプの下のバー（最大勾配）と設定ウィンドウ（ランプの長さ）。英語と日本語で 1 回ずつ | 「Very gentle (10%)」〜「Very steep (shortest)」、「非常にゆるい（10%）」〜「非常に急（最短）」と訳されて出る。長さは設定ウィンドウだけで、最後が「自動」 |
+| 段送り | ふつうで P → 急 → P → 非常に急 → P で動かない → O で戻る | そのとおりに動き、勾配の行の長さが変わる |
+| いちばん長い坂 | 道 3・深さ 25 m・非常にゆるいで設置する（376 m。1.4 の最長は 118 m） | 設置できる。壁・路面・地形の切り欠きが途中で切れたり浮いたりしない（`frame` の絵で判定） |
+| 前の版のランプ | 1.4 で設置したランプのあるセーブで、そのランプの設定ウィンドウから建て直す（試験用のセーブだけ） | 長さ・形が変わらない |
 
-自動の長さがすでに 25% 以下の所（道 4・曲率 Shallow・深さ 13〜20 m など、単体テストの
-計算で 520 通り中 17 件）は、2 つの自動が同じ長さになる。仕様どおり（自動より短くしない）。
+## トンネル底の行（1.5.0）
+
+配置カーソルの下、地面の勾配の行の後に 1 行（ランプと中央のランプ）。
+「Tunnel floor: elevation 34.0 m (depth 18 m)」「トンネル底: 標高 34.0 m（深さ 18 m）」。
+標高は `grade.lua` の `M.tunnelFloor`: 提案の建設物の transf（`[15]` が原点の z、
+`[3]`・`[11]` が x 軸・z 軸の z 成分）から、底のトンネルの先（x = 長さ ＋ 地下トンネル長、
+深さ `max(深さ, 12.55)` の下）の z。小数 1 桁、深さは整数なら整数で出す。
+transf や長さが読めないときは行を出さない（勾配の行・地面の行には影響しない）。
+
+| 読むもの | 方法 | 合格 |
+|---|---|---|
+| 行 | 平らな地面で、道路の端に吸い付けずに配置カーソルを置く | 標高 ≒ カーソルの地面の高さ − 深さ（`tf3ctl` で地面の高さを読んで比べる）。transf の z と置いた高さが同じかは【推測: 未計測】 |
+| 設置した後 | 底のトンネルの先の接続点の高さを `eval` で読む | 行に出た標高と 0.1 m 以内 |
+| 13 言語 | 英語と日本語で 1 回ずつ | キーのまま・`{elevation}` のままでない |
 
 ## 地面の勾配の自動（Unreleased）
 

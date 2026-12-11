@@ -10,14 +10,20 @@ The first public release is 1.0.0 (`revision` 10000).
 ## [Unreleased]
 
 ### Added
-- **Ramp length "Auto (max 25%)"**, after Auto on the length slider (P
-  from Auto reaches it): the length that keeps the steepest grade at 25%,
-  for a gentler slope than Auto's shortest, 66 m (Shallow, 13 m) to 188 m
-  (Very steep, 25 m). Never shorter than Auto for the same street, curvature
-  and depth, so where Auto's shortest already keeps 25% the two are the
-  same length. The grade line under the build cursor shows it ("(Auto,
-  max 25%: 96m)"). As with Auto, a placed ramp keeps the length it was
-  built with. Auto stays the initial option. Both constructions have it.
+- **Max grade**, in the bottom bar (O / P step it, as they stepped the
+  length): a target for the steepest grade of the descent in five steps,
+  Very gentle 10%, Gentle 15%, Normal 20% (initial setting), Steep 28% and
+  Very steep (the shortest length the game accepts, the 1.4 Auto). With
+  Ramp length on Auto the ramp gets the shortest length, in 2 m steps,
+  that keeps the target for the depth: for a Small Street 98 / 136 / 188 m
+  at Normal and 13 / 18 / 25 m deep, up to 376 m at Very gentle and 25 m.
+  Never shorter than the game accepts for the street and depth, and at
+  most 400 m. The grade line under the build cursor shows the grade and
+  the length ("Max grade: 19.9% (Auto: 136m)"). Both constructions have it.
+- **Tunnel floor line** under the build cursor (both constructions): the
+  elevation of the tunnel floor where the tunnel stub ends and the depth
+  ("Tunnel floor: elevation 34.0 m (depth 18 m)"), to line up your own
+  tunnel with it.
 - **Ground slope "Auto"**, the last option of the two ground slope sliders
   and now their initial setting (both constructions): while the build
   cursor moves, the slope of the ground where the ramp is placed (also
@@ -32,8 +38,16 @@ The first public release is 1.0.0 (`revision` 10000).
 ### Changed
 - The ground slope sliders start on Auto instead of 0%, and their tooltips
   explain it (all languages).
-- The length slider's tooltip no longer calls Auto the last option and
-  explains both Autos (all languages).
+- **Ramp length moved to the settings window** (40–100 m or Auto, Auto
+  initially; a chosen length is built as it is). The depth stays in the
+  bottom bar. The length's tooltip explains Auto by the Max grade (all
+  languages).
+- **Slope curvature removed**: new ramps always have the Normal shape;
+  the Max grade replaces it. Ramps placed with 1.4 or earlier keep their
+  length and shape, and are rebuilt with them.
+- The build menu's memory from 1.4 keeps a remembered length (moved to the
+  settings window's slider; a remembered Auto stays Auto); the Max grade
+  starts on Normal.
 
 ## [1.4.1] - 2026-12-11
 

@@ -17,9 +17,9 @@ Snap it to the end of a street. It lays a flat approach street, the descent in a
 - Up to three streets side by side (a divided highway or 2+1 with the one-way highways).
 - Tram track: none, both outer lanes, or only the right or left lane, with or without catenary, on the approach, the descent and the tunnel stub alike.
 - Street type, tram track and catenary can be changed after placement: click the placed ramp and use its settings button. Only the ramp itself is rebuilt; the flat approach is an ordinary street once built and keeps its street type; a Tram track change does not lay track there (lay it with the Tram Track Tool). Changing the settings costs nothing.
-- Ramp length 40–100 m, Auto (initially; the shortest length the game accepts at every angle for the street, curvature and depth) or Auto (max 25%) (a gentler slope), approach length 4–50 m, underground depth 13–25 m in 1 m steps, slope curvature (five shapes), retaining wall 1.5 m (with a parapet) or 3.4 m, traffic side and direction.
+- Max grade in five steps, from Very gentle (10%) to Very steep (the shortest length the game accepts), and underground depth 13–25 m in 1 m steps, both in the bottom bar: the ramp length then follows by itself (Auto, the shortest length that keeps the grade for the depth, up to 400 m), or pick 40–100 m in the settings window; approach length 4–50 m, retaining wall 1.5 m (with a parapet) or 3.4 m, traffic side and direction.
 - Portal cover length 12–24 m (18 m initially; it starts 6 m in front of the portal). The mod setting **Initial portal cover length** picks the value new ramps start on.
-- Ground slope along and across (−20 to +20%, or Auto, initially: the slope of the ground where the ramp is placed): the walls, coping and cover follow sloped ground. The steepest grade of the settings and the measured slope of the ground under the cursor are shown under the build cursor.
+- Ground slope along and across (−20 to +20%, or Auto, initially: the slope of the ground where the ramp is placed): the walls, coping and cover follow sloped ground. The steepest grade and length of the settings, the measured slope of the ground under the cursor, and the tunnel floor's elevation and depth (to line up your own tunnel) are shown under the build cursor.
 
 ### Median Tunnel Approach: only the centre goes down
 
@@ -31,7 +31,7 @@ A tunnel approach across a whole town street leaves no street for houses to fron
 - **You draw the fork and the merge yourself.** I wanted this to be one piece that joins a four-lane street cleanly at both ends. I tried every way I could find and the game would not have it. Sorry: this part is yours to draw. Nothing joins the side streets to the road: draw an S-curve from the road out to each side street's near end, and join their far ends back past the portal cover. The street menu has the one-lane side street for this: **Side street (one-way, one sidewalk)**, with the small streets. Draw it the way its traffic runs and its sidewalk is on the right, the outside of the trench with right-hand traffic. (With entry 6 the side streets have two lanes; join them with an ordinary street.)
 - Tram track, catenary and the centre street can be changed after placement, as on the full-width ramp. The centre street can be changed to any street whose walls and copings stay off the side streets; if one would reach them, the centre stays as placed. When it is narrowed, the ground freed beside the walls is graded from the copings up to the side streets, and the walls, copings and parapets start 3 m in from where the approach street meets the trench.
 - Tram track on the side streets: after placement, the Tram Track Tool can lay a track on the side streets, on the lane next to the sidewalk, with or without catenary. The Tram track setting itself lays none there.
-- Retaining wall, ramp length, approach length (30–50 m, room for the fork), depth, slope curvature, traffic side, traffic direction (highway centre) and ground slope as on the full-width ramp.
+- Retaining wall, max grade, ramp length, approach length (30–50 m, room for the fork), depth, traffic side, traffic direction (highway centre) and ground slope as on the full-width ramp.
 
 ### Notes
 
@@ -56,9 +56,9 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 - 3本まで並べられます（一方通行の高速道路で、上下線のそろった道路や 2+1）。
 - トラム線路：なし・各方向の外側の車線・右か左の車線だけ。架線のあり・なし。手前の道路・下り坂・底のトンネルの全部に通します。
 - 道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類は残ります。トラム線路の設定を変えても手前の道路には線路が付かないので、トラム線路ツールで敷いてください。設定の変更に費用はかかりません。
-- ランプの長さ 40〜100 m、自動（初期設定。道路種類・勾配カーブ・深さに対して、どの向きでもゲームが受け付けるいちばん短い長さ）か自動（最大 25%）（ゆるやかな坂）、手前の道路の長さ 4〜50 m、地下深度 13〜25 m（1 m 刻み）、勾配カーブ（5種類）、擁壁 1.5 m（壁高欄付き）か 3.4 m、通行区分、進行方向。
+- 最大勾配（非常にゆるい 10% から非常に急（ゲームが受け付ける最短の長さ）までの5段階）と地下深度 13〜25 m（1 m 刻み）を下のバーで選ぶと、ランプの長さが自動で決まります（深さに対してその勾配に収まる最短の長さ、最長 400 m）。設定ウィンドウで 40〜100 m を選ぶこともできます。手前の道路の長さ 4〜50 m、擁壁 1.5 m（壁高欄付き）か 3.4 m、通行区分、進行方向。
 - ポータル天蓋の長さ 12〜24 m（初期設定 18 m。天蓋は坑口の 6 m 手前から始まります）。MOD の設定「天蓋の長さの初期値」で、新しく設置するときの値を選べます。
-- 地面の縦断・横断勾配（−20〜+20%、または自動。初期設定は自動で、ランプを設置する位置の地面の勾配を使います）：傾斜地で擁壁・笠石・天蓋が地面に沿います。いまの設定での最大勾配と、カーソルの下の地面の勾配を、配置カーソルの下に出します。
+- 地面の縦断・横断勾配（−20〜+20%、または自動。初期設定は自動で、ランプを設置する位置の地面の勾配を使います）：傾斜地で擁壁・笠石・天蓋が地面に沿います。いまの設定での最大勾配と長さ、カーソルの下の地面の勾配、トンネル底の標高と深さ（自分のトンネルの高さ合わせに）を、配置カーソルの下に出します。
 
 ### 道路中央の地下進入路：中央だけを下ろす
 
@@ -70,7 +70,7 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 - **分かれ目と合流は自分で引きます。**本当は、4車線の道の前後にそのままきれいにつながる、ひとまとまりの形にしたかったのですが、どうやってもできませんでした。すみませんが、ここは自分で引いてください。 側道はどこにもつながっていません。道路から各側道の手前の端へ S 字に道を引き、天蓋の先で遠い端どうしを道路に戻してください。そのための1車線の側道が、道路のメニューの「街道（小）」の並びにあります：**側道（片側歩道の一方通行）**。車の進む向きに引くと歩道が右に来て、右側通行では掘り割りの外側になります（入口 6 の側道は2車線なので、ふつうの道路でつないでください）。
 - トラム線路・架線・中央の道は、全幅のものと同じく、設置した後でも変えられます。中央の道は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。側道にぶつかる道を選んだときは、中央の道は設置したときのままです。狭めると、擁壁の脇に空いた地面は、笠石の脇から側道の高さまでならし、擁壁・笠石・壁高欄は手前の道路との継ぎ目から 3 m 奥で始まります。
 - 側道のトラム線路：設置した後で、トラム線路ツールで側道に線路を敷けます。線路は歩道の隣の車線に付き、架線のあり・なしを選べます。トラム線路の設定では、側道に線路は付きません。
-- 擁壁・ランプの長さ・手前の道路の長さ（30〜50 m。分かれ目を引く余地）・地下深度・勾配カーブ・通行区分・進行方向（中央が高速道路のとき）・地面の勾配は、全幅のものと同じです。
+- 擁壁・最大勾配・ランプの長さ・手前の道路の長さ（30〜50 m。分かれ目を引く余地）・地下深度・通行区分・進行方向（中央が高速道路のとき）・地面の勾配は、全幅のものと同じです。
 
 ### 注意
 

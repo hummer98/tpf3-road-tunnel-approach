@@ -329,7 +329,8 @@ end
 -- when present: a new placement never writes it, while an old ramp's params
 -- may come back with the new key at its initial value (filled in by the
 -- engine on a rebuild, which is not measured), and that would move its
--- portal.
+-- portal. LENGTH_KEY is the 1.4 form's length key: from 1.5 the O / P pair
+-- steps the max-grade target and the length is rtr_ramp_length (see below).
 M.LENGTH_KEY = "constructOpt56"
 M.DEPTH_KEY = "constructOpt78"
 M.OLD_KEYS = { [M.LENGTH_KEY] = "rtr_length", [M.DEPTH_KEY] = "rtr_depth" }
