@@ -1417,6 +1417,7 @@ local function loadGradeHook(constructions, params, apiTable)
 		_ = function(k)
 			if k == "rtr_grade_label" then return "最大勾配" end
 			if k == "rtr_ground_line" then return "地面の勾配: 縦断 {along}、横断 {across}" end
+			if k == "rtr_floor_line" then return "トンネル底: 標高 {elevation} m（深さ {depth} m）" end
 			return k
 		end,
 		api = apiTable or fakeApi(function() return 100 end),
@@ -1519,6 +1520,7 @@ local function scriptEnv(opts)
 		_ = function(k)
 			if k == "rtr_grade_label" then return "最大勾配" end
 			if k == "rtr_ground_line" then return "地面の勾配: 縦断 {along}、横断 {across}" end
+			if k == "rtr_floor_line" then return "トンネル底: 標高 {elevation} m（深さ {depth} m）" end
 			return k
 		end,
 		api = opts.api or fakeApi(function() return 100 end),
@@ -1626,7 +1628,7 @@ test("40444 port: no getProposalStringsScript, the Fn is wrapped, no script set"
 	action.getProposalStringsFn = function() return { REP } end
 	hook(action)
 	local out = action.getProposalStringsFn(fakeProposal(0, 0, 0), {})
-	eq(#out, 3); eq(out[1], REP); eq(out[2], "Max grade: 60.0%")
+	eq(#out, 4); eq(out[1], REP); eq(out[2], "Max grade: 60.0%") ; eq(out[4], "Tunnel floor: elevation 34.0 m (depth 16 m)")
 	eq(action.getProposalStringsScript, nil)
 	eq(#logs, 0, tostring(logs[1]))
 end)
@@ -1650,14 +1652,14 @@ test("40456 port: our ResName replaces base's; the script gives base's line, the
 	local added = action.getProposalStringsFn(rampProposal(), {}, {}, { REP }, {})
 	eq(#added, 0, "no line added by the Fn")
 	local out, logs = engineCall(OURS, nil, rampProposal(), {})
-	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%")
+	eq(#out, 4); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%"); eq(out[4], "トンネル底: 標高 34.0 m（深さ 16 m）")
 	eq(#logs, 0, "a working script logs nothing: " .. tostring(logs[1]))
 	eq(#guiLogs, 0, "a working install logs nothing: " .. tostring(guiLogs[1]))
 end)
 
 test("40456 port: the median approach is ours too; other constructions get base's line only", function()
 	local out = engineCall(OURS, nil, rampProposal("road_tunnel_ramp/median.con"), {})
-	eq(#out, 3); eq(out[2], "最大勾配: 60.0%")
+	eq(#out, 4); eq(out[2], "最大勾配: 60.0%"); eq(out[4], "トンネル底: 標高 34.0 m（深さ 16 m）", "median: floor line")
 	out = engineCall(OURS, nil, rampProposal("station/rail/modular.con", {}), {})
 	eq(#out, 1); eq(out[1], REP)
 	-- the GUI sets the script for the ramp's tools only
@@ -1684,7 +1686,7 @@ end)
 
 test("40456 port: grade.lua through ug_require when require is missing; neither: base's lines kept, said once", function()
 	local out = engineCall(OURS, { noRequire = true }, rampProposal(), {})
-	eq(#out, 3); eq(out[2], "最大勾配: 60.0%")
+	eq(#out, 4); eq(out[2], "最大勾配: 60.0%")
 	local env, logs = scriptEnv({ noRequire = true })
 	local chunk = assert(loadfile(PROPOSAL_FILE))
 	local outer = setmetatable({}, { __index = function(_, k)
@@ -1710,8 +1712,8 @@ end)
 -- GUI loaded a mod's file; the engine's state logs them too.
 test("regression: no global is assigned loading the script, installing or drawing", function()
 	local m = loadProposal()
-	eq(#m.getProposalStrings(rampProposal(), {}), 3)
-	eq(#m.getProposalStringsAfterCht(rampProposal(), {}), 3) -- Cht does not load: its lines are missing, base's and ours are not
+	eq(#m.getProposalStrings(rampProposal(), {}), 4)
+	eq(#m.getProposalStringsAfterCht(rampProposal(), {}), 4) -- Cht does not load: its lines are missing, base's and ours are not
 	local hook = gradeHookFor()
 	local action = hook(rampAction(VANILLA))
 	hook(action)
@@ -1806,16 +1808,16 @@ test("40456 chain: after other mods of the family, their lines first, then ours"
 	eq(a1.getProposalStringsScript, SELF .. "@getProposalStringsAfterCht")
 	eq(a2.getProposalStringsScript, SELF .. "@getProposalStringsAfterChtHps")
 	local out = engineCall(a2.getProposalStringsScript, { mods = mods }, rampProposal(), {})
-	eq(#out, 5); eq(out[1], REP); eq(out[2], "標高: 5.0 m"); eq(out[3], "Deck altitude: 17.0 m"); eq(out[4], "最大勾配: 60.0%")
+	eq(#out, 6); eq(out[1], REP); eq(out[2], "標高: 5.0 m"); eq(out[3], "Deck altitude: 17.0 m"); eq(out[4], "最大勾配: 60.0%"); eq(out[6], "トンネル底: 標高 34.0 m（深さ 16 m）")
 	out = engineCall(a1.getProposalStringsScript, { mods = mods }, rampProposal(), {})
-	eq(#out, 4); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
+	eq(#out, 5); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
 end)
 
 test("40456 chain: a mod after us calls our function for the chain before us", function()
 	local m = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStrings = function() return { REP, "標高: 5.0 m" } end } } })
 	-- what HPS's block does after "…rtr_proposal.script@getProposalStringsAfterCht"
 	local out = m.getProposalStringsAfterCht(rampProposal(), {})
-	eq(#out, 4); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
+	eq(#out, 5); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
 	-- the other mods' lines for a construction that is not ours pass through
 	out = m.getProposalStringsAfterCht(rampProposal("station/rail/modular.con", {}), {})
 	eq(#out, 2); eq(out[2], "標高: 5.0 m")
@@ -1884,7 +1886,7 @@ test("40456 twice: the same action again and a second prepare do not stack", fun
 	local again = hook(rampAction(OURS))
 	eq(again.getProposalStringsScript, OURS)
 	eq(action.getProposalStringsScript, OURS)
-	eq(#engineCall(OURS, nil, rampProposal(), {}), 3)
+	eq(#engineCall(OURS, nil, rampProposal(), {}), 4)
 end)
 
 test("40456 setting the script throws: the tool still opens, said once", function()
@@ -1906,24 +1908,25 @@ end)
 test("40456 failures: a previous script that throws, returns no table or does not load; a terrain that throws", function()
 	local m, logs = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStringsAfterHps = function() error("boom") end } } })
 	local out = m.getProposalStringsAfterHpsCht(rampProposal(), {})
-	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
-	eq(#m.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
+	eq(#out, 4); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
+	eq(#m.getProposalStringsAfterHpsCht(rampProposal(), {}), 4)
 	eq(#logs, 1, "said once")
 	assert(logs[1]:find("previous lines failed", 1, true), logs[1])
 	local m2 = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStringsAfterHps = function() return "x" end } } })
-	eq(#m2.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
+	eq(#m2.getProposalStringsAfterHpsCht(rampProposal(), {}), 4)
 	local m3, logs3 = loadProposal()
-	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
-	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
+	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 4)
+	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 4)
 	local said = 0
 	for _, l in ipairs(logs3) do
 		if l:find("cannot load " .. CHT .. ".lua", 1, true) then said = said + 1 end
 	end
 	eq(said, 1)
-	-- terrain throws: the grade line stays, the ground line goes, said once
+	-- terrain throws: the grade line stays, the ground line goes, said
+	-- once; the floor line reads no terrain and stays
 	local m4, logs4 = loadProposal({ api = fakeApi(function() error("no terrain") end) })
 	out = m4.getProposalStrings(rampProposal(), {})
-	eq(#out, 2); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "トンネル底: 標高 34.0 m（深さ 16 m）")
 	m4.getProposalStrings(rampProposal(), {})
 	eq(#logs4, 1); assert(logs4[1]:find("ground line failed", 1, true), logs4[1])
 	-- a proposal that throws on every read: base's lines are kept
@@ -1947,6 +1950,79 @@ test("40456 odd proposals: empty, userdata, cyclic, toAdd only: no error", funct
 	eq(#m.getProposalStrings({ toAdd = { { fileName = 7, construction = { params = RAMP_PARAMS } } } }, {}), 1)
 end)
 
+-- 1.5's floor line (統括 2026-12-11: 「設置時のツールチップに、トンネル側の
+-- 高さの行を 1 行追加してください。ramp と median の両方です。」): the
+-- tunnel's end, D below the proposal's origin, on both paths.
+local function newFormParams(target, depth, extra)
+	local p = { constructOpt56 = target, constructOpt78 = depth, rtr_ramp_length = 0 }
+	for k, v in pairs(extra or {}) do p[k] = v end
+	return p
+end
+local function withTransf(proposal, transf)
+	local e = proposal.toAdd_native:at(1)
+	e.transf = transf
+	return proposal
+end
+
+test("floor line: 1.5's params, depths 13 / 18 / 25, ramp and median, on the 40456 path", function()
+	local m, logs = loadProposal()
+	for _, case in ipairs({ { 13, "37.0", "13" }, { 18, "32.0", "18" }, { 25, "25.0", "25" } }) do
+		for _, file in ipairs({ "road_tunnel_ramp/ramp.con", "road_tunnel_ramp/median.con" }) do
+			local out = m.getProposalStrings(rampProposal(file, newFormParams(3, case[1])), {})
+			eq(#out, 4, file .. " " .. case[1])
+			eq(out[4], "トンネル底: 標高 " .. case[2] .. " m（深さ " .. case[3] .. " m）", file .. " " .. case[1])
+		end
+	end
+	-- the grade line of 1.5's Auto: target 3 (20%) at 18m builds 136m
+	local out = m.getProposalStrings(rampProposal(nil, newFormParams(3, 18)), {})
+	eq(out[2], "最大勾配: 19.9% (Auto: 136m)", "1.5's Auto names its length")
+	-- the shallowest menu depth is built at the tunnel's 12.55m
+	out = m.getProposalStrings(rampProposal(nil, newFormParams(3, 10)), {})
+	eq(out[4], "トンネル底: 標高 37.5 m（深さ 12.6 m）", "10m -> 12.55m")
+	eq(#logs, 0, tostring(logs[1]))
+end)
+
+test("floor line: the 40444 Fn path gives it too", function()
+	local params = newFormParams(3, 18)
+	local cru, logs = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params)
+	local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(0, 0, 0), {})
+	eq(#lines, 4)
+	eq(lines[4], "トンネル底: 標高 32.0 m（深さ 18 m）")
+	local cruM = loadGradeHook({ "road_tunnel_ramp/median.con" }, newFormParams(1, 25))
+	lines = cruM.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(0, 0, 0), {})
+	eq(lines[4], "トンネル底: 標高 25.0 m（深さ 25 m）", "median")
+	eq(#logs, 0, tostring(logs[1]))
+end)
+
+test("floor line: a tilted transf moves the tunnel's end (length + runout along local x)", function()
+	local m = loadProposal()
+	local L = grade.lengthOf(newFormParams(3, 18))
+	local tilt = { 1, 0, 0.01, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 50, 1 }
+	local out = m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18, { rtr_runout = 50 })), tilt), {})
+	eq(out[4], string.format("トンネル底: 標高 %.1f m（深さ 18 m）", 50 + (L + 50) * 0.01 - 18))
+	-- runout missing: ramp_geometry's 30
+	out = m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), tilt), {})
+	eq(out[4], string.format("トンネル底: 標高 %.1f m（深さ 18 m）", 50 + (L + 30) * 0.01 - 18))
+end)
+
+test("floor line: no origin height, nothing to place, odd proposals: no floor line, no error", function()
+	local m, logs = loadProposal()
+	-- transf without index 15 (and NaN there): grade and ground lines stay
+	local noZ = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0 }
+	local out = m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), noZ), {})
+	eq(#out, 3, "no floor line without z")
+	local nanZ = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0 / 0, 1 }
+	eq(#m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), nanZ), {}), 3, "NaN z")
+	-- a transf whose reads throw: the ground line reports, the floor line is just missing
+	local throwing = setmetatable({}, { __index = function() error("no index") end })
+	eq(#m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), throwing), {}), 2, "throwing transf")
+	-- unreadable params: none of our lines
+	eq(#m.getProposalStrings(rampProposal(nil, {}), {}), 1, "no params")
+	-- only 1.5's length key read: still ours
+	eq(#m.getProposalStrings(rampProposal(nil, { rtr_ramp_length = 60, constructOpt78 = 18 }), {}), 4, "length key alone")
+	for _, l in ipairs(logs) do assert(not l:find("floor line failed", 1, true), l) end
+end)
+
 test("40456 no output: neither debugPrint nor print, the lines are still made", function()
 	local m = loadProposal({ silent = true })
 	local ok, out = pcall(m.getProposalStringsAfterCht, rampProposal(nil, {}), {})
@@ -1954,7 +2030,7 @@ test("40456 no output: neither debugPrint nor print, the lines are still made", 
 	eq(#out, 1); eq(out[1], REP)
 	ok, out = pcall(m.getProposalStringsAfterCht, rampProposal(), {})
 	assert(ok, tostring(out))
-	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
+	eq(#out, 4); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
 end)
 
 ------------------------------------------------------------------------
@@ -2514,7 +2590,7 @@ test("grade hook: unreadable placement skips only the ground line and logs once"
 	-- A throwing terrain read is caught the same way.
 	local cru2, logs2 = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params, fakeApi(function() error("boom") end))
 	local a2 = cru2.getActionParams().constructionActionParams
-	eq(#a2.getProposalStringsFn(fakeProposal(0, 0, 0), {}), 2, "no ground line when the read throws")
+	eq(#a2.getProposalStringsFn(fakeProposal(0, 0, 0), {}), 3, "no ground line when the read throws (the floor line reads no terrain)")
 	a2.getProposalStringsFn(fakeProposal(0, 0, 0), {})
 	eq(#logs2, 2, "logged once each")
 	assert(logs2[2]:find("ground line failed", 1, true), logs2[2])

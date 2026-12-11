@@ -108,7 +108,9 @@ function M.kind(source)
 end
 
 -- The params the lines read: the length (Auto looks up the street,
--- curvature and depth), the approach. On the median, rtr_street goes
+-- curvature and depth; in 1.5's menu constructOpt56 is the grade target and
+-- the length rtr_ramp_length, grade.isNewForm), the approach, the runout
+-- (the floor line's end of the tunnel). On the median, rtr_street goes
 -- through the same mapping as median_geometry.centreOf (one of its CENTRES
 -- 1, 2, 3, 8, else the cars-only 8), so Auto looks up the street it
 -- builds; on the ramp, missing: grade.lua's 3.
@@ -120,6 +122,11 @@ local function rampParams(source, grade)
 	for _, key in ipairs({ grade.LENGTH_KEY, grade.DEPTH_KEY, "rtr_curvature", "rtr_street" }) do
 		p[key] = readRampParam(params, key, grade)
 	end
+	-- grade.lua older than this file has no RAMP_LENGTH_KEY (not expected:
+	-- one mod folder)
+	local rampLengthKey = grade.RAMP_LENGTH_KEY or "rtr_ramp_length"
+	p[rampLengthKey] = readParam(params, rampLengthKey)
+	p.rtr_runout = readParam(params, "rtr_runout")
 	p.rtr_approach = readParam(params, "rtr_approach")
 	p.rtr_ground_along = readParam(params, "rtr_ground_along")
 	p.rtr_ground_across = readParam(params, "rtr_ground_across")
@@ -133,6 +140,12 @@ local function rampParams(source, grade)
 end
 
 M.rampParams = rampParams
+
+-- Whether the engine's params were read at all: the length's key, or 1.5's
+-- (its menu has both; one of them is enough to tell which form, grade.lua).
+local function paramsRead(p, grade)
+	return p[grade.LENGTH_KEY] ~= nil or p[grade.RAMP_LENGTH_KEY or "rtr_ramp_length"] ~= nil
+end
 
 -- ground_auto.lua, loaded on first use as grade.lua is (same reason). Not
 -- loadable: no Auto tail, the ground line stays.
@@ -156,7 +169,7 @@ local function gradeLine(source)
 	local p = rampParams(source, grade)
 	-- A grade computed from defaults would look right but be wrong, so
 	-- show nothing when the engine's params can't be read.
-	if p[grade.LENGTH_KEY] == nil then
+	if not paramsRead(p, grade) then
 		report("noparams", "grade line: params not readable, line skipped")
 		return nil
 	end
@@ -196,7 +209,7 @@ function M.measureGround(source, proposal)
 	local grade = getGrade()
 	if grade == nil then return nil, "no grade" end
 	local p = rampParams(source, grade)
-	if p[grade.LENGTH_KEY] == nil then return nil, "no params" end
+	if not paramsRead(p, grade) then return nil, "no params" end
 	-- Nothing to place yet (cursor off the map): not a failure.
 	local okSize, size = pcall(function() return proposal.toAdd_native:size() end)
 	if okSize and type(size) == "number" and size < 1 then return nil, "no proposal" end
@@ -258,6 +271,40 @@ local function groundLine(source, proposal)
 	return line
 end
 
+-- The tunnel floor: the elevation of the road where the ramp's tunnel ends
+-- (grade.tunnelFloor: the proposal's origin height, D below it, tilted by
+-- the transf), and the depth. Asked for by the user through 統括
+-- (2026-12-11: 「設置時のツールチップに、トンネル側の高さの行を 1 行追加して
+-- ください。ramp と median の両方です。」), to line the tunnel up with what
+-- it is to meet. Separate from the ground line and ground_auto: it reads no
+-- terrain. Nothing to place or no transf: no line, not reported (the ground
+-- line reports the transf).
+local function floorLine(source, proposal)
+	if proposal == nil then return nil end
+	local grade = getGrade()
+	if grade == nil or type(grade.tunnelFloor) ~= "function" then return nil end
+	local p = rampParams(source, grade)
+	if not paramsRead(p, grade) then return nil end
+	local okSize, size = pcall(function() return proposal.toAdd_native:size() end)
+	if okSize and type(size) == "number" and size < 1 then return nil end
+	local ok, transf = pcall(function() return proposal.toAdd_native:at(1).transf end)
+	if not ok or transf == nil then return nil end
+	-- Mat4f (column-major, 1-based): 3 / 11 the z of local x / z, 15 the
+	-- origin's z
+	local m = {}
+	for _, i in ipairs({ 3, 11, 15 }) do
+		local okI, v = pcall(function() return transf[i] end)
+		if okI and type(v) == "number" then m[i] = v end
+	end
+	-- as ramp_geometry reads rtr_runout: 10 .. 100, 30 when missing
+	local runout = tonumber(p.rtr_runout)
+	if runout == nil or runout ~= runout then runout = 30 end
+	runout = math.max(10, math.min(100, runout))
+	local elevation, depth = grade.tunnelFloor(p, m, nil, runout)
+	if elevation == nil then return nil end
+	return grade.formatFloorLine(text("rtr_floor_line", "Tunnel floor: elevation {elevation} m (depth {depth} m)"), elevation, depth)
+end
+
 -- Our lines for source (nil when there are none), each failing alone: a
 -- terrain read failing must not take the max grade line with it.
 function M.lines(source, proposal)
@@ -273,6 +320,12 @@ function M.lines(source, proposal)
 		report("grounderr", "ground line failed: " .. tostring(ground))
 	elseif ground then
 		out[#out + 1] = ground
+	end
+	local okFloor, floor = pcall(floorLine, source, proposal)
+	if not okFloor then
+		report("floorerr", "floor line failed: " .. tostring(floor))
+	elseif floor then
+		out[#out + 1] = floor
 	end
 	return out
 end
