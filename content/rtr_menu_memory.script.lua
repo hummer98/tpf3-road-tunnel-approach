@@ -8,6 +8,10 @@ local READ_EVERY = 30
 local memory = nil
 local failed = false
 local frames = 0
+-- The ground slope Auto's read port (road_tunnel_ramp/ground_auto.lua),
+-- mirrored the same way; on its own, so either failing leaves the other.
+local ground = nil
+local groundFailed = false
 
 local script = {}
 
@@ -26,6 +30,16 @@ function script.guiUpdate()
 	if frames < READ_EVERY then return end
 	frames = 0
 	pcall(memory.refreshMirror, memory.gameStore())
+	if not ground and not groundFailed then
+		local ok, g = pcall(require, "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua")
+		if ok and type(g) == "table" then
+			ground = g
+		else
+			groundFailed = true
+			pcall(print, "[road_tunnel_ramp] ground auto: read port could not start: " .. tostring(g))
+		end
+	end
+	if ground then pcall(ground.refreshMirror, ground.gameStore()) end
 end
 
 function data()

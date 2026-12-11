@@ -58,6 +58,15 @@ local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.A
 -- it: its params hold the number itself, which updateFn reads as it is.
 local depthValues, depthNumbers = metres(13, 25, 1)
 local gradeValues, gradeNumbers = percents(-20, 20)
+-- Auto last (ground_auto.lua, why its number there): P past +20% reaches
+-- it. The GUI writes the slope it measures under the cursor into the
+-- param while Auto is chosen; the slider still shows Auto, the nearest
+-- option to AUTO + slope. Initial setting: when nothing is measured
+-- (or the menu does not keep the value) Auto builds level ground, which
+-- the slider started on before.
+gradeValues[#gradeValues + 1] = _("rtr_ground_auto")
+gradeNumbers[#gradeNumbers + 1] = geometry.GROUND_AUTO
+local groundAutoIndex = #gradeNumbers
 local coverValues, coverNumbers = metres(geometry.LID_MIN, geometry.LID_MAX, 1)
 local runoutValues, runoutNumbers = metres(geometry.RUNOUT_MIN, geometry.RUNOUT_MAX, 10)
 return {
@@ -298,7 +307,7 @@ return {
 			uiType = "Slider",
 			values = gradeValues,
 			numbers = gradeNumbers,
-			defaultIndex = 21,  -- 0%: level, the layout before this option
+			defaultIndex = groundAutoIndex,
 		},
 		{
 			key = "rtr_ground_across",
@@ -307,7 +316,7 @@ return {
 			uiType = "Slider",
 			values = gradeValues,
 			numbers = gradeNumbers,
-			defaultIndex = 21,  -- 0%
+			defaultIndex = groundAutoIndex,
 		},
 	},
 	snapping = { rail = false, road = true, water = false },

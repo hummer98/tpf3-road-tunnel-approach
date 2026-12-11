@@ -112,6 +112,8 @@ end
 -- through the same mapping as median_geometry.centreOf (one of its CENTRES
 -- 1, 2, 3, 8, else the cars-only 8), so Auto looks up the street it
 -- builds; on the ramp, missing: grade.lua's 3.
+-- The two ground slopes too (the tail of the ground line, and the GUI's
+-- Auto measurement, gui/rtr_grade.script.lua, which reads p through here).
 local function rampParams(source, grade)
 	local params = source.params
 	local p = {}
@@ -119,6 +121,8 @@ local function rampParams(source, grade)
 		p[key] = readRampParam(params, key, grade)
 	end
 	p.rtr_approach = readParam(params, "rtr_approach")
+	p.rtr_ground_along = readParam(params, "rtr_ground_along")
+	p.rtr_ground_across = readParam(params, "rtr_ground_across")
 	if grade.isMedian(readList(source.constructions)) then
 		local n = tonumber(p.rtr_street)
 		if n and n == n then n = math.floor(n + 0.5) end
@@ -127,6 +131,24 @@ local function rampParams(source, grade)
 	end
 	return p
 end
+
+M.rampParams = rampParams
+
+-- ground_auto.lua, loaded on first use as grade.lua is (same reason). Not
+-- loadable: no Auto tail, the ground line stays.
+local GROUND_AUTO = "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua"
+local groundAutoModule
+local function getGroundAuto()
+	if groundAutoModule == nil then
+		local ok, g = false, "no require"
+		if type(require) == "function" then ok, g = pcall(require, GROUND_AUTO) end
+		if not (ok and type(g) == "table") and type(ug_require) == "function" then ok, g = pcall(ug_require, GROUND_AUTO) end
+		groundAutoModule = ok and type(g) == "table" and g or false
+		if not groundAutoModule then report("nogroundauto", function() return "cannot load " .. GROUND_AUTO .. ": " .. tostring(g) end) end
+	end
+	return groundAutoModule or nil
+end
+M.getGroundAuto = getGroundAuto
 
 local function gradeLine(source)
 	if not M.isRamp(source) then return nil end
@@ -192,7 +214,17 @@ local function groundLine(source, proposal)
 	end
 	local along, across = grade.fitGround(pts, zs)
 	if not along then return nil end
-	return grade.formatGroundLine(text("rtr_ground_line", "Ground slope: along {along}, across {across}"), along, across)
+	local line = grade.formatGroundLine(text("rtr_ground_line", "Ground slope: along {along}, across {across}"), along, across)
+	-- Under Auto, the slopes the proposal's params carry, i.e. what this
+	-- ramp is built with: next to the ground read at the placed (snapped)
+	-- spot, they show when the GUI's measurement at the cursor differs, or
+	-- when the menu did not pass the measured value on (0.0%).
+	local ga = getGroundAuto()
+	if ga and ga.anyAuto(p) then
+		line = line .. grade.formatGroundLine(text("rtr_ground_auto_tail", " (Auto: along {along}, across {across})"),
+			ga.slopeOf(p, "rtr_ground_along"), ga.slopeOf(p, "rtr_ground_across"))
+	end
+	return line
 end
 
 -- Our lines for source (nil when there are none), each failing alone: a

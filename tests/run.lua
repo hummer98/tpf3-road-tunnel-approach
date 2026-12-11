@@ -1256,7 +1256,7 @@ test("strings: every _() key used by con.lua, its cars-only street and the grade
 	tf = assert(io.open(root .. "/content/road_tunnel_ramp/streets/ramp_descent_town_small.street_template.lua"))
 	c = c .. tf:read("*a"); tf:close()
 	assert(c:find("rtr_descent_name", 1, true), "descent name key")
-	local keys = { "rtr_grade_label", "rtr_ground_line" }
+	local keys = { "rtr_grade_label", "rtr_ground_line", "rtr_ground_auto", "rtr_ground_auto_tail" }
 	for key in c:gmatch('_%("([%w_]+)"%)') do keys[#keys + 1] = key end
 	assert(#keys > 10, "string scan found too few keys")
 	local blocks = 0
@@ -1276,6 +1276,22 @@ end)
 -- Build-cursor grade line
 ------------------------------------------------------------------------
 local grade = assert(loadfile(root .. "/content/road_tunnel_ramp/grade.lua"))()
+local GROUND_AUTO_NAME = "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua"
+local groundAuto = require(GROUND_AUTO_NAME)
+-- A fresh ground_auto.lua in env (its send and record state start over).
+local function freshGroundAuto(env)
+	local c = assert(loadfile(root .. "/content/road_tunnel_ramp/ground_auto.lua"))
+	if env then setfenv(c, env) end
+	return c()
+end
+-- The GUI hook registers its ground step timer through react (ug_require
+-- "::/gui/main/react.lua"); this one keeps what was registered.
+local REACT_NAME = "::/gui/main/react.lua"
+local function newFakeReact()
+	local r = { timers = {} }
+	r.onStepTimer = function(fn, interval) r.timers[#r.timers + 1] = { fn = fn, interval = interval } end
+	return r
+end
 
 test("grade: maxGrade matches the steepest point of the emitted ramp edges", function()
 	-- Pins the tooltip number to the real geometry for every slider value.
@@ -1347,7 +1363,11 @@ local function loadGradeHook(constructions, params, apiTable)
 	end
 	local env
 	env = setmetatable({
-		ug_require = function() return cru end,
+		ug_require = function(name)
+			if name == REACT_NAME then return env.fakeReact end
+			return cru
+		end,
+		fakeReact = newFakeReact(),
 		-- a fresh rtr_proposal.script.lua per hook, in the same env: its
 		-- once-only logs start over
 		require = function(name)
@@ -1361,6 +1381,11 @@ local function loadGradeHook(constructions, params, apiTable)
 				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
 				setfenv(c, env)
 				return c()
+			end
+			if name == GROUND_AUTO_NAME then
+				-- kept where a test can read it (rawset: some envs refuse globals)
+				rawset(env, "groundAutoLoaded", freshGroundAuto(env))
+				return rawget(env, "groundAutoLoaded")
 			end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
@@ -1458,9 +1483,11 @@ local function scriptEnv(opts)
 			end
 			if opts.mods and opts.mods[name] then return opts.mods[name] end
 			if opts.noRequire and name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua" then return grade end
+			if opts.noRequire and name == GROUND_AUTO_NAME then return groundAuto end
 			error("module '" .. name .. "' not found")
 		end,
 		require = (not opts.noRequire) and function(name)
+			if name == GROUND_AUTO_NAME then return groundAuto end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end or nil,
@@ -1521,7 +1548,11 @@ local function gradeHookFor()
 	local cru = { getActionParams = function() return { constructionActionParams = holder.action } end }
 	local env
 	env = setmetatable({
-		ug_require = function() return cru end,
+		ug_require = function(name)
+			if name == REACT_NAME then return env.fakeReact end
+			return cru
+		end,
+		fakeReact = newFakeReact(),
 		require = function(name)
 			if name == "road_tunnel_ramp::/gui/rtr_proposal.script.lua" then
 				local c = assert(loadfile(PROPOSAL_FILE))
@@ -1533,6 +1564,11 @@ local function gradeHookFor()
 				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
 				setfenv(c, env)
 				return c()
+			end
+			if name == GROUND_AUTO_NAME then
+				-- kept where a test can read it (rawset: some envs refuse globals)
+				rawset(env, "groundAutoLoaded", freshGroundAuto(env))
+				return rawget(env, "groundAutoLoaded")
 			end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
@@ -2349,21 +2385,37 @@ test("ground: extreme, out-of-range and odd values stay finite and clamp", funct
 	same({ rtr_ground_along = "x", rtr_ground_across = 0 / 0 }, {}, "non-numbers fall back to 0")
 end)
 
-test("contract: ground slope sliders run -20..+20% in 1% steps, default 0", function()
-	data = false
-	assert(loadfile(root .. "/content/road_tunnel_ramp/ramp.con.lua"))()
-	local byKey = {}
-	for _, param in ipairs(data().params) do byKey[param.key] = param end
-	for _, key in ipairs({ "rtr_ground_along", "rtr_ground_across" }) do
-		local prm = assert(byKey[key], key .. " missing")
-		eq(prm.uiType, "Slider", key .. " ui")
-		eq(#prm.numbers, 41, key .. " options")
-		eq(#prm.values, #prm.numbers, key .. " labels")
-		for i, n in ipairs(prm.numbers) do eq(n, i - 21, key .. " option " .. i) end
-		eq(prm.numbers[prm.defaultIndex], 0, key .. " default = script fallback 0")
-		eq(prm.values[prm.defaultIndex], "0%", key .. " default label")
-		eq(prm.values[1], "-20%", key .. " first label")
-		eq(prm.values[41], "+20%", key .. " last label")
+test("contract: ground slope sliders run -20..+20% in 1% steps, then Auto, the initial setting", function()
+	for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+		data = false
+		assert(loadfile(root .. "/content/road_tunnel_ramp/" .. file))()
+		local byKey = {}
+		for _, param in ipairs(data().params) do byKey[param.key] = param end
+		for _, key in ipairs({ "rtr_ground_along", "rtr_ground_across" }) do
+			local what = file .. " " .. key
+			local prm = assert(byKey[key], what .. " missing")
+			eq(prm.uiType, "Slider", what .. " ui")
+			eq(#prm.numbers, 42, what .. " options")
+			eq(#prm.values, #prm.numbers, what .. " labels")
+			for i = 1, 41 do eq(prm.numbers[i], i - 21, what .. " option " .. i) end
+			eq(prm.values[1], "-20%", what .. " first label")
+			eq(prm.values[41], "+20%", what .. " last slope label")
+			-- Auto last, on ground_auto's number; P past +20% reaches it
+			eq(prm.numbers[42], groundAuto.AUTO, what .. " Auto's number")
+			eq(prm.values[42], "rtr_ground_auto", what .. " Auto's label")
+			eq(prm.defaultIndex, 42, what .. " initial setting Auto")
+			-- unmeasured Auto builds what the old initial 0% did
+			eq(groundAuto.slopeOf({ [key] = prm.numbers[prm.defaultIndex] }, key), 0, what .. " Auto unmeasured = level")
+			-- the slider's nearest option for any measured slope is Auto
+			for _, slope in ipairs({ -20, -0.1, 0, 7.3, 20 }) do
+				local v, best, bestD = groundAuto.encode(slope), nil, nil
+				for i, n in ipairs(prm.numbers) do
+					local d = math.abs(n - v)
+					if bestD == nil or d < bestD then best, bestD = i, d end
+				end
+				eq(best, 42, what .. " nearest option for " .. slope)
+			end
+		end
 	end
 end)
 
@@ -8462,7 +8514,11 @@ test("menu memory: the GUI hook passes getActionParams' 5th and 8th arguments as
 	} }
 	local env
 	env = setmetatable({
-		ug_require = function() return cru end,
+		ug_require = function(name)
+			if name == REACT_NAME then return env.fakeReact end
+			return cru
+		end,
+		fakeReact = newFakeReact(),
 		require = function(name)
 			if name == "road_tunnel_ramp::/gui/rtr_proposal.script.lua" then
 				local c = assert(loadfile(PROPOSAL_FILE))
@@ -8473,6 +8529,11 @@ test("menu memory: the GUI hook passes getActionParams' 5th and 8th arguments as
 				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
 				setfenv(c, env)
 				return c()
+			end
+			if name == GROUND_AUTO_NAME then
+				-- kept where a test can read it (rawset: some envs refuse globals)
+				rawset(env, "groundAutoLoaded", freshGroundAuto(env))
+				return rawget(env, "groundAutoLoaded")
 			end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
@@ -8538,6 +8599,8 @@ test("menu memory: the guiUpdate read port copies the save data every 30 frames"
 	local env
 	env = setmetatable({
 		require = function(name)
+			-- the ground Auto's read port has a test of its own
+			if name == GROUND_AUTO_NAME then return freshGroundAuto(env) end
 			eq(name, "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua")
 			if not mod then
 				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
@@ -8546,7 +8609,10 @@ test("menu memory: the guiUpdate read port copies the save data every 30 frames"
 			end
 			return mod
 		end,
-		api = { gui = { game = { getGuiSaveData = function(k) eq(k, "road_tunnel_ramp.menu"); return saved end } } },
+		api = { gui = { game = { getGuiSaveData = function(k)
+			if k == groundAuto.SAVE_KEY then return nil end
+			eq(k, "road_tunnel_ramp.menu"); return saved
+		end } } },
 	}, { __index = _G })
 	local c = assert(loadfile(root .. "/content/rtr_menu_memory.script.lua"))
 	setfenv(c, env); c()
@@ -8561,6 +8627,426 @@ test("menu memory: the guiUpdate read port copies the save data every 30 frames"
 	for _ = 1, 30 do script.guiUpdate() end
 	eq(next(mod.mirror), nil, "no save data: an empty mirror")
 end)
+
+------------------------------------------------------------------------
+-- The ground slopes' Auto (road_tunnel_ramp/ground_auto.lua): the
+-- encoding, the GUI step, the read port, and where they meet the rest
+------------------------------------------------------------------------
+do
+	local ga = groundAuto
+	-- a plane in world coordinates: z = 50 + ax * x + ay * y
+	local function plane(ax, ay) return function(x, y) return 50 + ax * x + ay * y end end
+	-- along / across (%) a ramp turned by angle reads on that plane
+	local function planeSlopes(ax, ay, angle)
+		local c, s = math.cos(angle), math.sin(angle)
+		return (ax * c + ay * s) * 100, -(-ax * s + ay * c) * 100
+	end
+	-- A menu window holding the ground keys (and more), as getParamByKey
+	-- gives them; opts.keep false: changeParam does not keep the value (the
+	-- menu snapping it back), opts.fails: changeParam throws.
+	local function groundWindow(along, across, opts)
+		opts = opts or {}
+		local defs = {
+			rtr_ground_along = { index = 7, value = along },
+			rtr_ground_across = { index = 8, value = across },
+		}
+		local w = { calls = {}, defs = defs }
+		w.getParamByKey = function(k)
+			local d = defs[k]
+			if not d then return nil end
+			return { index = d.index, value = d.value }
+		end
+		w.changeParam = function(i, v)
+			if opts.fails then error("menu gone") end
+			w.calls[#w.calls + 1] = { i, v }
+			if opts.keep == false then return end
+			for _, d in pairs(defs) do if d.index == i then d.value = v end end
+		end
+		return w
+	end
+	local function ctx(apis, over)
+		local c = {
+			apis = apis,
+			params = { constructOpt56 = 60, constructOpt78 = 16 },
+			position = function() return 100, 200 end,
+			angle = 0,
+			heightAt = plane(0.05, -0.03),
+			grade = grade,
+		}
+		for k, v in pairs(over or {}) do c[k] = v end
+		return c
+	end
+
+	test("ground auto: encode, decode and slopeOf at the edges", function()
+		eq(ga.encode(3.7), 1003.7, "a slope")
+		eq(ga.encode(-4), 996, "a negative slope")
+		eq(ga.encode(3.74), 1003.7, "0.1 steps")
+		eq(ga.encode(3.76), 1003.8, "rounded")
+		eq(ga.encode(-0.04), 1000, "near level is level")
+		eq(ga.encode(55), 1020, "clamped up")
+		eq(ga.encode(-1e9), 980, "clamped down")
+		for _, bad in ipairs({ nil, "x", 0 / 0, math.huge, -math.huge, {} }) do
+			eq(ga.encode(bad), ga.AUTO, "not a slope: " .. tostring(bad))
+		end
+		eq(ga.decode(1003.7), 3.7, "decoded to the same number as a typed 3.7")
+		eq(ga.decode(1000), 0, "unmeasured Auto = level")
+		eq(ga.decode(1030), 20, "past +20 clamped")
+		eq(ga.decode(510), -20, "the band's low end clamped")
+		eq(ga.decode("1002"), 2, "a number as a string")
+		for _, notAuto in ipairs({ nil, 0, 20, 300, 499.9, -1000, "x", 0 / 0, math.huge, {} }) do
+			eq(ga.decode(notAuto), nil, "not Auto: " .. tostring(notAuto))
+			eq(ga.isAuto(notAuto), false, "isAuto " .. tostring(notAuto))
+		end
+		-- slopeOf: what updateFn builds with
+		eq(ga.slopeOf({ rtr_ground_along = 300 }, "rtr_ground_along"), 20, "a manual 300 stays +20")
+		eq(ga.slopeOf({ rtr_ground_along = -7 }, "rtr_ground_along"), -7, "manual")
+		eq(ga.slopeOf({}, "rtr_ground_along"), 0, "missing")
+		eq(ga.slopeOf(nil, "rtr_ground_along"), 0, "no params")
+		eq(ga.slopeOf({ rtr_ground_along = 0 / 0 }, "rtr_ground_along"), 0, "NaN")
+		eq(ga.slopeOf({ rtr_ground_along = math.huge }, "rtr_ground_along"), 0, "inf")
+		eq(ga.anyAuto({ rtr_ground_across = 1000 }), true, "one key on Auto")
+		eq(ga.anyAuto({ rtr_ground_along = 3, rtr_ground_across = -3 }), false, "both manual")
+		eq(ga.anyAuto(nil), false, "nil")
+		eq(ga.anyAuto({}), false, "empty")
+	end)
+
+	test("ground auto: the ramp and the median build a measured Auto as the same slope entered by hand", function()
+		local cap = defaultCap()
+		local cases = {
+			{ { rtr_ground_along = 1003.7, rtr_ground_across = 996 }, { rtr_ground_along = 3.7, rtr_ground_across = -4 } },
+			{ { rtr_ground_along = 1000, rtr_ground_across = 1000 }, { rtr_ground_along = 0, rtr_ground_across = 0 } },
+			{ { rtr_ground_along = 1040, rtr_ground_across = 970 }, { rtr_ground_along = 20, rtr_ground_across = -20 } },
+		}
+		for i, case in ipairs(cases) do
+			deepEq(script.updateFn(cap, defaultParams(case[1])), script.updateFn(cap, defaultParams(case[2])), "ramp case " .. i)
+			local ok, why = sameValue(median.updateFn(medianCap, case[1]), median.updateFn(medianCap, case[2]), "median case " .. i)
+			assert(ok, why)
+		end
+		-- and a measured slope does change the build (not read as level)
+		local level = script.updateFn(cap, defaultParams({ rtr_ground_along = 1000 }))
+		local sloped = script.updateFn(cap, defaultParams({ rtr_ground_along = 1006 }))
+		assert(not sameValue(level, sloped), "a measured slope is built")
+	end)
+
+	test("ground auto: step measures the ground under the cursor and sends it as AUTO + slope", function()
+		ga.reset()
+		for _, angle in ipairs({ 0, 0.7, -2.1, math.pi }) do
+			ga.reset()
+			local w = groundWindow(1000, 1000)
+			local rec = ga.step(ctx({ w }, { angle = angle }))
+			local wantAlong, wantAcross = planeSlopes(0.05, -0.03, angle)
+			near(rec.along, wantAlong, 1e-6, "along at " .. angle)
+			near(rec.across, wantAcross, 1e-6, "across at " .. angle)
+			eq(rec.x, 100); eq(rec.y, 200); eq(rec.auto, 2)
+			eq(rec.sent, 2, "both keys sent at " .. angle)
+			eq(w.defs.rtr_ground_along.value, ga.encode(wantAlong), "along written")
+			eq(w.defs.rtr_ground_across.value, ga.encode(wantAcross), "across written")
+			eq(rec.reason, nil)
+			-- the same ground again: nothing sent
+			local again = ga.step(ctx({ w }, { angle = angle }))
+			eq(again.sent, 0, "no resend for the same value")
+			eq(#w.calls, 2)
+		end
+	end)
+
+	test("ground auto: step agrees with the ground line the proposal shows at the same spot", function()
+		ga.reset()
+		local h = plane(0.04, 0.02)
+		local api = fakeApi(h)
+		for _, angle in ipairs({ 0, 1.1, -0.6 }) do
+			ga.reset()
+			local params = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
+			local w = groundWindow(1000, 1000)
+			local rec = ga.step(ctx({ w }, { params = params, angle = angle, heightAt = h, position = function() return 30, -40 end }))
+			local cru = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params, api)
+			local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(30, -40, angle), {})
+			eq(lines[3], grade.formatGroundLine("地面の勾配: 縦断 {along}、横断 {across}", rec.along, rec.across), "angle " .. angle)
+		end
+	end)
+
+	test("ground auto: step sends nothing and says why (not auto, off the map, no rotation, no height)", function()
+		ga.reset()
+		-- both keys manual
+		local w = groundWindow(3, -2)
+		local rec = ga.step(ctx({ w }))
+		eq(rec.reason, "not auto"); eq(#w.calls, 0)
+		-- no windows at all / empty / nil
+		eq(ga.step(ctx({})).reason, "not auto", "empty apis")
+		eq(ga.step(ctx(nil)).reason, "not auto", "nil apis")
+		-- a window that throws
+		eq(ga.step(ctx({ { getParamByKey = function() error("gone") end } })).reason, "not auto", "broken window")
+		-- outside the map, or the cursor over the menu: no terrain position
+		w = groundWindow(1000, 1000)
+		eq(ga.step(ctx({ w }, { position = function() return nil end })).reason, "no terrain position")
+		eq(ga.step(ctx({ w }, { position = function() return 0 / 0, 1 end })).reason, "no terrain position", "NaN")
+		local r = ga.step(ctx({ w }, { position = function() error("no mouse") end }))
+		assert(r.reason:find("^position failed: "), r.reason)
+		local noAngle = ctx({ w }); noAngle.angle = nil
+		eq(ga.step(noAngle).reason, "no rotation")
+		eq(ga.step(ctx({ w }, { angle = 0 / 0 })).reason, "no rotation", "NaN rotation")
+		-- heights
+		eq(ga.step(ctx({ w }, { heightAt = function() return nil end })).reason, "height unreadable")
+		eq(ga.step(ctx({ w }, { heightAt = function() return 0 / 0 end })).reason, "height unreadable", "NaN height")
+		r = ga.step(ctx({ w }, { heightAt = function() error("terrain") end }))
+		assert(r.reason:find("^height failed: "), r.reason)
+		eq(#w.calls, 0, "nothing sent in any of these")
+		eq(w.defs.rtr_ground_along.value, 1000, "Auto stays unmeasured: level")
+	end)
+
+	test("ground auto: only the key on Auto is sent; extreme ground is clamped to +-20%", function()
+		ga.reset()
+		local w = groundWindow(5, 1000)
+		local rec = ga.step(ctx({ w }, { heightAt = plane(0.9, -0.6) }))
+		eq(rec.auto, 1)
+		eq(#w.calls, 1, "only across")
+		eq(w.calls[1][1], 8)
+		eq(w.defs.rtr_ground_along.value, 5, "the manual key untouched")
+		eq(w.defs.rtr_ground_across.value, 1020, "60% ground is sent as +20%")
+		eq(rec.sentAcross, 1020); eq(rec.sentAlong, nil)
+		-- the second window holds the keys when the first does not
+		ga.reset()
+		local empty = { getParamByKey = function() return nil end }
+		local w2 = groundWindow(1000, 1000)
+		eq(ga.step(ctx({ empty, w2 })).sent, 2, "found in the second window")
+	end)
+
+	test("ground auto: a menu that does not keep the value is sent to 3 times, then left", function()
+		ga.reset()
+		local w = groundWindow(1000, 1000, { keep = false })
+		local last
+		for _ = 1, 6 do last = ga.step(ctx({ w })) end
+		eq(#w.calls, 2 * ga.MAX_RESENDS, "3 sends a key")
+		assert(last.reason:find("^not kept: "), tostring(last.reason))
+		-- a hand-picked slope resets it: back on Auto, sent again
+		w.defs.rtr_ground_along.value = 4
+		w.defs.rtr_ground_across.value = 4
+		ga.step(ctx({ w }))
+		w.defs.rtr_ground_along.value = 1000
+		w.defs.rtr_ground_across.value = 1000
+		ga.step(ctx({ w }))
+		eq(#w.calls, 2 * ga.MAX_RESENDS + 2, "sent again after a manual pick")
+		-- new ground: a new target, sent again
+		ga.reset()
+		local w2 = groundWindow(1000, 1000, { keep = false })
+		for _ = 1, 4 do ga.step(ctx({ w2 })) end
+		eq(#w2.calls, 6)
+		ga.step(ctx({ w2 }, { heightAt = plane(0.01, 0.01) }))
+		eq(#w2.calls, 8, "another slope is another target")
+		-- changeParam throwing: a reason, nothing raised
+		ga.reset()
+		local r = ga.step(ctx({ groundWindow(1000, 1000, { fails = true }) }))
+		assert(r.reason:find("^changeParam failed: "), tostring(r.reason))
+		eq(r.sent, 0)
+	end)
+
+	test("ground auto: record writes the save data only on a change and the mirror reads it back", function()
+		local g = freshGroundAuto()
+		local st = memStore(nil)
+		local rep, lines = reporter()
+		eq(g.record({ auto = 2, x = 1, y = 2, along = 3, across = 4, sent = 2, sentAlong = 1003, sentAcross = 1004 }, st, rep), true)
+		eq(st.sets, 1)
+		eq(st.data.sends, 2); eq(st.data.steps, 1); eq(st.data.sent, nil)
+		-- the same again (only steps moves): no write
+		eq(g.record({ auto = 2, x = 1, y = 2, along = 3, across = 4, sent = 0 }, st, rep), false)
+		eq(st.sets, 1)
+		eq(g.last.sentAlong, 1003, "the last sent values stay in the record")
+		eq(g.last.steps, 2)
+		-- a reason, junk fields dropped
+		eq(g.record({ auto = 2, reason = "no terrain position", junk = {}, x = 0 / 0 }, st, rep), true)
+		eq(st.data.reason, "no terrain position"); eq(st.data.junk, nil); eq(st.data.x, nil)
+		-- the mirror
+		g.refreshMirror(st)
+		eq(g.mirror.reason, "no terrain position"); eq(g.mirror.sentAcross, 1004)
+		st.data = nil
+		g.refreshMirror(st)
+		eq(next(g.mirror), nil, "no save data: empty")
+		st.getFails = true
+		eq(g.refreshMirror(st), false)
+		assert(g.mirror.error:find("restricted"), g.mirror.error)
+		-- writing fails: one report line, no error
+		st.setFails = true
+		eq(g.record({ auto = 1 }, st, rep), false)
+		eq(#lines, 1); assert(lines[1]:find("^groundset: "), lines[1])
+		-- no store at all
+		eq(g.record({ auto = 0, reason = "not auto" }, nil, rep), false)
+		g.resetRecord()
+		eq(next(g.last), nil)
+		eq(next(g.plainRecord(nil)), nil)
+	end)
+
+	test("ground auto: the menu memory keeps a measured Auto as plain Auto, and its numbers are ground_auto's", function()
+		eq(memory.GROUND_AUTO, ga.AUTO); eq(memory.GROUND_BAND, ga.BAND)
+		for _, k in ipairs(ga.KEYS) do eq(memory.GROUND_KEYS[k], true, k) end
+		local n = 0
+		for _ in pairs(memory.GROUND_KEYS) do n = n + 1 end
+		eq(n, #ga.KEYS)
+		local v = memory.plainValues({ rtr_ground_along = 1003.7, rtr_ground_across = 996, rtr_runout = 1003 })
+		eq(v.rtr_ground_along, 1000); eq(v.rtr_ground_across, 1000)
+		eq(v.rtr_runout, 1003, "other keys as they are")
+		v = memory.plainValues({ rtr_ground_along = -5, rtr_ground_across = 20 })
+		eq(v.rtr_ground_along, -5, "manual slopes kept"); eq(v.rtr_ground_across, 20)
+	end)
+
+	test("ground auto: the proposal's ground line gets the Auto tail only when a key is on Auto", function()
+		local function lines(params)
+			local m = loadProposal()
+			return m.getProposalStrings(rampProposal(nil, params), {})
+		end
+		local base = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
+		local function with(t)
+			local p = {}
+			for k, v in pairs(base) do p[k] = v end
+			for k, v in pairs(t) do p[k] = v end
+			return p
+		end
+		local out = lines(with({ rtr_ground_along = 1003.7, rtr_ground_across = 1000 }))
+		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0% (Auto: along +3.7%, across 0.0%)", "fallback tail with the params' slopes")
+		out = lines(with({ rtr_ground_along = 2, rtr_ground_across = 996 }))
+		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0% (Auto: along +2.0%, across -4.0%)", "one key on Auto")
+		out = lines(with({ rtr_ground_along = 2, rtr_ground_across = -1 }))
+		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "manual: no tail")
+		out = lines(base)
+		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "keys missing: no tail")
+	end)
+
+	-- rtr_grade.script.lua in an env with a menu, a mouse and terrain; the
+	-- action the test hands in is the one getActionParams gives.
+	local function groundHook(h, mouseAt)
+		local holder, logs, saved = {}, {}, {}
+		local cru = { getActionParams = function() return { constructionActionParams = holder.action } end }
+		local api = fakeApi(h)
+		api.gui = {
+			game = { getGuiSaveData = function(k) return saved[k] end, setGuiSaveData = function(k, t) saved[k] = t end },
+			mouse = {
+				hasTerrainPosition = function() return mouseAt[1] ~= nil end,
+				getTerrainPosition = function() return { x = mouseAt[1], y = mouseAt[2] } end,
+			},
+		}
+		local env
+		env = setmetatable({
+			ug_require = function(name)
+				if name == REACT_NAME then return env.fakeReact end
+				return cru
+			end,
+			fakeReact = newFakeReact(),
+			require = function(name)
+				if name == "road_tunnel_ramp::/gui/rtr_proposal.script.lua" then
+					local c = assert(loadfile(PROPOSAL_FILE)); setfenv(c, env); return c()
+				end
+				if name == "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua" then
+					local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua")); setfenv(c, env); return c()
+				end
+				if name == GROUND_AUTO_NAME then
+					if not rawget(env, "groundAutoLoaded") then rawset(env, "groundAutoLoaded", freshGroundAuto(env)) end
+					return rawget(env, "groundAutoLoaded")
+				end
+				assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
+				return grade
+			end,
+			debugPrint = function(m) logs[#logs + 1] = m end,
+			_ = function(k) return k end,
+			api = api,
+		}, { __index = function(_, k) if k ~= "data" then return _G[k] end end, __newindex = function(t, k, v)
+			if k ~= "data" then error("global assignment: " .. tostring(k), 2) end
+			rawset(t, k, v)
+		end })
+		rawset(env, "_G", env)
+		local chunk = assert(loadfile(root .. "/content/gui/rtr_grade.script.lua"))
+		setfenv(chunk, env)
+		chunk()
+		env.data().prepare({})
+		local side = groundWindow(1000, 1000)
+		local sideWrap = { getApi = function() return side end }
+		local bottom = fakeWindow({ constructOpt56 = { index = 1, numbers = LENGTHS, value = 60 } })
+		local bottomRef = { get = function() return { getApi = function() return bottom end } end }
+		local function run(con, rotation)
+			holder.action = { getProposalStringsFn = function() return {} end,
+				constructionBuilder = { constructions = { con }, params = { constructOpt56 = 60, constructOpt78 = 16 }, rotation = rotation } }
+			cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
+		end
+		return { run = run, env = env, side = side, logs = logs, saved = saved }
+	end
+
+	test("ground auto: the GUI hook registers a step timer for the ramp, which measures and writes the menu", function()
+		local mouseAt = { 100, 200 }
+		local hk = groundHook(plane(0.05, -0.03), mouseAt)
+		hk.run("road_tunnel_ramp/ramp.con", 0.5)
+		local timers = hk.env.fakeReact.timers
+		eq(#timers, 1, "one timer a render")
+		eq(timers[1].interval, 0.25)
+		timers[1].fn()
+		local wantAlong, wantAcross = planeSlopes(0.05, -0.03, 0.5)
+		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong))
+		eq(hk.side.defs.rtr_ground_across.value, groundAuto.encode(wantAcross))
+		local rec = hk.saved[groundAuto.SAVE_KEY]
+		eq(rec.sends, 2); eq(rec.x, 100); eq(rec.angle, 0.5)
+		-- the cursor leaves the map: the record says so, the menu keeps the last value
+		mouseAt[1] = nil
+		timers[1].fn()
+		eq(hk.saved[groundAuto.SAVE_KEY].reason, "no terrain position")
+		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong))
+		-- the median approach too
+		hk.run("road_tunnel_ramp/median.con", 0)
+		eq(#timers, 2)
+		-- another tool: no timer, and a running one no longer writes
+		mouseAt[1] = 0
+		hk.side.defs.rtr_ground_along.value = 1000
+		hk.run("station/rail/modular.con", 0)
+		eq(#timers, 2, "no timer for other constructions")
+		local calls = #hk.side.calls
+		timers[1].fn(); timers[2].fn()
+		eq(#hk.side.calls, calls, "nothing written after the tool changed")
+		eq(#hk.logs, 0, tostring(hk.logs[1]))
+	end)
+
+	test("ground auto: a failing react or step is reported once and does not break getActionParams", function()
+		local hk = groundHook(function() error("terrain") end, { 1, 2 })
+		rawset(hk.env, "fakeReact", { onStepTimer = function() error("not in a recipe") end })
+		hk.run("road_tunnel_ramp/ramp.con", 0)
+		hk.run("road_tunnel_ramp/ramp.con", 0)
+		local n = 0
+		for _, m in ipairs(hk.logs) do if m:find("ground auto", 1, true) then n = n + 1 end end
+		eq(n, 1, "one line")
+		-- a height that throws is a reason in the record, not a log
+		local hk2 = groundHook(function() error("terrain") end, { 1, 2 })
+		hk2.run("road_tunnel_ramp/ramp.con", 0)
+		hk2.env.fakeReact.timers[1].fn()
+		assert(hk2.saved[groundAuto.SAVE_KEY].reason:find("^height failed"), hk2.saved[groundAuto.SAVE_KEY].reason)
+		eq(#hk2.logs, 0)
+	end)
+
+	test("ground auto: the guiUpdate script mirrors the ground record next to the menu memory", function()
+		local saved = { [groundAuto.SAVE_KEY] = { reason = "not auto", auto = 0, steps = 4 } }
+		local mods = {}
+		local printed = {}
+		local env
+		env = setmetatable({
+			require = function(name)
+				if not mods[name] then
+					local file = name == GROUND_AUTO_NAME and "/content/road_tunnel_ramp/ground_auto.lua"
+						or name == "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua" and "/content/road_tunnel_ramp/menu_memory.lua"
+					assert(file, "unexpected require " .. name)
+					local c = assert(loadfile(root .. file))
+					setfenv(c, env)
+					mods[name] = c()
+				end
+				return mods[name]
+			end,
+			print = function(m) printed[#printed + 1] = m end,
+			api = { gui = { game = { getGuiSaveData = function(k) return saved[k] end } } },
+		}, { __index = _G })
+		local c = assert(loadfile(root .. "/content/rtr_menu_memory.script.lua"))
+		setfenv(c, env); c()
+		local s = env.data()
+		for _ = 1, 30 do s.guiUpdate() end
+		local g = mods[GROUND_AUTO_NAME]
+		eq(g.mirror.reason, "not auto"); eq(g.mirror.steps, 4)
+		saved[groundAuto.SAVE_KEY].reason = "no terrain position"
+		for _ = 1, 30 do s.guiUpdate() end
+		eq(g.mirror.reason, "no terrain position")
+		eq(#printed, 0)
+	end)
+end
 
 ------------------------------------------------------------------------
 -- The flat approach's tram track Right / Left: laid again after the build
