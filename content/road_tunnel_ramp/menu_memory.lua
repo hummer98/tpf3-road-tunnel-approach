@@ -1,7 +1,7 @@
 -- The build menu remembers, per save, what the ramp and the median approach
 -- were last set to (user: 「設定を保存、かな」「セーブごとに覚える」): every
--- param of both windows (the side window and the bottom bar: length,
--- depth and every rtr_ one), Auto included, for each of the two constructions on its own.
+-- param of both windows (the side window and the bottom bar: the grade
+-- target, depth and every rtr_ one, the length among them), Auto included, for each of the two constructions on its own.
 --
 -- Where it runs: the GUI hook (gui/rtr_grade.script.lua) calls onAction
 -- each time the engine makes the build action for one of the two, which is
@@ -71,8 +71,8 @@ function M.snap(numbers, value)
 	return best
 end
 
--- The keys the two cons declare: rtr_ ones, and length and depth, which
--- sit on the bottom bar's constructOpt56 / 78 so the game's keys step them
+-- The keys the two cons declare: rtr_ ones, and the grade target and
+-- depth, which sit on the bottom bar's constructOpt56 / 78 so the game's keys step them
 -- (ramp_geometry.lua). Other keys (terrain mode and the like) are the
 -- engine's, not ours to put back.
 local BOTTOM_KEYS = { constructOpt56 = true, constructOpt78 = true }
@@ -119,14 +119,33 @@ local function sameValues(a, b)
 	return true
 end
 
--- The save data as a plain table: only the fields this module writes.
+-- The layout of the values this version writes. 2 (1.5): constructOpt56
+-- is the grade target (1 .. 5) and the length is rtr_ramp_length; before,
+-- constructOpt56 held the length (40 .. 100, Auto 0, Auto gentle -1).
+M.VERSION = 2
+M.LENGTH_KEY, M.RAMP_LENGTH_KEY = "constructOpt56", "rtr_ramp_length"
+
+-- A menu remembered before 1.5: its length goes to the length's new key
+-- (Auto gentle's -1 snaps to Auto there), and its constructOpt56 is
+-- dropped, so the target starts on its initial step instead of snapping a
+-- length of 60m to Very steep.
+local function migrate(values, v)
+	if v ~= nil and v >= M.VERSION then return values end
+	local len = values[M.LENGTH_KEY]
+	if len ~= nil and values[M.RAMP_LENGTH_KEY] == nil then values[M.RAMP_LENGTH_KEY] = len end
+	values[M.LENGTH_KEY] = nil
+	return values
+end
+
+-- The save data as a plain table: only the fields this module writes,
+-- in this version's layout.
 function M.plainData(d)
 	local out = {}
 	if type(d) ~= "table" then return out end
 	if type(d.token) == "string" then out.token = d.token end
 	out.v = tonumber(d.v)
 	for _, kind in ipairs(M.KINDS) do
-		if type(d[kind]) == "table" then out[kind] = M.plainValues(d[kind]) end
+		if type(d[kind]) == "table" then out[kind] = migrate(M.plainValues(d[kind]), out.v) end
 	end
 	if type(d.diag) == "table" then
 		out.diag = {}
@@ -273,7 +292,7 @@ function M.onAction(kind, apis, store, report)
 		elseif not tokenChanged and not diagNew then
 			return result
 		end
-		d.token, d.v = state.token, 1
+		d.token, d.v = state.token, M.VERSION
 		local okS, err = pcall(store.set, d)
 		if not okS then
 			report("memset", "menu memory: writing the save data failed: " .. tostring(err))

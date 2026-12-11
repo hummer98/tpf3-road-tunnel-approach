@@ -88,9 +88,11 @@ function M.marked(params, fileName)
 	-- rebuild (the settings window's, after another street was chosen)
 	-- would otherwise look it up again and move the portal and the
 	-- tunnel's end, which the player's tunnel is joined to.
+	-- 1.5's form pins it under its own length key (ramp_geometry
+	-- lengthKeyOf): constructOpt56 holds the grade target there.
 	if geometry.isAutoLength(out) then
 		local street = isMedian and median.centreOf(out) or value(out, "rtr_street", 3, 1, 8)
-		out[geometry.LENGTH_KEY] = geometry.lengthOf(out, street)
+		out[geometry.lengthKeyOf(out)] = geometry.lengthOf(out, street)
 	end
 	if isMedian then
 		out[median.PLACED_CENTRE_KEY] = median.centreOf(out)

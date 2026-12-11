@@ -57,14 +57,89 @@ local function lengthNumber(p)
 	return tonumber(v)
 end
 
--- Either Auto (the shortest or the gentle one): the length comes from the
--- curvature and depth, not from the slider.
+-- 1.5's menu (the user, 2026-12-11: 「おおざっぱな角度（急/ふつう/ゆるい)と
+-- 深さの2つのパラメータから適切な長さを自動で計算する」「最大勾配は5段階に
+-- しましょうか」「勾配は左下セクションに。長さは設定セクションでデフォルト
+-- 自動」): the bottom bar's constructOpt56, which O / P step, holds a
+-- target for the steepest grade (1 .. 5, TARGETS), the descent always has
+-- the standard shape (FORM_CURVATURE), and the length moved to the settings
+-- window under RAMP_LENGTH_KEY (AUTO there: the shortest length that keeps
+-- the target). The keys stay where the engine's step keys find them.
+M.TARGET_KEY = LENGTH_KEY
+M.RAMP_LENGTH_KEY = "rtr_ramp_length"
+-- Target grades, very gentle .. steep; the fifth, very steep, is the
+-- shortest length the game takes (auto_length.lua's row), no grade of its
+-- own. The labels in strings.json write these out.
+M.TARGETS = { 0.10, 0.15, 0.20, 0.28 }
+M.TARGET_COUNT, M.TARGET_DEFAULT = 5, 3
+M.FORM_CURVATURE = 3
+-- The longest Auto length: ramps up to 400m were built before 1.4 and are
+-- still read (ramp_geometry.lengthOf's clamp); the menu's deepest, gentlest
+-- case asks for 1.5 * 25 / 0.10 = 375m.
+M.AUTO_MAX = 400
+
+-- Which menu placed p. Ramps placed before 1.5 hold rtr_curvature (every
+-- menu since the first had it) or the pre-1.4 rtr_length, and their
+-- constructOpt56 is a length: 40 .. 400, or Auto's 0 / -1, never 1 .. 5.
+-- Their settings window cannot change it (not postConstructionModifiable),
+-- so a value of 1 .. 5 there is 1.5's target; with no constructOpt56 at all,
+-- 1.5's own length key tells. Anything else (nil, {}, junk) reads as before.
+function M.isNewForm(p)
+	if type(p) ~= "table" then return false end
+	if p.rtr_curvature ~= nil or p[OLD_KEYS[LENGTH_KEY]] ~= nil then return false end
+	local t = p[LENGTH_KEY]
+	if t == nil then return p[M.RAMP_LENGTH_KEY] ~= nil end
+	t = tonumber(t)
+	return t ~= nil and t >= 1 and t <= M.TARGET_COUNT
+end
+
+-- The target's number 1 .. 5 (whole; the initial 3 when missing or junk).
+function M.targetOf(p)
+	return math.floor(value(p, LENGTH_KEY, M.TARGET_DEFAULT, 1, M.TARGET_COUNT) + 0.5)
+end
+
+-- The slope shape's number: the standard one in 1.5's form.
+function M.curvatureOf(p)
+	if M.isNewForm(p) then return M.FORM_CURVATURE end
+	return math.floor(value(p, "rtr_curvature", 3, 1, 5) + 0.5)
+end
+
+-- 1.5's length number: nil for Auto (missing, junk, AUTO), else a length.
+local function rampLengthNumber(p)
+	local n = tonumber(p and p[M.RAMP_LENGTH_KEY])
+	if n == nil or n ~= n or n == M.AUTO then return nil end
+	return n
+end
+
+-- The shortest length (m) whose steepest grade (maxGrade's formula, the
+-- standard shape) keeps target t (1 .. 4), in 2m steps from shortest, the
+-- shortest the game takes for the street and depth (the table's row; the
+-- formula at LIMIT when nil). Target 5 is shortest itself. Never past
+-- AUTO_MAX.
+function M.targetLength(shortest, t, D)
+	D = math.max(tonumber(D) or 16, 12.55)
+	local peak = M.peakSlope[M.FORM_CURVATURE]
+	local L = tonumber(shortest)
+	if not L or L ~= L then L = 2 * math.ceil(peak * D / M.LIMIT / 2 - 1e-9) end
+	t = math.floor((tonumber(t) or M.TARGET_DEFAULT) + 0.5)
+	local g = M.TARGETS[t]
+	if g == nil and t < 1 then g = M.TARGETS[1] end
+	if g ~= nil then
+		while L < M.AUTO_MAX and peak * D / L > g + 1e-9 do L = L + 2 end
+	end
+	return math.min(L, M.AUTO_MAX)
+end
+
+-- Either Auto (the shortest or the gentle one, or 1.5's): the length comes
+-- from the curvature (target) and depth, not from the slider.
 function M.isAuto(p)
+	if M.isNewForm(p) then return rampLengthNumber(p) == nil end
 	local n = lengthNumber(p)
 	return n == M.AUTO or n == M.AUTO_GENTLE
 end
 
 function M.isGentle(p)
+	if M.isNewForm(p) then return false end
 	return lengthNumber(p) == M.AUTO_GENTLE
 end
 
@@ -91,6 +166,14 @@ end
 -- takes the grade formula at LIMIT, up to a whole 2m: the measured
 -- lengths' floor, so the line shows no grade over 40%.
 function M.lengthOf(p)
+	if M.isNewForm(p) then
+		local n = rampLengthNumber(p)
+		if n then return math.max(40, math.min(400, n)) end
+		local D = value(p, DEPTH_KEY, 16, 10, 25)
+		local shortest = geometry and geometry.autoLengthFor
+			and geometry.autoLengthFor(value(p, "rtr_street", 3, 1, 8), M.FORM_CURVATURE, D)
+		return M.targetLength(shortest, M.targetOf(p), D)
+	end
 	if M.isAuto(p) then
 		local c = value(p, "rtr_curvature", 3, 1, 5)
 		local D = value(p, DEPTH_KEY, 16, 10, 25)
@@ -110,8 +193,50 @@ function M.maxGrade(p, tunnelHeight)
 	local L = M.lengthOf(p)
 	local D = value(p, DEPTH_KEY, 16, 10, 25)
 	D = math.max(D, (tunnelHeight or 10.55) + 2)
-	local c = math.floor(value(p, "rtr_curvature", 3, 1, 5) + 0.5)
+	local c = M.curvatureOf(p)
 	return (M.peakSlope[c] or M.peakSlope[3]) * D / L
+end
+
+-- The tunnel floor where the ramp's tunnel ends: the elevation (m) of the
+-- road there, and the depth it is built at. The descent's road is laid at
+-- the construction's origin height minus the profile (ramp_geometry.lua:
+-- node() adds nothing to z, the approach's edges run at z 0, the runout's
+-- at z -D with D at least tunnelHeight + 2; the ground slope options move
+-- the walls and the terrain, not the road), so the tunnel's end lies
+-- D below the origin. transf: the construction's Mat4f as numbers by
+-- index (column-major, 1-based: 3 / 7 / 11 the z of local x / y / z, 15
+-- the origin's z); only 15 is needed, the rest tilt the point when given.
+-- nil when the origin's z is not a number.
+function M.tunnelFloor(p, transf, tunnelHeight, runout)
+	local function num(i)
+		local v = type(transf) == "table" and tonumber(transf[i]) or nil
+		if v ~= nil and v == v and v ~= math.huge and v ~= -math.huge then return v end
+		return nil
+	end
+	local z0 = num(15)
+	if z0 == nil then return nil end
+	local D = math.max(value(p, DEPTH_KEY, 16, 10, 25), (tunnelHeight or 10.55) + 2)
+	local x = M.lengthOf(p) + (tonumber(runout) or 0)
+	local zx, zz = num(3) or 0, num(11) or 1
+	return z0 + x * zx - D * zz, D
+end
+
+-- Whole metres as "18", others with one decimal: the menu's depths are whole.
+local function metres1(v)
+	if math.abs(v - math.floor(v + 0.5)) < 0.05 then return string.format("%d", math.floor(v + 0.5)) end
+	return string.format("%.1f", v)
+end
+
+-- template holds {elevation} and {depth}, e.g. "Tunnel floor: elevation
+-- {elevation} m (depth {depth} m)". The elevation always has one decimal
+-- (no "-0.0"); a non-string template (a missing translation) comes back
+-- as it is.
+function M.formatFloorLine(template, elevation, depth)
+	if type(template) ~= "string" then return template end
+	if math.abs(elevation) < 0.05 then elevation = 0 end
+	local e = string.format("%.1f", elevation):gsub("%%", "%%%%")
+	local d = metres1(depth):gsub("%%", "%%%%")
+	return (template:gsub("{elevation}", e):gsub("{depth}", d))
 end
 
 -- autoTail (Auto only): the length it builds, e.g. " (Auto: 76m)",

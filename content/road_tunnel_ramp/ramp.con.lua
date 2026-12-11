@@ -5,9 +5,9 @@
 -- unterfuehrung_simple.con.lua].
 local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
 
--- Length and depth sit in the bottom bar (location Toolbar), where the
--- construction keys step them (ramp_geometry.lua LENGTH_KEY); the step
--- script walks their numbers one option at a time (why there).
+-- The grade target and depth sit in the bottom bar (location Toolbar),
+-- where the construction keys step them (ramp_geometry.lua LENGTH_KEY); the
+-- step script walks their numbers one option at a time (why there).
 local STEP_SCRIPT = "road_tunnel_ramp::/road_tunnel_ramp/param_step.script@stepNumbersFn"
 
 -- Evenly stepped slider options: labels "<n>m" and matching numbers.
@@ -35,22 +35,25 @@ local function percents(lo, hi)
 end
 
 function data()
-local lengthValues, lengthNumbers = metres(40, 100, 2)
--- Auto after the metres (ramp_geometry.lua AUTO_LENGTH, why there): P
--- past 100m reaches it, O from it goes back to 100m. Its number 0 lies
+-- The steepest grade's target, very gentle .. very steep (grade.lua
+-- TARGETS, why there): in the bottom bar on constructOpt56, which O / P
+-- step. The labels write the grades out; a test ties them to TARGETS.
+local targetValues, targetNumbers = {}, {}
+for i = 1, 5 do
+	targetValues[i] = _("rtr_grade_target_" .. i)
+	targetNumbers[i] = i
+end
+-- The length, in the settings window only (the user, 2026-12-11: 「長さは
+-- 設定セクションでデフォルト自動」), under ramp_geometry.lua
+-- RAMP_LENGTH_KEY: 2m steps, and Auto after the metres, its initial
+-- setting (the shortest length that keeps the target). Its number 0 lies
 -- off the metres, but the slider finds an option by the nearest number
 -- [source: 40456 gui script_param_util.tl findNumberIndex1], and 0 is
 -- exactly its own.
+local lengthValues, lengthNumbers = metres(40, 100, 2)
 lengthValues[#lengthValues + 1] = _("rtr_length_auto")
 lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_LENGTH
 local autoIndex = #lengthNumbers
--- Auto gentle after it (ramp_geometry.lua AUTO_GENTLE, why there): P from
--- Auto reaches it, O from it goes back to Auto. -1 is nearest to itself.
--- Its label writes the grade out ("max 25%"): what _() returns in a
--- .con is not on record, so the label is not edited after it (a test
--- ties the number to grade.lua GENTLE_GRADE).
-lengthValues[#lengthValues + 1] = _("rtr_length_auto_gentle")
-lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_GENTLE
 -- From ramp_geometry.lua APPROACH_MIN (why there), in 2m steps.
 local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.APPROACH_MAX, 2)
 -- 1m steps (the user, 2026-12-10: 「あと深度は1m刻みにしてください」; 0.5m
@@ -127,21 +130,32 @@ return {
 			postConstructionModifiable = true,
 		},
 		{
+			-- The steepest grade's target (grade.lua TARGET_KEY): Auto
+			-- builds the shortest length that keeps it, with the standard
+			-- slope shape (the user, 2026-12-11: 「おおざっぱな角度（急/
+			-- ふつう/ゆるい)と深さの2つのパラメータから適切な長さを自動で
+			-- 計算する」「最大勾配は5段階にしましょうか」).
 			key = geometry.LENGTH_KEY,  -- constructOpt5 / 6 step it (ramp_geometry.lua)
+			name = _("rtr_grade_target_name"),
+			tooltip = _("rtr_grade_target_tooltip"),
+			uiType = "Slider",
+			values = targetValues,
+			numbers = targetNumbers,
+			location = "Toolbar",
+			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = targetNumbers } },
+			defaultIndex = 3,  -- normal, 20% (grade.lua TARGET_DEFAULT)
+		},
+		{
+			-- A chosen length is built as it is, with the standard shape,
+			-- so short + deep combos are steep (see the tooltip and the grade
+			-- line under the build cursor).
+			key = geometry.RAMP_LENGTH_KEY,
 			name = _("rtr_length_name"),
 			tooltip = _("rtr_length_tooltip"),
 			uiType = "Slider",
-			-- 2m steps for fine fitting in towns; a chosen length is used
-			-- as is, so short + deep combos are steep (see tooltip and the
-			-- grade line under the build cursor). Auto, the initial one,
-			-- takes the shortest length the game accepted for the street,
-			-- curvature and depth (auto_length.lua; user: 結局「ほしい深さ
-			-- に対して最短で引ける長さ」が欲しいだけ).
 			values = lengthValues,
 			numbers = lengthNumbers,
-			location = "Toolbar",
-			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = lengthNumbers } },
-			defaultIndex = autoIndex,  -- Auto (the shortest the game takes), as before the gentle one
+			defaultIndex = autoIndex,  -- Auto
 		},
 		{
 			-- Flat street before the descent: lets the walls start some
@@ -275,27 +289,6 @@ return {
 			defaultIndex = 1,
 			-- Changeable after placement, for the same reason as rtr_street.
 			postConstructionModifiable = true,
-		},
-		{
-			-- The vertical profile mixes a straight line with a smoothstep
-			-- (and quintic smootherstep at the steep end). Index 3 is the
-			-- plain cubic easing that matches older builds; lower indices
-			-- give a flatter overall slope at the cost of a small gradient
-			-- step at both ends, higher indices concentrate the descent in
-			-- the middle so the entrances stay longer flat.
-			key = "rtr_curvature",
-			name = _("rtr_curvature_name"),
-			tooltip = _("rtr_curvature_tooltip"),
-			uiType = "Slider",
-			values = {
-				_("rtr_curvature_shallow"),
-				_("rtr_curvature_gentle"),
-				_("rtr_curvature_normal"),
-				_("rtr_curvature_steep"),
-				_("rtr_curvature_very_steep"),
-			},
-			numbers = { 1, 2, 3, 4, 5 },
-			defaultIndex = 3,
 		},
 		{
 			-- Slope of the ground the ramp is built on, so the walls, coping,

@@ -997,14 +997,18 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 		assert(streets[n], "rtr_street option " .. i .. " (value " .. tostring(n) .. ") has no matching streets[] entry")
 	end
 	eq(st.numbers[st.defaultIndex], 3, "rtr_street defaultIndex must resolve to the script fallback 3 (town_new_small)")
-	-- Length: the UI starts on Auto (1.4; 1.5 puts Auto gentle after it);
-	-- a missing key still builds the script fallback 100m (a ramp's params
-	-- always carry it). Every other option is in the script's clamp range
-	-- (40..400 from value(); the UI stops at 100).
-	local len = byKey.constructOpt56
-	assert(len, "constructOpt56 param missing")
-	eq(len.numbers[len.defaultIndex], rampGeo.AUTO_LENGTH, "constructOpt56 starts on Auto")
-	for i = 1, #len.numbers - 2 do
+	-- 1.5: constructOpt56 is the grade target (1..5, Normal = 3) and the
+	-- length moved to rtr_ramp_length, which starts on Auto. Every other
+	-- length option is in the script's clamp range (40..400 from value();
+	-- the UI stops at 100).
+	local target = byKey.constructOpt56
+	assert(target, "constructOpt56 param missing")
+	eq(table.concat(target.numbers, ","), "1,2,3,4,5", "constructOpt56 holds the five targets")
+	eq(target.numbers[target.defaultIndex], 3, "constructOpt56 starts on Normal")
+	local len = byKey.rtr_ramp_length
+	assert(len, "rtr_ramp_length param missing")
+	eq(len.numbers[len.defaultIndex], rampGeo.AUTO_LENGTH, "rtr_ramp_length starts on Auto")
+	for i = 1, #len.numbers - 1 do
 		local n = len.numbers[i]
 		assert(n >= 40 and n <= 100, "length option " .. i .. " (" .. tostring(n) .. ") outside the UI range [40,100]")
 	end
@@ -1030,9 +1034,9 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 	end
 	eq(dep.defaultIndex, 4, "depth initial index")
 	eq(dep.values[1], "13m", "first label"); eq(dep.values[13], "25m", "last label")
-	-- Length: 2m steps 40..100, then Auto and Auto gentle.
-	for i = 1, #len.numbers - 2 do eq(len.numbers[i], 38 + 2 * i, "length option " .. i) end
-	eq(#len.numbers, 33, "length options 40..100 step 2, then Auto, Auto gentle")
+	-- Length: 2m steps 40..100, then Auto (1.5 dropped Auto gentle).
+	for i = 1, #len.numbers - 1 do eq(len.numbers[i], 38 + 2 * i, "length option " .. i) end
+	eq(#len.numbers, 32, "length options 40..100 step 2, then Auto")
 	-- Approach: default matches the script fallback, options inside its clamp.
 	local app = byKey.rtr_approach
 	assert(app, "rtr_approach param missing")
@@ -1051,15 +1055,10 @@ test("contract: con.lua agrees with script on defaults and clamp ranges", functi
 			"count option " .. i .. " (" .. tostring(n) .. ") must be an integer in [1,3]")
 	end
 	eq(#cnt.values, #cnt.numbers, "every count value needs a matching number")
-	-- Curvature: UI default maps to the script fallback (3 = cubic), and
-	-- every number is within the script's clamp range [1, 5].
-	local cur = byKey.rtr_curvature
-	assert(cur, "rtr_curvature param missing")
-	eq(cur.numbers[cur.defaultIndex], 3, "rtr_curvature defaultIndex must resolve to the script fallback 3 (cubic)")
-	for i, n in ipairs(cur.numbers) do
-		assert(n >= 1 and n <= 5, "curvature option " .. i .. " (" .. tostring(n) .. ") outside script clamp [1,5]")
-	end
-	eq(#cur.values, #cur.numbers, "every curvature value needs a matching number")
+	-- Curvature: 1.5 fixes the shape (the grade target replaced the menu);
+	-- a new ramp builds the cubic one, the script fallback 3.
+	eq(byKey.rtr_curvature, nil, "no rtr_curvature param in 1.5")
+	eq(rampGeo.curvatureOf({ constructOpt56 = target.numbers[target.defaultIndex], rtr_ramp_length = 0 }), 3, "the initial menu builds the cubic shape")
 end)
 
 ------------------------------------------------------------------------
@@ -2633,11 +2632,11 @@ local bodyCases = {
 	{ rtr_car_only_variant = 3, rtr_ground_along = 3 },
 }
 
-test("median: con offers entry, centre, wall, length, approach, stub, depth, direction, side, tram, catenary, curvature and the slopes, nothing else", function()
+test("median: con offers entry, centre, wall, grade target, length, approach, stub, depth, direction, side, tram, catenary and the slopes, nothing else", function()
 	local keys = {}
 	for _, prm in ipairs(medianSpec.params) do keys[#keys + 1] = prm.key end
-	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length constructOpt56 rtr_approach rtr_runout constructOpt78 "
-		.. "rtr_direction rtr_side rtr_tram rtr_tram_wire rtr_curvature rtr_ground_along rtr_ground_across", "menu keys")
+	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length constructOpt56 rtr_ramp_length rtr_approach rtr_runout constructOpt78 "
+		.. "rtr_direction rtr_side rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across", "menu keys")
 	local function pick(prm) return prm.numbers[prm.defaultIndex] end
 	eq(table.concat(medianParam.rtr_median_entry.numbers, ","), "2,4,6", "entries")
 	eq(pick(medianParam.rtr_median_entry), 4, "entry 4 initially")
@@ -7631,7 +7630,9 @@ test("keys: each con has one constructOpt56 (length) and one constructOpt78 (dep
 		eq(n.rtr_depth, nil, rel .. " rtr_depth")
 		for _, prm in ipairs(spec.params) do
 			-- the key hints show the param's name: still the length / depth one
-			if prm.key == "constructOpt56" then eq(prm.name, "rtr_length_name", rel .. " length name") end
+			-- 1.5: O / P step the grade target; the length is rtr_ramp_length
+			if prm.key == "constructOpt56" then eq(prm.name, "rtr_grade_target_name", rel .. " target name") end
+			if prm.key == "rtr_ramp_length" then eq(prm.name, "rtr_length_name", rel .. " length name") end
 			if prm.key == "constructOpt78" then eq(prm.name, "rtr_depth_name", rel .. " depth name") end
 		end
 	end
@@ -7780,29 +7781,51 @@ end)
 ------------------------------------------------------------------------
 local autoLen = require "road_tunnel_ramp::/road_tunnel_ramp/auto_length.lua"
 
-test("auto: the length slider ends on Auto, Auto gentle and starts on Auto, in both cons", function()
+test("auto: the length slider (settings window) ends on Auto and starts on Auto, in both cons", function()
 	for _, rel in ipairs({ "ramp.con.lua", "median.con.lua" }) do
 		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
 		local len
-		for _, prm in ipairs(spec.params) do if prm.key == rampGeo.LENGTH_KEY then len = prm end end
+		for _, prm in ipairs(spec.params) do if prm.key == rampGeo.RAMP_LENGTH_KEY then len = prm end end
 		assert(len, rel .. " length param")
-		eq(#len.numbers, 33, rel .. " 40..100 step 2, then Auto, Auto gentle")
+		eq(#len.numbers, 32, rel .. " 40..100 step 2, then Auto")
 		for i = 1, 31 do eq(len.numbers[i], 38 + 2 * i, rel .. " option " .. i) end
 		eq(len.numbers[32], rampGeo.AUTO_LENGTH, rel .. " after 100m is Auto")
 		eq(len.numbers[32], 0, rel .. " Auto is 0")
 		eq(len.values[32], "rtr_length_auto", rel .. " Auto label")
-		eq(len.numbers[33], rampGeo.AUTO_GENTLE, rel .. " last is Auto gentle")
-		eq(len.numbers[33], -1, rel .. " Auto gentle is -1")
-		eq(len.values[33], "rtr_length_auto_gentle", rel .. " Auto gentle label")
 		eq(len.values[31], "100m", rel .. " 100m label")
-		eq(len.defaultIndex, 32, rel .. " initial: Auto (not the gentle one)")
-		-- the step keys reach Auto past 100m, Auto gentle past Auto, and come back
+		eq(len.defaultIndex, 32, rel .. " initial: Auto")
+		-- 統括 2026-12-11 (the user: 長さは設定セクションでデフォルト自動):
+		-- only in the settings window, not in the bottom bar
+		eq(len.location, nil, rel .. " length not in the Toolbar")
+		eq(len.stepValueScript, nil, rel .. " O / P do not step the length")
+	end
+end)
+
+test("target: the grade target sits in the bottom bar and O / P step it, in both cons", function()
+	for _, rel in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		local t, depth
+		for _, prm in ipairs(spec.params) do
+			if prm.key == "constructOpt56" then t = prm end
+			if prm.key == "constructOpt78" then depth = prm end
+		end
+		assert(t, rel .. " target param")
+		eq(t.location, "Toolbar", rel .. " target in the bottom bar")
+		eq(depth.location, "Toolbar", rel .. " depth stays in the bottom bar")
+		eq(table.concat(t.numbers, ","), "1,2,3,4,5", rel .. " five steps")
+		eq(#t.values, 5, rel .. " five labels")
+		for i = 1, 5 do eq(t.values[i], "rtr_grade_target_" .. i, rel .. " label " .. i) end
+		eq(t.defaultIndex, 3, rel .. " initial: Normal")
+		eq(t.tooltip, "rtr_grade_target_tooltip", rel .. " tooltip")
 		local f = stepScript.stepNumbersFn
-		eq(f(len.stepValueScript.params, 100, 1, false), 0, rel .. " P from 100m")
-		eq(f(len.stepValueScript.params, 0, 1, false), -1, rel .. " P from Auto")
-		eq(f(len.stepValueScript.params, -1, 1, false), -1, rel .. " P stays on Auto gentle")
-		eq(f(len.stepValueScript.params, -1, -1, false), 0, rel .. " O from Auto gentle")
-		eq(f(len.stepValueScript.params, 0, -1, false), 100, rel .. " O from Auto")
+		local sp = t.stepValueScript.params
+		eq(f(sp, 3, 1, false), 4, rel .. " P from Normal")
+		eq(f(sp, 3, -1, false), 2, rel .. " O from Normal")
+		eq(f(sp, 5, 1, false), 5, rel .. " P stays on Very steep")
+		eq(f(sp, 1, -1, false), 1, rel .. " O stays on Very gentle")
+		for _, prm in ipairs(spec.params) do
+			assert(prm.key ~= "rtr_curvature", rel .. " no curvature param in 1.5")
+		end
 	end
 end)
 
@@ -8060,15 +8083,8 @@ test("gentle: one 25% and one number, shared by grade.lua and ramp_geometry", fu
 	eq(grade.AUTO_GENTLE, rampGeo.AUTO_GENTLE, "the same number in both files")
 	eq(rampGeo.AUTO_GENTLE, -1, "-1")
 	assert(rampGeo.AUTO_GENTLE ~= rampGeo.AUTO_LENGTH, "apart from Auto")
-	-- the con's numbers: the nearest-number lookup finds each Auto exactly
-	local memory = require "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua"
-	local spec = loadData("/content/road_tunnel_ramp/ramp.con.lua")
-	local len
-	for _, prm in ipairs(spec.params) do if prm.key == rampGeo.LENGTH_KEY then len = prm end end
-	eq(memory.snap(len.numbers, -1), -1, "snap -1")
-	eq(memory.snap(len.numbers, 0), 0, "snap 0")
-	eq(memory.snap(len.numbers, -0.4), 0, "-0.4 is nearer Auto")
-	eq(memory.snap(len.numbers, -0.6), -1, "-0.6 is nearer Auto gentle")
+	-- 1.5 dropped Auto gentle from the menu (the grade target replaced it);
+	-- ramps placed with it still read as gentle (below)
 end)
 
 test("gentle: ramp_geometry tells it apart, nil and junk params are no Auto", function()
@@ -8169,39 +8185,35 @@ test("gentle: the cursor line says Auto with its 25% and length, Auto keeps its 
 	assert(med:find("(Auto, max 25%: " .. math.max(autoLen.lengthFor(3, 1, 16), gentleFormula(1, 16)) .. "m)", 1, true), med)
 end)
 
-test("gentle: both slider labels and the line's tail are in all 13 languages, ja as asked", function()
+test("target: the five labels, the tooltip and the floor line are in all 13 languages; Auto gentle and the curvature shapes are gone", function()
 	local f = assert(io.open(root .. "/strings.json")); local s = f:read("*a"); f:close()
 	for _, lang in ipairs(LANGS) do
 		local block = s:match('\n\t"' .. lang .. '": (%b{})')
 		assert(block, lang)
-		local label = block:match('"rtr_length_auto_gentle"%s*:%s*"([^"]*)"')
-		local tail = block:match('"rtr_grade_auto_gentle"%s*:%s*"([^"]*)"')
-		assert(label and label ~= "", lang .. " label")
-		assert(tail and tail:find("{length}", 1, true), lang .. " tail slot")
-		-- the grade by number, not a curvature shape's word (Gentle is one).
-		-- The slider label writes it out (a .con's _() result is not
-		-- edited), so it must be GENTLE_GRADE; the line fills its slot.
-		local pct = string.format("%d", math.floor(grade.GENTLE_GRADE * 100 + 0.5))
-		assert(not label:find("{grade}", 1, true), lang .. " label has no slot left: " .. label)
-		assert(label:find(pct, 1, true), lang .. " label names " .. pct .. "%: " .. label)
-		assert(tail:find("{grade}", 1, true), lang .. " tail {grade} slot")
-		-- the length tooltip names both Autos and no longer calls Auto the last option
-		local tip = block:match('"rtr_length_tooltip"%s*:%s*"(.-)",\n')
-		assert(tip and tip:find(label, 1, true), lang .. " tooltip names " .. label)
-		for _, stale in ipairs({ "last option", "最後の", "letzte Option", "última opción", "dernière option", "ultima opzione", "마지막", "laatste optie", "ostatnia opcja", "última opção", "последний", "最后一项", "最後一項" }) do
-			assert(not tip:find(stale, 1, true), lang .. " tooltip still says " .. stale)
+		local function get(k) return block:match('"' .. k .. '"%s*:%s*"(.-)",?\n') end
+		assert((get("rtr_grade_target_name") or "") ~= "", lang .. " target name")
+		assert((get("rtr_grade_target_tooltip") or "") ~= "", lang .. " target tooltip")
+		-- each step names its grade by number (the con's _() result is not
+		-- edited, so the label writes it out); Very steep names none
+		for i = 1, 4 do
+			local label = get("rtr_grade_target_" .. i)
+			local pct = string.format("%d", math.floor(grade.TARGETS[i] * 100 + 0.5))
+			assert(label and label:find(pct, 1, true), lang .. " label " .. i .. " names " .. pct .. "%: " .. tostring(label))
 		end
-		for _, shape in ipairs({ "shallow", "gentle", "normal", "steep", "very_steep" }) do
-			local word = block:match('"rtr_curvature_' .. shape .. '"%s*:%s*"([^"]*)"')
-			assert(word and not label:find(word, 1, true), lang .. " label uses the curvature word " .. tostring(word))
+		assert((get("rtr_grade_target_5") or "") ~= "", lang .. " label 5")
+		local floor = get("rtr_floor_line")
+		assert(floor and floor:find("{elevation}", 1, true) and floor:find("{depth}", 1, true), lang .. " floor line slots")
+		for _, gone in ipairs({ "rtr_length_auto_gentle", "rtr_grade_auto_gentle", "rtr_curvature_name", "rtr_curvature_tooltip",
+			"rtr_curvature_shallow", "rtr_curvature_gentle", "rtr_curvature_normal", "rtr_curvature_steep", "rtr_curvature_very_steep" }) do
+			assert(not block:find('"' .. gone .. '"', 1, true), lang .. " still has " .. gone)
 		end
 	end
-	eq(grade.formatGentle("Auto (max {grade}%)"), "Auto (max 25%)", "formatGentle")
-	eq(grade.formatGentle("自動（最大 {grade}%）"), "自動（最大 25%）", "formatGentle ja")
-	eq(grade.formatGentle("no slot"), "no slot", "a translation without the slot")
-	eq(grade.formatGentle(nil), nil, "nil")
 	local ja = s:match('\n\t"ja": (%b{})')
-	assert(not ja:find("足す", 1, true) and not ja:find("置く", 1, true), "ja: no colloquial words")
+	for _, w in ipairs({ "足す", "足し", "置く", "置き", "置い" }) do
+		assert(not ja:find(w, 1, true), "ja: no colloquial " .. w)
+	end
+	eq(ja:match('"rtr_grade_target_3"%s*:%s*"([^"]*)"'), "ふつう（20%）", "ja Normal as asked")
+	eq(ja:match('"rtr_floor_line"%s*:%s*"([^"]*)"'), "トンネル底: 標高 {elevation} m（深さ {depth} m）", "ja floor as asked")
 end)
 
 test("gentle: without ramp_geometry the grade line takes the formulas (gentle over the 40% one)", function()
@@ -8439,7 +8451,7 @@ test("menu memory: a new game records the menu and writes once; nothing changed,
 	eq(st.data.ramp.constructOpt78, 16); eq(st.data.ramp.rtr_runout, 30); eq(st.data.ramp.rtr_street, 3)
 	eq(st.data.ramp.terrainMode, nil, "engine keys left out")
 	eq(st.data.median, nil, "the median is apart")
-	eq(type(st.data.token), "string"); eq(st.data.v, 1)
+	eq(type(st.data.token), "string"); eq(st.data.v, memory.VERSION)
 	eq(memory.onAction("ramp", { side, bottom }, st, rep), "same")
 	eq(st.sets, 1, "no write without a change")
 	side.defs.rtr_runout.value = 80
@@ -8452,7 +8464,7 @@ end)
 test("menu memory: a loaded save puts its values back once, snapped, in the window that has the key", function()
 	memory.reset()
 	local side, bottom = rampWindows()
-	local st = memStore({ token = "older-session", v = 1,
+	local st = memStore({ token = "older-session", v = memory.VERSION,
 		ramp = { constructOpt56 = 47, constructOpt78 = 25, rtr_runout = "60", rtr_count = 2, rtr_street = 3, rtr_gone = 4, rtr_bad = "x" },
 		median = { rtr_runout = 100 } })
 	local rep, lines = reporter()
@@ -8515,7 +8527,7 @@ end)
 test("menu memory: windows still showing the other construction are neither put back nor recorded", function()
 	-- a loaded save: the median chosen while the windows still show the ramp
 	memory.reset()
-	local st = memStore({ token = "t0", ramp = { rtr_runout = 70 }, median = { rtr_runout = 20, constructOpt56 = 40 } })
+	local st = memStore({ token = "t0", v = memory.VERSION, ramp = { rtr_runout = 70 }, median = { rtr_runout = 20, constructOpt56 = 40 } })
 	local side, bottom = rampWindows("ramp")
 	local rep, lines = reporter()
 	eq(memory.onAction("median", { side, bottom }, st, rep), "waiting")
@@ -8549,6 +8561,47 @@ test("menu memory: windows still showing the other construction are neither put 
 			eq(src:find('key = "' .. marker .. '"', 1, true) ~= nil, other == kind, other .. ".con declares " .. marker)
 		end
 	end
+end)
+
+test("menu memory: a menu remembered before 1.5 puts its length under rtr_ramp_length; the target starts on its initial step", function()
+	-- v 1 (1.4): constructOpt56 was the length; 1.5 made it the grade target
+	local d = memory.plainData({ token = "old", v = 1,
+		ramp = { constructOpt56 = 60, constructOpt78 = 20, rtr_curvature = 2 },
+		median = { constructOpt56 = -1 } })
+	eq(d.ramp.rtr_ramp_length, 60, "the length moves")
+	eq(d.ramp.constructOpt56, nil, "not snapped onto a target")
+	eq(d.ramp.constructOpt78, 20, "depth stays")
+	eq(d.median.rtr_ramp_length, -1, "Auto gentle moves too (snaps to Auto on the slider)")
+	eq(memory.snap({ 40, 42, 100, 0 }, -1), 0, "-1 is nearest Auto")
+	-- no version at all reads as before 1.5
+	eq(memory.plainData({ ramp = { constructOpt56 = 0 } }).ramp.rtr_ramp_length, 0, "Auto, no v")
+	-- a length already under the new key wins
+	eq(memory.plainData({ v = 1, ramp = { constructOpt56 = 60, rtr_ramp_length = 44 } }).ramp.rtr_ramp_length, 44, "new key kept")
+	-- 1.5's own data is read as it is
+	local now = memory.plainData({ v = memory.VERSION, ramp = { constructOpt56 = 4, rtr_ramp_length = 0 } })
+	eq(now.ramp.constructOpt56, 4, "target kept"); eq(now.ramp.rtr_ramp_length, 0, "Auto kept")
+	-- empty, nil and junk
+	eq(next(memory.plainData({ v = 1, ramp = {} }).ramp), nil, "empty")
+	eq(next(memory.plainData(nil)), nil, "nil")
+	eq(memory.plainData({ v = "x", ramp = { constructOpt56 = "y" } }).ramp.rtr_ramp_length, nil, "junk dropped")
+	-- end to end: the old save's length goes into the length slider, the
+	-- target slider keeps its initial step, and the save is rewritten as v 2
+	memory.reset()
+	local side = fakeWindow({
+		rtr_count = { index = 1, numbers = { 1, 2, 3 }, value = 1 },
+		rtr_ramp_length = { index = 2, numbers = { 40, 60, 100, 0 }, value = 0 },
+	})
+	local bottom = fakeWindow({
+		constructOpt56 = { index = 1, numbers = { 1, 2, 3, 4, 5 }, value = 3 },
+		constructOpt78 = { index = 2, numbers = { 13, 16, 20, 25 }, value = 16 },
+	})
+	local st = memStore({ token = "old", v = 1, ramp = { constructOpt56 = 60, constructOpt78 = 20 } })
+	eq(memory.onAction("ramp", { side, bottom }, st), "restored")
+	eq(side.defs.rtr_ramp_length.value, 60, "length restored")
+	eq(bottom.defs.constructOpt56.value, 3, "target on its initial step")
+	eq(bottom.defs.constructOpt78.value, 20, "depth restored")
+	eq(st.data.v, memory.VERSION, "rewritten in 1.5's layout")
+	eq(st.data.ramp.constructOpt56, 3); eq(st.data.ramp.rtr_ramp_length, 60)
 end)
 
 test("menu memory: another save loaded later puts its values back; back to the first save too", function()
@@ -9803,6 +9856,15 @@ end
 -- with the other side's track off (tests/approach_tram_tests.lua)
 ------------------------------------------------------------------------
 assert(loadfile(root .. "/tests/approach_tram_tests.lua"))(test, eq, root, rampGeo)
+
+------------------------------------------------------------------------
+-- 1.5: the grade target and rtr_ramp_length; the tunnel floor line
+-- (tests/target_tests.lua)
+------------------------------------------------------------------------
+assert(loadfile(root .. "/tests/target_tests.lua"))(test, eq, near, root, {
+	rampGeo = rampGeo, medianGeo = medianGeo, medianCap = medianCap, autoLen = autoLen, grade = grade,
+	script = script, defaultCap = defaultCap, defaultParams = defaultParams,
+})
 
 print(string.format("\n%d passed, %d failed", passes, failures))
 os.exit(failures == 0 and 0 or 1)

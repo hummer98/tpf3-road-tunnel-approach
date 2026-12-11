@@ -370,20 +370,59 @@ local function lengthNumber(p)
 	return tonumber(v)
 end
 
--- Either Auto: the length comes from the street, curvature and depth, and
--- the placed mark pins it (placed_mark.lua) like Auto's.
+-- grade.lua, required when first used: it requires this file at its top.
+-- It holds the numbers the cursor line and the built ramp both read (the
+-- gentle Auto's 25%, 1.5's grade targets).
+local function gradeModule()
+	return require "road_tunnel_ramp::/road_tunnel_ramp/grade.lua"
+end
+
+-- 1.5's menu (grade.lua TARGET_KEY, why there): constructOpt56 holds the
+-- grade target, the length sits under RAMP_LENGTH_KEY in the settings
+-- window, and the shape is the standard one. isNewForm tells a ramp
+-- placed with it from one placed before (grade.lua isNewForm, why that
+-- works); an old ramp is read and rebuilt as before.
+M.RAMP_LENGTH_KEY = "rtr_ramp_length"
+function M.isNewForm(p)
+	return gradeModule().isNewForm(p)
+end
+
+-- The key p's length is held under: where the placed mark pins Auto.
+function M.lengthKeyOf(p)
+	if M.isNewForm(p) then return M.RAMP_LENGTH_KEY end
+	return M.LENGTH_KEY
+end
+
+-- The slope shape's number (1 .. 5): the standard 3 in 1.5's form.
+function M.curvatureOf(p)
+	return gradeModule().curvatureOf(p)
+end
+
+-- Either Auto: the length comes from the street, curvature (target) and
+-- depth, and the placed mark pins it (placed_mark.lua) like Auto's.
 function M.isAutoLength(p)
+	if M.isNewForm(p) then return gradeModule().isAuto(p) end
 	local n = lengthNumber(p)
 	return n == M.AUTO_LENGTH or n == M.AUTO_GENTLE
 end
 
 function M.isGentleAuto(p)
+	if M.isNewForm(p) then return false end
 	return lengthNumber(p) == M.AUTO_GENTLE
 end
 
 -- The descent's length (m) built from p; streetNo: the rtr_street number
 -- Auto is looked up for (the ramp's own, the median's centre).
 function M.lengthOf(p, streetNo)
+	if M.isNewForm(p) then
+		local grade = gradeModule()
+		if not grade.isAuto(p) then
+			-- A chosen length: as the old slider's, up to 400m.
+			return value(p, M.RAMP_LENGTH_KEY, 100, 40, 400)
+		end
+		local D = value(p, M.DEPTH_KEY, 16, 10, 25)
+		return grade.targetLength(auto.lengthFor(streetNo, grade.FORM_CURVATURE, D), grade.targetOf(p), D)
+	end
 	if M.isAutoLength(p) then
 		local c, D = value(p, "rtr_curvature", 3, 1, 5), value(p, M.DEPTH_KEY, 16, 10, 25)
 		local L = auto.lengthFor(streetNo, c, D)
@@ -391,8 +430,7 @@ function M.lengthOf(p, streetNo)
 			-- Required here, not at the top: grade.lua requires this file
 			-- at its top. grade.lua holds the 25% so the cursor line and
 			-- the built ramp read one number. No row: the formula alone.
-			local grade = require "road_tunnel_ramp::/road_tunnel_ramp/grade.lua"
-			return grade.gentleLength(L, c, D)
+			return gradeModule().gentleLength(L, c, D)
 		end
 		-- No row (no street number): the gentlest option; value() below
 		-- would clamp the 0 up to the steepest, 40m.
@@ -490,7 +528,7 @@ function M.spec(cap, p)
 		street = street,
 		L = M.lengthOf(p, streetIdx),
 		D = value(p, M.DEPTH_KEY, 16, 10, 25),
-		curvature = math.floor(value(p, "rtr_curvature", 3, 1, 5) + 0.5),
+		curvature = M.curvatureOf(p),  -- the standard shape in 1.5's form
 		count = math.floor(value(p, "rtr_count", 1, 1, 3) + 0.5),
 		-- 1 = traffic descends into the tunnel, 2 = climbs out of it.
 		direction = math.floor(value(p, "rtr_direction", 1, 1, 2) + 0.5),
