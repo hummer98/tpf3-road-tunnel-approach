@@ -201,7 +201,8 @@ worker で、`api.gui.mouse.getTerrainPosition` と `setGuiSaveData` が
 
 1. ランプか中央のランプの建設の道具を持つと、GUI の状態
    （`content/gui/rtr_grade.script.lua`）が、アクションの `getProposalStringsFn` を包む
-   （`watchProposals`。40444〜40460 のどれでも。返す行は元の Fn のもので、こちらの行は足さない。
+   （`watchProposals`。Fn のある 40444 と 40459〜40460。40456〜40458 には Fn が無く【ソース】、
+   自動は測らず平らに建つ（`groundwatch` が 1 回出ることがある）。返す行は元の Fn のもので、こちらの行は足さない。
    元の Fn が nil なら `{}`）。この Fn は GUI のスレッドで提案ごとに 1 回呼ばれる
    （引数 `(proposal, proposalData, proposalStringsInput, strings, params)`、返した行は
    スクリプトの行の後ろに足される【ソース】builtin.d.tl 1420〜1422、40459）。
@@ -210,7 +211,8 @@ worker で、`api.gui.mouse.getTerrainPosition` と `setGuiSaveData` が
    （`rtr_proposal.script.lua` の `measureGround`）で縦断・横断を測り、`ground_auto.observe` に渡す。
    地面の高さは `getBaseHeightAt`（無ければ `getHeightAt`）。
 3. 0.25 秒ごとの `react.onStepTimer` は、`react.enqueueJoin` で 1 歩を積むだけ
-   （積んだ歩が走るまで次は積まない）。積んだ歩はメインのスレッドで走り
+   （積んだ歩が走るまで次は積まない。8 回の tick（約 2 秒）走らなければ、捨てられたとみて積み直し、
+   `ground auto: a queued step did not run, queued again` を 1 回出す）。積んだ歩はメインのスレッドで走り
    （construction.tl 4369 が同じ使い方【ソース】）、`ground_auto.step` が最後の測った値を読む。
 4. 自動の段のキーだけ、値が 0.1% 以上変わったときに `changeParam` で 1000 + 勾配を
    書く（同じ値は送り直さない）。書いた値が 3 回続けて読み戻せないとき（送った値が毎回ちがっても数える）は
@@ -223,13 +225,15 @@ worker で、`api.gui.mouse.getTerrainPosition` と `setGuiSaveData` が
 6. 設置したランプの params には測った値（1003.7 など）が残り、建て直しても
    同じ勾配のまま。建設メニューの記憶は 500 以上を 1000 に戻して覚える
    （別の場所で前の勾配を使わない）。
-7. ランプでない道具に持ち替えると、最後に測った値を捨てる（次のランプの提案を測るまで送らない）。
+7. ランプでない道具に持ち替えたとき、別のランプの道具（ランプ ↔ 中央のランプ）を初めて持ったときは、
+   最後に測った値を捨てる（次のランプの提案を測るまで送らない）。
 
 ### 読み方（読むだけ）
 
 GUI の状態の `eval` で、最後に書いた記録を読む。ゲームを変える命令を先に送る必要は無い。
 GUI のセーブデータ `road_tunnel_ramp.ground` に書くのは、`auto`・`sentAlong`・`sentAcross`・`reason` の
-どれかが変わったときだけ（カーソルが動くたびには書かない）。書くときは、そのときの
+どれかが変わったときだけ書く（坂の地面では、カーソルを動かすと送る値が変わるので、最大で 1 秒に 4 回書く。
+平らな所や送る値が同じ間は書かない）。書くときは、そのときの
 最新の `src`・`x`・`y`・`angle`・`along`・`across`・`steps`・`sends`・`measures` も一緒に書く。guiUpdate の
 `rtr_menu_memory.script.lua` が 30 フレームごとに `mirror` へ写す。測る側（メニューの
 状態）と `mirror`（guiUpdate の状態）は別の Lua の状態なので、間はセーブデータだけで
@@ -274,6 +278,7 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 | `ground auto: no measurement from the proposal: <理由>` | 測れなかった（理由は上の `no measurement:` の後ろ。`no proposal` は出さない） |
 | `ground auto: enqueueJoin failed: …` | 歩をメインのスレッドに積めない |
 | `ground auto: step failed: …` | 歩がエラーを出した（次の歩は積み直す） |
+| `ground auto: a queued step did not run, queued again` | 積んだ歩が 8 回の tick の間走らなかった（react がまとめて捨てたなど）。積み直した |
 | `ground auto: measuring the proposal failed: …` / `ground auto: getProposalStringsFn not readable: …` | 包んだ Fn の中のエラー／Fn を読めない |
 | `ground auto: cannot load: …`、`ground auto: <フックのエラー>`、`ground auto: read port could not start`、提案のスクリプトの `cannot load …ground_auto.lua` | 読み込み・組み込みの失敗 |
 | `ground line: proposal transf not readable, line skipped` / `ground line: transf[<i>] is not a number, line skipped` / `ground line failed: …` | 勾配の行の側の同じ失敗 |
@@ -336,7 +341,7 @@ e2e でできない理由: 建設の道具を持つのも、カーソルを地�
    合格: `auto = 2`、`src = "proposal"`、`reason` が無い、`measures > 0`、`sends > 0`、
    `sentAlong` / `sentAcross` が 1000 ± 20 の中で `1000 + along`・`1000 + across` を 0.1 に丸めた値。
    ログに `ground auto: first measurement from the proposal` が 1 行あり、
-   `enqueueJoin failed`・`step failed`・`restricted=` が無いこと。
+   `enqueueJoin failed`・`step failed`・`queued again`・`restricted=` が無いこと。
 3. `pointer` を勾配のちがう斜面の別の点（0.4,0.5 と 0.6,0.5 など）に動かし、同じく読む。
    合格: 点ごとに `sentAlong` / `sentAcross` が変わり、そのとき `x`, `y`, `along`, `across` も
    変わり、`sends` が増える（勾配が 0.1% の丸めで同じ点どうしでは、記録は書き直されない）。

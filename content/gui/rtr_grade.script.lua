@@ -216,16 +216,29 @@ local function measure()
 end
 
 -- One step queued at a time: the timers of several renders would
--- otherwise queue one each per tick.
+-- otherwise queue one each per tick. A join that never runs (react drops
+-- the rest of a batch when one join throws, _reactDoExecuteJoins) would
+-- leave queued set for good and Auto silent: after STALE_TICKS ticks
+-- without the join running (about 2 s at MEASURE_EVERY 0.25) it is queued
+-- again. Ticks, not a clock: os.clock is CPU time on Linux.
+local STALE_TICKS = 8
 local queued = false
+local waited = 0
 local function safeMeasure()
 	queued = false
+	waited = 0
 	local ok, err = pcall(measure)
 	if not ok then proposal.report("groundstep", "ground auto: step failed: " .. tostring(err)) end
 end
 
 local function queueMeasure()
-	if queued then return end
+	if queued then
+		waited = waited + 1
+		if waited <= STALE_TICKS then return end
+		proposal.report("groundstale", "ground auto: a queued step did not run, queued again")
+		queued = false
+	end
+	waited = 0
 	local ok, err = pcall(function()
 		local react = ug_require "::/gui/main/react.lua"
 		react.enqueueJoin(safeMeasure, "rtr ground auto")
@@ -266,6 +279,9 @@ local function install()
 			if ramp then
 				if not wrapped[action] then
 					wrapped[action] = true
+					-- a new ramp action (ramp to median, or a new render):
+					-- the last action's measurement is not this one's
+					if groundAuto then pcall(groundAuto.clearObservation) end
 					hook(action)
 					-- after hook: on 40444 this goes around wrapAction's Fn
 					local okW, errW = pcall(watchProposals, action)

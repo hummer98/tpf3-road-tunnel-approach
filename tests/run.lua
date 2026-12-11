@@ -9428,7 +9428,10 @@ do
 			-- 40459+: the script port is there (the Fn's lines are added
 			-- to the script's)
 			holder.action = { getProposalStringsFn = original or nil, getProposalStringsScript = VANILLA,
-				constructionBuilder = { constructions = { con }, params = { constructOpt56 = 60, constructOpt78 = 16 } } }
+				-- a builder rotation that disagrees with the proposal: the
+				-- measurement must follow the proposal's transf, not this
+				constructionBuilder = { constructions = { con }, params = { constructOpt56 = 60, constructOpt78 = 16 },
+					rotation = 2.5 } }
 			cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
 			return holder.action
 		end
@@ -9510,9 +9513,11 @@ do
 		local g = hk.ga()
 		eq(hk.saved[groundAuto.SAVE_KEY].measures, 4, "one measurement a proposal shown")
 		eq(hk.saved[groundAuto.SAVE_KEY].src, "proposal")
-		-- the median approach too
+		-- the median approach too: a new ramp action drops the last
+		-- action's measurement (nothing sent until its own proposal)
 		hk.run("road_tunnel_ramp/median.con")
 		eq(#react.timers, 2)
+		eq(g.observed(), nil, "the ramp's measurement dropped for the median")
 		-- another tool: no timer, the ramp's measurement dropped, and a
 		-- running timer no longer writes
 		hk.show(100, 200, 0.5)
@@ -9706,6 +9711,25 @@ do
 		g.step = step
 		eq(hs.tick(), 1, "queued again after a failed step")
 		eq(#hs.side.calls, 2, "and it sends")
+		-- a join react drops without running it (a batch cut by another
+		-- join's error): queued again after 8 ticks, said once, sends again
+		local hd = groundHook(plane(0.05, -0.03))
+		hd.run("road_tunnel_ramp/ramp.con")
+		hd.show(1, 2, 0)
+		local rd = hd.env.fakeReact
+		rd.timers[1].fn()
+		eq(#rd.joins, 1)
+		rd.joins = {}  -- dropped
+		for _ = 1, 8 do rd.timers[1].fn() end
+		eq(#rd.joins, 0, "still waiting within 8 ticks")
+		rd.timers[1].fn()
+		eq(#rd.joins, 1, "queued again after the 9th tick")
+		rd.drain()
+		eq(#hd.side.calls, 2, "and it sends")
+		for _ = 1, 20 do rd.joins = {}; for _ = 1, 9 do rd.timers[1].fn() end end
+		other = plainLogs(hd.logs)
+		eq(#other, 1, tostring(other[2]))
+		eq(other[1], "[road_tunnel_ramp] ground auto: a queued step did not run, queued again")
 	end)
 
 	test("ground auto: the guiUpdate script mirrors the ground record next to the menu memory", function()

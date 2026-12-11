@@ -500,9 +500,11 @@ function M.plainRecord(r)
 end
 
 -- What makes a write: the values that went to the menu and why nothing
--- went. The point, the heading, the slopes and the counters change with
--- every move of the cursor (four steps a second); writing on them would
--- call setGuiSaveData that often. They go along with the next write.
+-- went. On sloped ground the sent values change as the cursor moves, so
+-- that writes up to four times a second (one per step); on level ground or
+-- while the sent values stay, nothing is written. The point, the heading,
+-- the slopes and the counters change on every move and only go along with
+-- the next write.
 local WRITE_ON = { "auto", "sentAlong", "sentAcross" }
 
 local function sameRecord(a, b)
