@@ -13,6 +13,8 @@
 -- .con.lua requires its own module the same way, grimes_unterfuehrung
 -- unterfuehrung_simple.con.lua].
 local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
+-- (the side streets' extension slider's range and initial value, as above)
+local MEDIAN = require "road_tunnel_ramp::/road_tunnel_ramp/median_geometry.lua"
 
 -- The grade target and depth sit in the bottom bar (location Toolbar),
 -- where the construction keys step them (ramp_geometry.lua LENGTH_KEY); the
@@ -68,6 +70,7 @@ lengthValues[#lengthValues + 1] = _("rtr_length_auto")
 lengthNumbers[#lengthNumbers + 1] = geometry.AUTO_LENGTH
 local autoIndex = #lengthNumbers
 local approachValues, approachNumbers = metres(30, 50, 2)
+local sideExtendValues, sideExtendNumbers = metres(MEDIAN.SIDE_EXTEND_MIN, MEDIAN.SIDE_EXTEND_MAX, 1)
 -- 1m steps (the user, 2026-12-10: 「あと深度は1m刻みにしてください」; 0.5m
 -- since 2026-11-26 before that). A ramp placed with a half (16.5m) keeps
 -- it: its params hold the number itself, which updateFn reads as it is.
@@ -209,6 +212,18 @@ return {
 			-- of the side streets' near ends (at the trench start) for a
 			-- fork the player lays from the snap point.
 			defaultIndex = 1,  -- 30m
+		},
+		{
+			-- How far the side streets reach in front of the trench start,
+			-- beside the approach (median_geometry.lua SIDE_EXTEND_*, why
+			-- there); never past the approach's own length.
+			key = MEDIAN.SIDE_EXTEND_KEY,
+			name = _("rtr_median_side_extend_name"),
+			tooltip = _("rtr_median_side_extend_tooltip"),
+			uiType = "Slider",
+			values = sideExtendValues,
+			numbers = sideExtendNumbers,
+			defaultIndex = MEDIAN.SIDE_EXTEND_DEFAULT - MEDIAN.SIDE_EXTEND_MIN + 1,  -- 3m (1-based)
 		},
 		{
 			-- The tunnel stub past the descent's foot (ramp_geometry.lua

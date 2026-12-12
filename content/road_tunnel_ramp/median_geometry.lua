@@ -99,6 +99,27 @@ M.APPROACH_MIN = 30
 
 local value = geometry.value
 
+-- How far the side streets reach past the trench start toward the snap
+-- point (-x), beside the approach street, in whole metres (the user,
+-- 2026-12-12, still tuning: 「側道の手前の道路の長さをスライダーで指定でき
+-- るようにしたいです」「デフォルトは3mで」). 0 ends them at the trench start,
+-- as before. A placed median without the param is read as the initial
+-- 3m too (allowed by the request: its side streets are the world's, and
+-- only their ground faces are rebuilt).
+M.SIDE_EXTEND_KEY = "rtr_median_side_extend"
+M.SIDE_EXTEND_MIN, M.SIDE_EXTEND_MAX, M.SIDE_EXTEND_DEFAULT = 0, 50, 3
+
+-- The extension for spec: never past the approach street's far end
+-- (x = -spec.approach), where it meets the street it snaps to and the
+-- player lays the fork; past it the side streets would stand on that
+-- street.
+local function sideExtendOf(spec, p)
+	local e = value(p, M.SIDE_EXTEND_KEY, M.SIDE_EXTEND_DEFAULT, M.SIDE_EXTEND_MIN, M.SIDE_EXTEND_MAX)
+	e = math.floor(e + 0.5)
+	return math.max(0, math.min(e, spec.approach or 0))
+end
+M.sideExtendOf = sideExtendOf
+
 local function entryOf(p)
 	local e = value(p, "rtr_median_entry", M.ENTRY_DEFAULT, 2, 6)
 	if e < 3 then return 2 end
@@ -233,7 +254,9 @@ function M.layout(spec, p)
 		street = E.street,
 		side = { ref = E.side[sideSide], width = E.side.width, lanes = E.side.lanes },
 		y = y,
-		x0 = 0,
+		-- (x0 < 0 with the extension, sideExtendOf)
+		-- 0 - e, not -e: no extension gives +0 as before, not -0.
+		x0 = 0 - sideExtendOf(spec, p),
 		x1 = g.lidB,
 		-- Facing the tunnel (+x) with right-hand traffic, the right side
 		-- (-y) carries traffic toward it; with left-hand the left side.
@@ -335,9 +358,17 @@ local function sideGround(lay, g, ySign, xs, zs, n, laidG)
 		local xm = (xa + xb) * 0.5
 		-- (two covers' ends on one x: no face between)
 		if xb - xa > 1e-9 then
-			local a = (xm > coverA and xm < coverB) and g.lidEdge or g.copingOut
+			-- (beside the approach street, x < 0, from its walls' coping
+			-- line: the approach stays as laid when the centre changes,
+			-- ramp_geometry approachAs, so a strip from the new body's
+			-- coping would lie under the old approach's coping)
+			local function inner(h)
+				if xm < 0 then return h.approachWall.copingOut end
+				return (xm > h.coverA and xm < h.coverB) and h.lidEdge or h.copingOut
+			end
+			local a = inner(g)
 			if laidG then
-				local c = (xm > laidG.coverA and xm < laidG.coverB) and laidG.lidEdge or laidG.copingOut
+				local c = inner(laidG)
 				if c > a + 1e-6 then
 					local sa, sb = bankZ(g, xa, ySign * a), bankZ(g, xb, ySign * a)
 					if ySign > 0 then
@@ -391,10 +422,17 @@ function M.build(spec, p)
 		-- plane would bury the street's inner edge in them by metres
 		-- (review, 2026-11-24): there the street follows the banks' height
 		-- at its inner edge, in pieces of at most PIECE.
-		local n = math.max(1, math.ceil((x1 - x0) / M.PIECE))
+		-- The extension (x0 < 0) has nodes of its own up to the trench
+		-- start, so the run from there on is split as without it (x0 = 0
+		-- builds as before) and a following street keeps its node at the
+		-- kink there.
+		local m = x0 < 0 and math.ceil(-x0 / M.PIECE) or 0
+		local n = m + math.max(1, math.ceil(x1 / M.PIECE))
 		local xs, zs, follow = {}, {}, false
 		for i = 0, n do
-			local x = x0 + (x1 - x0) * i / n
+			local x
+			if i < m then x = x0 * (m - i) / m
+			else x = x1 * (i - m) / (n - m) end
 			xs[i], zs[i] = x, math.max(g.ground(x, y), bankZ(g, x, yIn))
 			if zs[i] - g.ground(x, y) > 1e-9 then follow = true end
 		end

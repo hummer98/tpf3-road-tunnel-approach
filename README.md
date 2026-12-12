@@ -191,7 +191,9 @@ ramp's own descent, retaining walls, coping, portal cover, banks and
 tunnel stub, and a one-way side street each side stays on the surface.
 
 Plan with the initial settings but a 100 m length (entry 4, cars-only
-centre, 1.5 m wall, approach 30 m), looking down, the tunnel to the right. It is
+centre, 1.5 m wall, approach 30 m, side street extension 0 m), looking down,
+the tunnel to the right (the initial 3 m extension starts the side streets
+at x = -3). It is
 24 m across, as wide as the Medium Street it is placed on:
 
 ```
@@ -231,7 +233,10 @@ yourself, with ordinary streets (see below).
   as long as the two together: from the descent's start (x = 0) to the
   cover's far end (the portal − 6 m + the Portal cover length; 77 m with
   a 100 m ramp, 38 m with a 40 m ramp), so the ramp length, the
-  depth, the slopes and the cover length set their length. Once built they are ordinary streets of yours,
+  depth, the slopes and the cover length set their length. **Side street
+  extension** (0–50 m, 3 m initially) runs them on in front of x = 0,
+  beside the approach street, never past the approach's own start (the
+  snap point). Once built they are ordinary streets of yours,
   free at both ends, and the town builds houses on their outer side; the
   wall side carries an invisible decoration that keeps house plots off it.
   Street lights (post-top lamps, by the curb), fireplugs and bins stand on
@@ -248,9 +253,10 @@ yourself, with ordinary streets (see below).
   four-lane street cleanly at both ends. I tried every way I could find and
   the game would not have it. Sorry: this part is yours to draw. Snapped to
   a street's end, the approach starts there, and the side streets' near
-  ends are 30–50 m on (the Approach length): room for an S-curve from that
-  end out to each side street. Placed on open ground, every end (the
-  approach's start and the side streets' ends) is free to go on from. The
+  ends are 30–50 m on (the Approach length) less the side street extension:
+  room for an S-curve from that end out to each side street. Placed on
+  open ground, every end (the approach's start and the side streets' ends)
+  is free to go on from. The
   approach is an ordinary street, so it can also be bulldozed and the fork
   laid another way.
   On sloped ground (either ground slope not 0%) the approach has retaining
@@ -292,7 +298,8 @@ coping's outer edge + half the side street):
 | Portal cover length | 12–24 m in 1 m steps, as on the full-width ramp (from 6 m in front of the portal); the side streets end with it | 18 m |
 | Max grade | 10% (very gentle) to Shortest (very steep), in the bottom bar, as on the full-width ramp | 20% |
 | Ramp length | 40–100 m in 2 m steps, or Auto, in the settings window, as on the full-width ramp (for the centre street) | Auto |
-| Approach length | 30–50 m in 2 m steps, from the snap point to the side streets' near ends | 30 m |
+| Approach length | 30–50 m in 2 m steps, from the snap point to the descent's start | 30 m |
+| Side street extension | 0–50 m in 1 m steps: how far the side streets run on beside the approach, in front of the descent's start; never past the snap point | 3 m |
 | Tunnel stub length | 10–100 m in 10 m steps, as on the full-width ramp | 30 m |
 | Underground depth | 13–25 m in 1 m steps | 16 m |
 | Traffic direction | Into tunnel / Out of tunnel; the highway centre only | Into tunnel |
@@ -517,13 +524,13 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 
 町の道路の幅いっぱいに地下進入路を作ると、その脇は道路にならず、建物が建ちません。この建設物は、道路の中央だけを地下へ下ろします。2車線の中央の道が、全幅のランプと同じ下り坂・擁壁・笠石・ポータル天蓋・土手・底のトンネルで地下の道路トンネルへ下り、両側には一方通行の側道が地上に残ります。
 
-初期設定で長さだけ 100 m にしたとき（入口 4、車専用の中央、擁壁 1.5 m、手前 30 m）の平面図は、英語の節の図を見てください（全体の幅はつなぐ「街道（中）」と同じ 24 m。側道の中心は中心線から ±8.75 m、外の縁は ±12 m、笠石と天蓋の外の縁と側道の内の縁は ±5.5 m、側道は下り坂の始まり（x = 0）から天蓋の終わり（x = 77）まで）。側道は道路につながっていません。手前の分かれ目と、遠い端の先の合流は、ふつうの道路で自分で引きます（下を見てください）。
+初期設定で長さだけ 100 m、側道の延長を 0 m にしたとき（入口 4、車専用の中央、擁壁 1.5 m、手前 30 m。初期設定の延長 3 m では側道は x = -3 から）の平面図は、英語の節の図を見てください（全体の幅はつなぐ「街道（中）」と同じ 24 m。側道の中心は中心線から ±8.75 m、外の縁は ±12 m、笠石と天蓋の外の縁と側道の内の縁は ±5.5 m、側道は下り坂の始まり（x = 0）から天蓋の終わり（x = 77）まで）。側道は道路につながっていません。手前の分かれ目と、遠い端の先の合流は、ふつうの道路で自分で引きます（下を見てください）。
 
 - 中央の道：全幅のランプの2車線の道から選びます。「街道（小）」、「田舎道（小）」、1車線高速道路（一方通行。「進行方向」を見てください）、「2車線 車専用 歩道なし」（初期設定、8 m）。手前の平らな道路は、全幅のランプと同じく、ふつうの道路として手放します（両端とも、つなげる端です）。下り坂・トンネル・底のトンネルは建設物に残り、擁壁の脇には何も建ちません。全幅のランプと同じく、「街道（小）」「田舎道（小）」と高速道路の中央の下り坂は歩道のない道路になり、その幅は擁壁にあてます。側道の位置は変わりません（4車線の道に設置したときの全体の幅は 24 m のままです）。
 - 擁壁：1.5 m（初期設定）か 3.4 m。全幅のランプと同じです。側道は擁壁の上の外の縁に合わせて外へずれます。
-- 側道：両側に1本ずつ。一方通行で、歩道は外側だけです。笠石とポータル天蓋にぴったり付けて（その下の地面は側道と同じ高さに保ちます）、擁壁とポータル天蓋の脇を、その長さだけまっすぐに延びます。下り坂の始まり（x = 0）から天蓋の終わり（坑口の 6 m 手前 ＋ ポータル天蓋の長さ。長さ 100 m で 77 m、長さ 40 m で 38 m）までで、ランプの長さ・深さ・地面の勾配・天蓋の長さに合わせて長さが変わります。建設が終わると、ふつうの道路として手放され（両端とも、つなげる端です）、町は側道の外側に建物を建てます。擁壁の側には、区画ができないようにする見えない飾りが付いています。街灯（柱の上に灯りの付いた型。縁石の近く）・消火栓・ごみ箱は歩道の側だけに立ちます。各側道の向きは「通行区分」で決まります。
+- 側道：両側に1本ずつ。一方通行で、歩道は外側だけです。笠石とポータル天蓋にぴったり付けて（その下の地面は側道と同じ高さに保ちます）、擁壁とポータル天蓋の脇を、その長さだけまっすぐに延びます。下り坂の始まり（x = 0）から天蓋の終わり（坑口の 6 m 手前 ＋ ポータル天蓋の長さ。長さ 100 m で 77 m、長さ 40 m で 38 m）までで、ランプの長さ・深さ・地面の勾配・天蓋の長さに合わせて長さが変わります。**側道の延長**（0〜50 m、初期設定 3 m）の分だけ、x = 0 より手前にも手前の道路の脇を延びます（接続点は越えません）。建設が終わると、ふつうの道路として手放され（両端とも、つなげる端です）、町は側道の外側に建物を建てます。擁壁の側には、区画ができないようにする見えない飾りが付いています。街灯（柱の上に灯りの付いた型。縁石の近く）・消火栓・ごみ箱は歩道の側だけに立ちます。各側道の向きは「通行区分」で決まります。
 - 入口の道：進入路が受け持つ町の道を、車線の数で選びます。**2**（「街道（小）」16 m）と **4**（「街道（中）」24 m、初期設定）は、側道が各1車線（6.5 m：壁側の空き 1.5 m、車線 3.5 m、歩道 1.5 m。入口 4 では全体が「街道（中）」と同じ 24 m）。**6**（「街道（大）」32 m）は、側道が各2車線（11.5 m：壁側の空き 1.75 m、4 m × 2、歩道 1.75 m）。中央はどれも各方向1車線です（高速道路では一方通行）。
-- 分かれ目と合流：自分で引きます。本当は、4車線の道の前後にそのままきれいにつながる、ひとまとまりの形にしたかったのですが、どうやってもできませんでした。すみませんが、ここは自分で引いてください。道路の端に接続して設置したときは、手前の道路がそこから始まり、側道の手前の端はその 30〜50 m 先（「手前の道路の長さ」）なので、その端から各側道へ S 字の道路を引く余地があります。空き地に設置したときは、手前の道路の始まりと側道の両端が、どれもつなげる端です。手前の道路はふつうの道路なので、撤去して別の形の分かれ目を引くこともできます。
+- 分かれ目と合流：自分で引きます。本当は、4車線の道の前後にそのままきれいにつながる、ひとまとまりの形にしたかったのですが、どうやってもできませんでした。すみませんが、ここは自分で引いてください。道路の端に接続して設置したときは、手前の道路がそこから始まり、側道の手前の端はそこから「手前の道路の長さ」（30〜50 m）から「側道の延長」を引いた長さだけ先にあるので、その端から各側道へ S 字の道路を引く余地があります。空き地に設置したときは、手前の道路の始まりと側道の両端が、どれもつなげる端です。手前の道路はふつうの道路なので、撤去して別の形の分かれ目を引くこともできます。
   - 1車線の側道は、道路のメニューにも **側道（片側歩道の一方通行）** としてあります（「街道（小）」の並び、バニラの一方通行の後）。交通の向きに引くと歩道は右になり、右側通行では掘割のどちら側でも外側になります。側道と同じく、左側（歩道の無い側）には建物が建ちません。
   - 傾斜地（地面の勾配のどちらかが 0% でない）では、手前の道路の両脇にも接続点から擁壁と笠石が立ち、接続点からの S 字の通り道をふさぎます。分かれ目は接続点より手前で引くか、手前の道路を撤去してから引いてください。
   - 入口 6 の側道は 2 車線です。メニューの側道は 1 車線なので、ふつうの道路でつないでください。
@@ -547,7 +554,8 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | ポータル天蓋の長さ | 12〜24 m、1 m 刻み（全幅のランプと同じ。坑口の 6 m 手前から）。側道も天蓋の端で終わります | 18 m |
 | 最大勾配 | 10%（非常にゆるい）〜最短（非常に急）。下のバーにあります（全幅のランプと同じ） | 20% |
 | ランプの長さ | 40〜100 m、2 m 刻み、自動。設定ウィンドウにあります（全幅のランプと同じ。中央の道路に対して） | 自動 |
-| 手前の道路の長さ | 30〜50 m、2 m 刻み。接続点から側道の手前の端まで | 30 m |
+| 手前の道路の長さ | 30〜50 m、2 m 刻み。接続点から下り坂の始まりまで | 30 m |
+| 側道の延長 | 0〜50 m、1 m 刻み。側道を下り坂の始まりより手前に、手前の道路の脇へ延ばす長さ。接続点は越えません | 3 m |
 | 地下トンネル長 | 10〜100 m、10 m 刻み。全幅のランプと同じ | 30 m |
 | 地下深度 | 13〜25 m、1 m 刻み | 16 m |
 | 進行方向 | トンネルへ下る／トンネルから上る。中央が高速道路のときだけ | トンネルへ下る |
