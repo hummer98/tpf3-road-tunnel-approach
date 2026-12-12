@@ -81,7 +81,7 @@ M.AUTO_MAX = 400
 -- Which menu placed p. Ramps placed before 1.5 hold rtr_curvature (every
 -- menu since the first had it) or the pre-1.4 rtr_length, and their
 -- constructOpt56 is a length: 40 .. 400, or Auto's 0 / -1, never 1 .. 5.
--- Their settings window cannot change it (not postConstructionModifiable),
+-- Their settings window could not change it (never postConstructionModifiable),
 -- so a value of 1 .. 5 there is 1.5's target; with no constructOpt56 at all,
 -- 1.5's own length key tells. Anything else (nil, {}, junk) reads as before.
 function M.isNewForm(p)

@@ -1,4 +1,5 @@
--- Road Tunnel Approach: the GUI script of the menu memory's read port
+-- Road Tunnel Approach: the GUI script of the read ports (the menu memory's,
+-- the ground Auto's and the settings panel's)
 -- (registered by rtr_menu_memory.gs.lua). guiUpdate runs every frame; the
 -- save data changes only when the menu does, so it is read every
 -- READ_EVERY frames. It only reads: the menu side writes
@@ -12,11 +13,15 @@ local frames = 0
 -- mirrored the same way; on its own, so either failing leaves the other.
 local ground = nil
 local groundFailed = false
+-- The settings panel's read port (road_tunnel_ramp/settings_panel.lua),
+-- the third, on its own too.
+local settings = nil
+local settingsFailed = false
 
 local script = {}
 
 function script.guiUpdate()
-	if failed and groundFailed then return end
+	if failed and groundFailed and settingsFailed then return end
 	frames = frames + 1
 	if frames < READ_EVERY then return end
 	frames = 0
@@ -40,6 +45,16 @@ function script.guiUpdate()
 		end
 	end
 	if ground then pcall(ground.refreshMirror, ground.gameStore()) end
+	if not settings and not settingsFailed then
+		local ok, s = pcall(require, "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua")
+		if ok and type(s) == "table" then
+			settings = s
+		else
+			settingsFailed = true
+			pcall(print, "[road_tunnel_ramp] settings: read port could not start: " .. tostring(s))
+		end
+	end
+	if settings then pcall(settings.refreshMirror, settings.gameStore()) end
 end
 
 function data()

@@ -7046,11 +7046,14 @@ test("approach min: grade.lua falls back to ug_require when require fails, as ge
 end)
 
 ------------------------------------------------------------------------
--- Settings changeable after placement (postConstructionModifiable): the
--- street and the tram on both (the median's centre only as far as it
--- stays off its side streets, below), nothing else. Changing one in the settings window rebuilds the construction
--- from its stored params with that key changed (gui construction.tl
--- createProposalReplaceConstruction), so the rebuild must be the same as
+-- Settings changeable after placement: the street and the tram on both
+-- (the median's centre only as far as it stays off its side streets,
+-- below), and the tunnel (rtr_tunnel, not a menu param), through the
+-- mod's settings panel (gui/rtr_settings.script.lua). None is
+-- postConstructionModifiable any more, so the vanilla settings list shows
+-- no second copy that rebuilds without the confirm. The panel rebuilds the
+-- construction from its stored params with the changed keys overwritten
+-- (createProposalReplaceConstruction), so the rebuild must be the same as
 -- a fresh build with those params, hidden keys included.
 ------------------------------------------------------------------------
 local MODIFIABLE_RAMP = { rtr_street = true, rtr_tram = true, rtr_tram_wire = true }
@@ -7068,17 +7071,14 @@ local function rampSpecFresh()
 	return spec
 end
 
-test("modifiable: street, tram and catenary on the ramp and on the median are changeable after placement", function()
+test("modifiable: street, tram and catenary are menu params on both, and none opens the vanilla settings list", function()
 	for name, spec in pairs({ ramp = rampSpecFresh(), median = medianSpec }) do
 		local MODIFIABLE = modifiableOf(spec)
 		local found = {}
 		for _, prm in ipairs(spec.params) do
-			if MODIFIABLE[prm.key] then
-				eq(prm.postConstructionModifiable, true, name .. " " .. prm.key)
-				found[prm.key] = true
-			else
-				eq(prm.postConstructionModifiable, nil, name .. " " .. prm.key .. " stays fixed")
-			end
+			eq(prm.postConstructionModifiable, nil, name .. " " .. prm.key .. " only through the panel")
+			if MODIFIABLE[prm.key] then found[prm.key] = true end
+			assert(prm.key ~= "rtr_tunnel", name .. ": the tunnel is not a menu param")
 		end
 		for key in pairs(MODIFIABLE) do assert(found[key], name .. ": " .. key .. " missing") end
 	end
@@ -10035,10 +10035,15 @@ do
 				if not mods[name] then
 					local file = name == GROUND_AUTO_NAME and "/content/road_tunnel_ramp/ground_auto.lua"
 						or name == "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua" and "/content/road_tunnel_ramp/menu_memory.lua"
-					assert(file, "unexpected require " .. name)
-					local c = assert(loadfile(root .. file))
-					setfenv(c, env)
-					mods[name] = c()
+						or name == "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua" and "/content/road_tunnel_ramp/settings_panel.lua"
+					if file then
+						local c = assert(loadfile(root .. file))
+						setfenv(c, env)
+						mods[name] = c()
+					else
+						-- the settings panel's geometry: the harness's own
+						mods[name] = require(name)
+					end
 				end
 				return mods[name]
 			end,
@@ -10054,6 +10059,38 @@ do
 		saved[groundAuto.SAVE_KEY].reason = "no terrain position"
 		for _ = 1, 30 do s.guiUpdate() end
 		eq(g.mirror.reason, "no terrain position")
+		eq(#printed, 0)
+	end)
+
+	test("settings panel: the guiUpdate script mirrors the panel's record next to the other two", function()
+		local panel = require "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua"
+		local saved = { [panel.SAVE_KEY] = { entity = 42, kind = "ramp", draft = { rtr_tunnel = 2 }, writes = 3,
+			last = { ok = false, reason = "collision", booked = 0, expected = 1200 } } }
+		local mods, printed = {}, {}
+		local env
+		env = setmetatable({
+			require = function(name)
+				if not mods[name] then
+					if name == "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua" then
+						local c = assert(loadfile(root .. "/content/road_tunnel_ramp/settings_panel.lua"))
+						setfenv(c, env)
+						mods[name] = c()
+					else
+						mods[name] = require(name)
+					end
+				end
+				return mods[name]
+			end,
+			print = function(m) printed[#printed + 1] = m end,
+			api = { gui = { game = { getGuiSaveData = function(k) return saved[k] end } } },
+		}, { __index = _G })
+		local c = assert(loadfile(root .. "/content/rtr_menu_memory.script.lua"))
+		setfenv(c, env); c()
+		local s = env.data()
+		for _ = 1, 30 do s.guiUpdate() end
+		local m = mods["road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua"].mirror
+		eq(m.entity, 42); eq(m.kind, "ramp"); eq(m.draft.rtr_tunnel, 2); eq(m.writes, 3)
+		eq(m.last.ok, false); eq(m.last.reason, "collision"); eq(m.last.expected, 1200)
 		eq(#printed, 0)
 	end)
 
@@ -10079,8 +10116,9 @@ do
 		local s = env.data()
 		for _ = 1, 60 do s.guiUpdate() end
 		eq(mods[GROUND_AUTO_NAME].mirror.reason, "not auto")
-		eq(#printed, 1, "the menu memory's failure, once")
+		eq(#printed, 2, "the menu memory's and the settings panel's failures, once each")
 		assert(printed[1]:find("menu memory: read port could not start", 1, true), printed[1])
+		assert(printed[2]:find("settings: read port could not start", 1, true), printed[2])
 	end)
 end
 
@@ -10097,6 +10135,14 @@ assert(loadfile(root .. "/tests/approach_tram_tests.lua"))(test, eq, root, rampG
 assert(loadfile(root .. "/tests/target_tests.lua"))(test, eq, near, root, {
 	rampGeo = rampGeo, medianGeo = medianGeo, medianCap = medianCap, autoLen = autoLen, grade = grade,
 	script = script, defaultCap = defaultCap, defaultParams = defaultParams,
+})
+
+------------------------------------------------------------------------
+-- The settings panel and the tunnel type (tests/settings_tests.lua)
+------------------------------------------------------------------------
+assert(loadfile(root .. "/tests/settings_tests.lua"))(test, eq, near, root, {
+	rampGeo = rampGeo, medianGeo = medianGeo, medianCap = medianCap,
+	script = script, medianScript = median, defaultCap = defaultCap, defaultParams = defaultParams,
 })
 
 print(string.format("\n%d passed, %d failed", passes, failures))

@@ -35,6 +35,7 @@ local M = {}
 local auto = require "road_tunnel_ramp::/road_tunnel_ramp/auto_length.lua"
 -- The ground slope sliders' Auto (its value carries the measured slope).
 local groundAuto = require "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua"
+local tunnelType = require "road_tunnel_ramp::/road_tunnel_ramp/tunnel_type.lua"
 
 -- The retaining wall's cross-section, per side, measured from the street
 -- template's outer edge (rtr_wall). Every number is the distance out from
@@ -563,7 +564,8 @@ function M.spec(cap, p)
 		-- the slopeOf clamp is value()'s (+-20, not a number: 0).
 		gx = groundAuto.slopeOf(p, "rtr_ground_along") / 100,
 		gy = -groundAuto.slopeOf(p, "rtr_ground_across") / 100,
-		tunnelRef = cap.tunnelRef,
+		-- rtr_tunnel (tunnel_type.lua, the settings panel): the con's when missing
+		tunnelRef = tunnelType.refOf(p, cap.tunnelRef),
 		tunnelHeight = cap.tunnelHeight or 10.55,
 		-- The flat approach handed over as an ordinary street (see the
 		-- approach edge in M.build). rtr_approach_hand_over (not in the
@@ -577,6 +579,21 @@ function M.spec(cap, p)
 		-- (see the approach edge in M.build).
 		placed = M.placed(p),
 	}
+end
+
+-- The construction's price (r.cost in M.build): length by count, and the
+-- depth. D is the layout's (at least tunnelHeight + 2).
+function M.costOf(L, D, count, approach, runout)
+	return math.floor((L + approach + runout) * 300 * count + D * 2000)
+end
+
+-- The price M.build gives the spec, without laying it out (the settings
+-- panel compares the built params' with the draft's).
+function M.specCost(s)
+	local runout = s.runout
+	if runout == nil then runout = M.RUNOUT_DEFAULT end
+	local D = math.max(s.D, (s.tunnelHeight or 10.55) + 2)
+	return M.costOf(s.L, D, s.count, s.approach, runout)
 end
 
 -- Everything the edges, models and terrain are laid out from. Side streets
@@ -1367,7 +1384,7 @@ function M.build(s)
 		}
 	end
 
-	r.cost = math.floor((L + approach + runout) * 300 * count + D * 2000)
+	r.cost = M.costOf(L, D, count, approach, runout)
 	r.bulldozeCost = math.floor(r.cost * 0.1)
 	r.maintenanceCost = math.floor(r.cost * 0.001)
 

@@ -137,7 +137,9 @@ return {
 			},
 			numbers = { 1, 2, 3, 8 },
 			defaultIndex = 4,
-			-- Changeable after placement, as on the full-width ramp, as long
+			-- Changeable after placement in the MOD's settings panel
+			-- (content/gui/rtr_settings.script.lua; not
+			-- postConstructionModifiable), as on the full-width ramp, as long
 			-- as the new centre stays off the side streets, which stay where
 			-- they were laid: one that would reach them is not built, the
 			-- centre laid beside them stays (median_geometry.spec, the coping's
@@ -147,7 +149,6 @@ return {
 			-- 干渉しない変更なら、可能という意味ですが」「「側道と干渉しない」が
 			-- 唯一の条件だと思ってるんですが。道幅は基準の話でしかないです。
 			-- あと置き換えられるなら擁壁ごとおきかわるのではない？」
-			postConstructionModifiable = true,
 		},
 		{
 			-- As on the full-width ramp (ramp_geometry.lua M.WALLS).
@@ -269,12 +270,14 @@ return {
 			values = { _("rtr_tram_none"), _("rtr_tram_both"), _("rtr_tram_right"), _("rtr_tram_left") },
 			numbers = { 1, 2, 3, 4 },
 			defaultIndex = 1,
-			-- Changeable after placement (the construction's settings button):
+			-- Changeable after placement in the MOD's settings panel
+			-- (content/gui/rtr_settings.script.lua, rebuilt on its confirm
+			-- button; not postConstructionModifiable, so the vanilla settings
+			-- list has no second copy without a confirm or a price):
 			-- the ramp's own edges are part of the construction, so the street
 			-- upgrade tool cannot reach them (the user: 「道路改修ツールでは
 			-- どうしょうもない」). The handed-over approach and side streets
 			-- are left out of the rebuild (median_geometry.lua build).
-			postConstructionModifiable = true,
 		},
 		{
 			-- The track's catenary: with it the base game's electric trams,
@@ -287,8 +290,8 @@ return {
 			values = { _("rtr_tram_wire_yes"), _("rtr_tram_wire_no") },
 			numbers = { 1, 2 },
 			defaultIndex = 1,
-			-- Changeable after placement, for the same reason as rtr_tram.
-			postConstructionModifiable = true,
+			-- Changeable after placement in the settings panel, for the same
+			-- reason as rtr_tram.
 		},
 		{
 			-- Own tooltip: here the side streets follow the slope too.

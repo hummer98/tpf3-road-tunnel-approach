@@ -147,7 +147,7 @@ end
 
 -- The centre the side streets were laid beside: placed_mark.lua writes it
 -- into the mark's replacement (the same params as the first build, so the
--- centre of that build). The settings window copies the params and
+-- centre of that build). The settings panel copies the params and
 -- overrides only the changed key (placed_mark.lua), so it stays through
 -- every later rebuild. nil when missing or not one of CENTRES (ramps
 -- marked by 1.3.0, which wrote none; their rtr_street could not change).

@@ -405,6 +405,66 @@ e2e でできない理由: 建設の道具を持つのも、カーソルを地�
 | `react.onStepTimer` が、建設の道具の描画ごとに登録し直しても 0.25 秒ごとに 1 回動く | `steps` の増え方（1 秒に 4 前後） |
 | 自動のスライダーが測った値（1003.7）を受けた後も「自動」を出す | (A) の 2 と 6、`frame` |
 
+## 設定のパネルとトンネルの種類（Unreleased）
+
+設置したランプ・中央のランプのウィンドウ（バニラの建設物のウィンドウ、
+`EmptyConstructionEowExtensionPoint` のプラグイン `content/gui/rtr_settings.res.lua` →
+`rtr_settings.script.lua`）に「進入路の設定」のカードを出す。道路種類（中央の道）・
+トラム線路・架線・トンネル（`rtr_tunnel`: 1 岩 = `tunnel_a_car`、2 コンクリート =
+`tunnel_b_car`、1970 年から）を選び、**確定** で `createProposalReplaceConstruction`
+→ `makeWorldBuildProposalCmd` を 1 回送る。選んだだけでは何も送らない。
+.con の params から `postConstructionModifiable` を外したので、バニラの設定の一覧には出ない。
+
+費用（`settings_panel.lua` の `charge` / `toBook`）: `max(0, 新しい値段 − 今の値段) + 手数料`、
+手数料は今の値段の 10%（ランプの `bulldozeCost` と同じ割合。今の値段が読めないときは 5000）。
+建て直しが通ったあと、`期待額 − max(提案の costs, 残高の減り)` を（0 未満にせず）
+建設・道路の行に `makeJournalBookAssetCmd` で記帳する。お金が無限（残高 nil）なら記帳しない。
+断られたときは記帳せず、選んだ値（下書き）を残し、ゲームの理由の文をカードに出す。
+
+### 読み方（読むだけ）
+
+カードが、対象・下書き・最後の確定の結果が変わったときだけ GUI のセーブデータ
+`road_tunnel_ramp.settings` に書き、guiUpdate の `rtr_menu_memory.script.lua` が
+30 フレームごとに `mirror` へ写す。ゲームを変える命令を先に送る必要は無い:
+
+```sh
+python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ctl.py \
+  --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua").mirror'
+```
+
+| 項目 | 意味 |
+|---|---|
+| `entity` | カードを出している建設物の entity id |
+| `kind` | `ramp` か `median` |
+| `current` | 建っている値（`rtr_street`・`rtr_tram`・`rtr_tram_wire`・`rtr_tunnel`。ビルドと同じ初期値と丸め） |
+| `draft` | 選んだがまだ確定していない値（建っている値と違う鍵だけ。空なら変更なし） |
+| `writes` | 書いた回数（GUI の状態ができてから） |
+| `last.ok` | 最後の確定が通ったか |
+| `last.reason` | 通らなかった理由（ゲームの文。送れなかったときはパネルの文と例外の文） |
+| `last.expected` / `last.diff` / `last.fee` | ボタンに出した額と、その内訳（値段の差・手数料） |
+| `last.oldCost` / `last.newCost` | MOD が計算した前後の値段 |
+| `last.engineCost` / `last.engineDelta` | 提案の `costs` と、確定の前後の残高の差（ゲームが建て直しに取った額を見るため） |
+| `last.booked` | MOD が記帳した額（二重に取らないよう、ゲームが取った分を引いた残り） |
+| `last.entity` / `last.newEntity` | 確定した建設物と、建て直し後の `resultEntities[1]` |
+| `last.year` / `last.changed` | 確定の年と、変えた鍵 |
+| `error` | セーブデータが読めなかったとき、その文 |
+
+ログ（`[road_tunnel_ramp] settings: …`、それぞれ 1 回だけ）: `read port could not start`（guiUpdate 側）、
+`reading the construction failed`、`booking the charge failed`、`the rebuild could not be sent`、
+`after the rebuild`、`writing the save data failed`、`the panel's plugin recipe was not registered`。
+
+### e2e の項目（ゲームでは未確認【推測】）
+
+1. ランプのウィンドウ（ランプ本体と、その下の地下トンネルをクリックしたとき）に「進入路の設定」のカードが出る。バニラの設定の一覧に道路種類・トラム線路・架線が出ない。
+2. 値を選ぶだけでは建て直さない: `mirror.draft` に値が入り、ランプの見た目と残高が変わらない。
+3. 確定で 1 回だけ建て直す。`last.ok = true`、`last.engineCost`・`last.engineDelta` でゲームが置き換えに費用を取るかを読み、`last.booked` と残高の減りが合わせて `last.expected` になる（二重に取らない）。
+4. 断られる場面（ほかの建設物とぶつかる、など）で、カードに理由が出る、`last.ok = false`・`last.booked = 0`、ランプが元のまま、`draft` が残る。
+5. 中央のランプで側道にぶつかる中央の道を選ぶと、ボタンが押せず、理由の行が出る。
+6. 1969 年までのゲームでトンネルの行が岩だけ、1970 年からコンクリートが出る。
+7. コンクリートのトンネルで、坑口が天蓋の下に収まり、地下トンネルの先に自分のトンネルをつなげる（高さは岩と同じ 10.55 m で計算している）。
+8. 建て直しで entity id が変わったとき、開いたままのカードが動くか（閉じる・空になる・新しい id を読む）。`mirror.entity` と `last.newEntity` を記録する。
+9. お金が足りないと「資金不足」の行が出てボタンが押せない。お金が無限（urbangames_no_costs）では記帳しない。
+
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 
 - 印の建て直しは、事前に `makeProposalData` に聞けない。`createProposalReplaceConstruction` が返すのは Proposal で、`makeProposalData` は SimpleProposal しか受けず `bad argument #2 to '?' (SimpleProposal expected, got Proposal)` を出す（この回の MOD はこれを「断られた」と読み、印が 1 基も付かなかった。いまは聞かずに送り、成否は命令の callback で見る）【計測】。
