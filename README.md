@@ -43,7 +43,10 @@ Start a new game with this mod.
   (32 m). Wider streets widen the trench, walls and portal cover with them.
 - An eighth, last in the list: two lanes for motor vehicles only (one
   3.5 m lane each way, 8 m), with a 0.5 m shoulder each side and no
-  sidewalks. Pedestrians cannot use it.
+  sidewalks. Pedestrians cannot use it. The same street is in the street
+  menu as **Motor vehicle street (two lanes, no sidewalk, 8m)** (with the
+  small streets, after the side street), to go on with it from the ramp or
+  from the centre of the median approach.
 - Up to three streets side by side. With the one-way highways this builds a
   divided road (Double) or a 2+1 layout (Triple), each direction on the
   correct side for the traffic side you pick.
@@ -453,7 +456,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 - 道路とトンネルはバニラのもの（トンネルはバニラの自動車用トンネル）なので、車両はふつうの道路と同じように通ります。下り坂の道路（次の項）、トラムの線路付きの道路（ほかの道路の写し）、下の車専用の道路だけは、この MOD のものです。
 - 選んだ道路の歩道が残るのは、手前の平らな道路だけです。下り坂の始まりからトンネルまでは、同じ車線に両側 0.5 m の路肩が付いた、歩道のない道路になります（高速道路の広い路肩も 0.5 m になります）。道路トンネルに歩いて入る人はいないためです。線は手前の道路と同じです（街道は、縁石と歩道の舗装を描かない街道の線）。外した幅は擁壁にあてて、擁壁がその分だけ内側まで来るので、ランプの幅は広がりません。掘割の底から地面までの地形の段差は、擁壁とその上の帯の下に隠れます（擁壁 1.5 m では、上の帯に沿って細い溝が見えていました）。底のトンネルは選んだ道路に戻るので、そこから延ばすトンネルを同じ種類にできます（トラムの線路を付けたときは、底のトンネルは下り坂の道路のトラムの写しになるので、延ばすトンネルは別の種類になります）。2車線の車専用の道路には外す歩道がないので、擁壁 1.5 m では、上の帯に沿う細い溝が残ることがあります。
 - 道路の種類は7つ。1車線高速道路（9 m）から街道（大）（32 m）まで。幅の広い道路を選ぶと、溝・擁壁・ポータル天蓋も広がります。
-- 一覧の最後に8つ目として、2車線の車専用の道路（各方向 3.5 m の1車線、8 m）があります。両側に 0.5 m の路肩があり、歩道はなく、歩行者は通れません。
+- 一覧の最後に8つ目として、2車線の車専用の道路（各方向 3.5 m の1車線、8 m）があります。両側に 0.5 m の路肩があり、歩道はなく、歩行者は通れません。同じ道路が、道路のメニューにも **車専用道路（2車線 歩道なし 幅8m）** としてあります（「街道（小）」の並び、側道の後）。ランプや道路中央の地下進入路の中央の道から、同じ道路で延長できます。
 - 3本まで並べて敷けます。一方通行の高速道路では、上下線のそろった道路（2本）や 2+1（3本）になり、選んだ通行区分に合わせて各方向を正しい側に設置します。
 - 下り坂の急さ（最大勾配。非常にゆるい 10% から非常に急まで5段階）と深さを、下のバーで選びます。ランプの長さはそれに合わせて自動で決まります。最大勾配と長さを配置カーソルの下に出します（「最大勾配: 19.9%（自動: 136m）」）。短く深いランプの急さが、建てる前にわかります。
 - 配置カーソルの下に、地下のトンネルの終わりの底の高さと深さも出します（「トンネル底: 標高 34.0 m（深さ 18 m）」）。自分で延ばすトンネルの高さを合わせるのに使えます。

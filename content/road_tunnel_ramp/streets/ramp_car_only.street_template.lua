@@ -18,11 +18,15 @@
 -- ずいぶん太いイメージです。歩道がはっきりとレンダリングされている感じ」).
 function data()
 return {
-		-- Hidden (no menuCategory): only the full-width ramp builds it.
+		-- no year limit (yearFrom 0 = from the start, yearTo 0 = never ends)
 		availability = { yearFrom = 0, yearTo = 0, },
-		-- As on the median's templates (meant to keep it out of road lists;
-		-- not checked).
-		initiallyLocked = true,
+		-- No initiallyLocked (it had it while hidden, 2026-12-12): no base
+		-- street with it is in the build menu from the start (the highways
+		-- have it with yearFrom 1940 and a notificationGroup, the
+		-- constructions' entrances are not in the menu) [source: street.zip],
+		-- so a menu entry with it might stay locked [guess]; the side street,
+		-- in the menu without it, is the tried way. Its tram copies get it
+		-- back from tools/make_tram_templates.py, as the descents have it.
 		borderGroundTex = "::/infrastructure/street/shared/town_street_border.gtex",
 		cost = 180,
 		description = {
@@ -40,6 +44,17 @@ return {
 			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { }, width = 0.5, },
 		},
 		maintenanceCost = 30,
+		-- In the build menu as the street the player lays on from the
+		-- approach's centre (the user, 2026-12-12: 「中央のランプ部分の道路の
+		-- 話です」, asked whether to put it in the menu: 「はい」): with the
+		-- small streets, next to the side street (145) and before the base
+		-- extra-small ones (150). Its tram copies, bare and town_style stay
+		-- hidden.
+		menuCategory = {
+			categories = {
+				{ category = "roads_small", filterCategories = { }, order = 147, },
+			},
+		},
 		modifiers = { maxSpeedModifier = 0, noiseModifier = 0, pollutionModifier = 0, },
 		priority = 400,
 		roadType = "STREET",

@@ -14,7 +14,9 @@ function data()
 return {
 		-- Hidden (no menuCategory): only the ramp and the median build it.
 		availability = { yearFrom = 0, yearTo = 0, },
-		-- As on ramp_car_only (meant to keep it out of road lists; not checked).
+		-- As ramp_car_only had it while hidden (meant to keep it out of road
+		-- lists; not checked; it does not hide a street by itself, the base
+		-- highways have it and are in the build menu [source: street.zip]).
 		initiallyLocked = true,
 		borderGroundTex = "::/infrastructure/street/shared/town_street_border.gtex",
 		cost = 180,

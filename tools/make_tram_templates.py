@@ -152,11 +152,19 @@ def make(text, lanes, modes, source, lock=True):
     text = text[:start] + "".join(out) + text[end:]
     assert len(re.findall(r"availability\s*=", text)) == 1, source + ": availability"
     assert not re.search(r"simBuildable\s*=\s*false", text), source + ": simBuildable"
+    # the source's menu entry goes, and the comment on it (ramp_car_only's
+    # says why it is in the menu, which the copy is not)
+    m = re.search(r"((?:\n[ \t]*--[^\n]*)+)(\n[ \t]*menuCategory\s*=)", text)
+    if m:
+        text = text[:m.start()] + m.group(2) + text[m.end():]
     text = drop_block(text, "menuCategory")
     text = re.sub(r"\n[ \t]*simBuildable\s*=\s*true,", "", text)
     text = re.sub(r"availability\s*=\s*\{[^}]*\}",
                   "availability = { yearFrom = 0, yearTo = 0, }", text, count=1)
-    if lock and "initiallyLocked" not in text:
+    # ramp_car_only says why it has no initiallyLocked; the copy has it
+    text = re.sub(r"\n[ \t]*-- No initiallyLocked[^\n]*(?:\n[ \t]*--[^\n]*)*",
+                  "", text)
+    if lock and not re.search(r"initiallyLocked\s*=", text):
         text = text.replace("availability = { yearFrom = 0, yearTo = 0, }",
                             "availability = { yearFrom = 0, yearTo = 0, },\n"
                             "\t\tinitiallyLocked = true", 1)
@@ -223,14 +231,11 @@ def side_name(stem, power):
 
 def make_side(text, lanes, modes, stem):
     """The side street as it is, with the track on one lane: out of the
-    build menu (median_side_r's own menu entry and the comment on it go) and
-    not locked, as the side streets are not, so the street laid by the tool
-    is the side street with track and nothing else."""
+    build menu (median_side_r's own menu entry and the comment on it go, in
+    make) and not locked, as the side streets are not, so the street laid by
+    the tool is the side street with track and nothing else."""
     # the source's file comment says what the source is, not the copy
     text = text[text.index("function data()"):]
-    m = re.search(r"((?:\n[ \t]*--[^\n]*)+)(\n[ \t]*menuCategory\s*=)", text)
-    if m:
-        text = text[:m.start()] + m.group(2) + text[m.end():]
     text = text.replace("-- Hidden (no menuCategory): only the median ramp builds it.",
                         "-- Hidden (no menuCategory): the Tram Track Tool lays it.")
     out = make(text, lanes, modes, "mod:" + stem, lock=False)

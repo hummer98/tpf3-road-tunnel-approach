@@ -10,11 +10,9 @@
 -- body is laid for.
 function data()
 return {
-		-- Hidden (no menuCategory): only the full-width ramp builds it.
+		-- Hidden (no menuCategory): e2e only (rtr_car_only_variant).
 		availability = { yearFrom = 0, yearTo = 0, },
-		-- As on the median's templates (meant to keep it out of road lists;
-		-- not checked).
-		initiallyLocked = true,
+		-- No initiallyLocked, as ramp_car_only (2026-12-12).
 		borderGroundTex = "::/infrastructure/street/shared/town_street_border.gtex",
 		cost = 180,
 		description = {

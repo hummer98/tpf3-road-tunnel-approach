@@ -36,6 +36,12 @@ The first public release is 1.0.0 (`revision` 10000).
   -4.0%)"); where the ground cannot be read, Auto builds level ground (0%).
   A placed ramp keeps the slope it was built with. The build menu's memory
   keeps Auto as Auto, not the last measured slope.
+- The cars-only street (two lanes, no sidewalk, 8 m; the full-width
+  ramp's eighth street type and the median approach's centre) is in the
+  street menu as **Motor vehicle street (two lanes, no sidewalk, 8m)**,
+  with the small streets after the side street, to go on with the same
+  street from the ramp. Its name and description in every language now
+  name the street rather than the tunnel approach.
 
 ### Changed
 - The ground slope sliders start on Auto instead of 0%, and their tooltips

@@ -20,10 +20,8 @@
 -- ずいぶん太いイメージです。歩道がはっきりとレンダリングされている感じ」).
 function data()
 return {
-		-- Hidden (no menuCategory): only the full-width ramp builds it.
+		-- no year limit (yearFrom 0 = from the start, yearTo 0 = never ends)
 		availability = { yearFrom = 0, yearTo = 0, },
-		-- As on the median's templates (meant to keep it out of road lists;
-		-- not checked).
 		initiallyLocked = true,
 		borderGroundTex = "::/infrastructure/street/shared/town_street_border.gtex",
 		cost = 180,

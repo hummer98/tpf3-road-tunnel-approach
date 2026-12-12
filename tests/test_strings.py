@@ -163,6 +163,18 @@ class StringsTest(unittest.TestCase):
             self.assertTrue(s[lang]["rtr_ramp_car_only_desc"], lang)
         self.assertIn("歩行者は通れません", s["ja"]["rtr_ramp_car_only_desc"])
         self.assertIn("Pedestrians cannot use it", s["en"]["rtr_ramp_car_only_desc"])
+        # a build-menu entry since 2026-12-12 (the user: 「中央のランプ部分の
+        # 道路の話です」): named as a street, as the setting's
+        # 「2車線 車専用 歩道なし 幅8m」, not as the tunnel approach
+        self.assertEqual(s["ja"]["rtr_ramp_car_only_name"], "車専用道路（2車線 歩道なし 幅8m）")
+        self.assertEqual(s["en"]["rtr_ramp_car_only_name"],
+                         "Motor vehicle street (two lanes, no sidewalk, 8m)")
+        for lang in LANGS:
+            self.assertIn("8", s[lang]["rtr_ramp_car_only_name"], lang + ": the width")
+        # UI wording (D-20261208-05): no 「足す」 or 「置く」
+        for key in ("rtr_ramp_car_only_name", "rtr_ramp_car_only_desc"):
+            for word in ("足", "置"):
+                self.assertNotIn(word, s["ja"][key], key)
 
     def test_street_labels_start_with_the_vanilla_street_names(self):
         # players pick the street by the name the build menu shows them

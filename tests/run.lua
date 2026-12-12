@@ -3349,6 +3349,55 @@ test("median: every _() key of the median's con and its side streets exists in a
 	end
 end)
 
+-- The approach's centre street in the build menu too (the user, 2026-12-12:
+-- 「中央のランプ部分の道路の話です」, asked whether to put it there: 「はい」),
+-- next to the side street; its e2e stand-ins and tram copies stay hidden.
+test("car only: ramp_car_only is in the street menu next to the side street; bare, town_style and the tram copies stay hidden", function()
+	local STREETS = "road_tunnel_ramp::/road_tunnel_ramp/streets/"
+	local t = templateOf(STREETS .. "ramp_car_only.street_template")
+	local cats = t.menuCategory and t.menuCategory.categories
+	assert(cats and #cats == 1, "one menu category")
+	eq(cats[1].category, "roads_small", "with the small streets, as the side street")
+	eq(cats[1].order, 147, "after the side street (145), before the base extra-small ones (150)")
+	local side = templateOf(STREETS .. "median_side_r.street_template").menuCategory.categories[1]
+	eq(side.category, cats[1].category, "the side street's category")
+	assert(side.order < cats[1].order and cats[1].order < 150, "between the side street and the extra-small ones")
+	eq(t.availability.yearFrom, 0, "yearFrom"); eq(t.availability.yearTo, 0, "yearTo")
+	-- not locked, as the side street: no base street in the menu from the
+	-- start has initiallyLocked, so it might keep the entry locked [guess]
+	eq(t.initiallyLocked, nil, "not locked")
+	eq(t.simBuildable, nil, "towns do not build it")
+	eq(t.roadType, "STREET", "a street")
+	eq(t.description.name, "rtr_ramp_car_only_name", "name key")
+	eq(t.description.description, "rtr_ramp_car_only_desc", "description key")
+	for _, stem in ipairs({ "ramp_car_only_bare", "ramp_car_only_town_style" }) do
+		eq(templateOf(STREETS .. stem .. ".street_template").menuCategory, nil, stem .. " hidden")
+	end
+	for _, lanes in ipairs({ "b", "f", "k" }) do
+		for _, power in ipairs({ "tram", "etram" }) do
+			local stem = "tram_ramp_car_only_" .. lanes .. "_" .. power
+			local c = templateOf(STREETS .. stem .. ".street_template")
+			eq(c.menuCategory, nil, stem .. " hidden")
+			eq(c.initiallyLocked, true, stem .. " locked")
+			-- the copies drop the menu entry's comment with it
+			local f = assert(io.open(root .. "/content/road_tunnel_ramp/streets/" .. stem .. ".street_template.lua"))
+			local copy = f:read("*a"); f:close()
+			assert(not copy:find("In the build menu", 1, true), stem .. " keeps the menu comment")
+		end
+	end
+	-- the name in the menu, in every language, says what the street is
+	local sf = assert(io.open(root .. "/strings.json")); local s = sf:read("*a"); sf:close()
+	for _, lang in ipairs(LANGS) do
+		local block = assert(s:match('\n\t"' .. lang .. '": (%b{})'), lang)
+		local name = block:match('"rtr_ramp_car_only_name"%s*:%s*"([^"]*)"')
+		assert(name and name ~= "", lang .. ": name")
+		assert(name:find("8", 1, true), lang .. ": name gives the width")
+	end
+	local ja = s:match('\n\t"ja": (%b{})')
+	eq(ja:match('"rtr_ramp_car_only_name"%s*:%s*"([^"]*)"'), "車専用道路（2車線 歩道なし 幅8m）", "ja name, as the setting's 「2車線 車専用 歩道なし 幅8m」")
+	eq(s:match('\n\t"en": (%b{})'):match('"rtr_ramp_car_only_name"%s*:%s*"([^"]*)"'), "Motor vehicle street (two lanes, no sidewalk, 8m)", "en name")
+end)
+
 -- The side street in the build menu (the user, 2026-11-24: 「側道用の道路を
 -- MODで提供します。片側にしか歩道がない一方通行です。ツールシルエットは流用で
 -- OK。」), the right-hand one only (「左右二種類いります？一方通行を正しく引いたら
@@ -4041,7 +4090,7 @@ do
 		eq(table.concat(got, " "), "-6.35 -3.00 3.00 6.35", "town_new_small lanes as measured")
 	end)
 
-	test("car only: entry 8 is the 8m cars-only template, hidden, no raised sidewalk, 0.5m shoulders that carry nothing", function()
+	test("car only: entry 8 is the 8m cars-only template, no raised sidewalk, 0.5m shoulders that carry nothing", function()
 		local cap = defaultCap()
 		local st = cap.streets[8]
 		eq(st.ref, CAR_ONLY, "ref")
@@ -4049,7 +4098,6 @@ do
 		local t = templateOf(CAR_ONLY)
 		eq(st.width, laneWidth(t), "width = the template's lanes")
 		eq(st.width, 8, "8m")
-		eq(t.menuCategory, nil, "not in the build menu")
 		eq(#t.laneConfigs, 4, "shoulder, two car lanes, shoulder")
 		for i, lane in ipairs(t.laneConfigs) do
 			eq(lane.height, 0, "lane " .. i .. ": no raised sidewalk")
@@ -4190,6 +4238,8 @@ do
 			local q = {}
 			for k, v in pairs(t) do q[k] = v end
 			q.pedestrianWalkPenalty = nil
+			-- entry 8's own template is in the build menu (2026-12-12), its stand-ins are not
+			q.menuCategory = nil
 			if not keepStyle then q.streetStyle = nil end
 			local lanes = {}
 			for i, l in ipairs(t.laneConfigs) do
@@ -4860,14 +4910,15 @@ do
 end
 
 ------------------------------------------------------------------------
--- The street menu (1.0.0): the only street of this mod a player can pick
--- there is the one-lane side street with its sidewalk on the right
--- (median_side_r); the other side streets and the cars-only ramp streets
--- are laid by the constructions only. The test streets tried in the game
--- on 2026-11-24 (test_*, "(test)" names) were removed before release, with
--- their strings.
+-- The street menu (1.0.0): the streets of this mod a player can pick there
+-- are the one-lane side street with its sidewalk on the right
+-- (median_side_r) and, since 2026-12-12, the approach's cars-only centre
+-- (ramp_car_only); the other side streets, the descents, the stand-ins and
+-- the tram copies are laid by the constructions only. The test streets
+-- tried in the game on 2026-11-24 (test_*, "(test)" names) were removed
+-- before release, with their strings.
 ------------------------------------------------------------------------
-test("street menu: only median_side_r is in the build menu, no test streets are left", function()
+test("street menu: only median_side_r and ramp_car_only are in the build menu, no test streets are left", function()
 	local p = assert(io.popen(string.format("cd %q && find content -name '*.street_template.lua' | sort", root)))
 	local inMenu, n = {}, 0
 	for path in p:lines() do
@@ -4881,8 +4932,8 @@ test("street menu: only median_side_r is in the build menu, no test streets are 
 	end
 	p:close()
 	assert(n >= 7, "found only " .. n .. " templates")
-	eq(#inMenu, 1, "templates in the menu: " .. table.concat(inMenu, ", "))
-	eq(inMenu[1], "median_side_r", "the menu's street")
+	table.sort(inMenu)
+	eq(table.concat(inMenu, ", "), "median_side_r, ramp_car_only", "templates in the menu")
 	local t = templateOf("road_tunnel_ramp::/road_tunnel_ramp/streets/median_side_r.street_template")
 	eq(t.menuCategory.categories[1].category, "roads_small", "with the small streets")
 	eq(t.description.name, "rtr_median_side_name", "name key")
