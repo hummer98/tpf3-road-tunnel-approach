@@ -47,9 +47,8 @@ The first public release is 1.0.0 (`revision` 10000).
   constructions; click the ramp or the tunnel stub under it): Street type
   (Centre street), Tram track, Catenary and the tunnel type. Picking a
   value changes nothing; **Confirm** rebuilds the ramp, with its price on
-  the button: the rise in the ramp's price (nothing back for a cheaper
-  one) plus a rebuild fee of 10% of the ramp's price, the share the game
-  charges to bulldoze it. A refused rebuild shows the game's reason,
+  the button: a rebuild fee of 10% of the ramp's price, the share the game
+  charges to bulldoze it (these settings do not change the ramp's price). A refused rebuild shows the game's reason,
   charges nothing and keeps the ramp and the picked values; a centre
   street that would reach the side streets cannot be confirmed.
 - **Tunnel type**: Rock tunnel (initial setting, as before) or Concrete

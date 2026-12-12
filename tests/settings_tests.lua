@@ -139,6 +139,23 @@ test("panel charge: nothing without a change; the difference floored at 0, plus 
 	eq(t, panel.FEE_FALLBACK, "junk prices")
 end)
 
+test("panel charge with the real prices: the settings do not change the price, so a change costs the fee only", function()
+	-- The .con price is built from the length and the depth; street, tram,
+	-- catenary and tunnel do not enter it. README and the mod.io text say
+	-- so; this keeps them true.
+	for _, kind in ipairs({ "ramp", "median" }) do
+		local p = defaultParams({ rtr_placed = 1 })
+		local old = panel.costOf(kind, p)
+		assert(old and old > 0, kind)
+		for _, c in ipairs({ { rtr_street = 3 }, { rtr_street = 7 }, { rtr_tram = 2 }, { rtr_tram_wire = 2 }, { rtr_tunnel = 2 } }) do
+			local q = panel.paramsFor(p, c)
+			eq(panel.costOf(kind, q), old, kind .. " same price")
+			local t, diff, fee = panel.charge(old, panel.costOf(kind, q), c)
+			eq(diff, 0); eq(t, fee); eq(fee, math.floor(old * panel.FEE_SHARE))
+		end
+	end
+end)
+
 test("panel book: the charge less what the engine took, never below 0; nothing on infinite money", function()
 	eq(panel.toBook(40000, 0, 1e6), 40000, "the engine took nothing: all of it")
 	eq(panel.toBook(40000, 25000, 1e6), 15000, "the rest")
@@ -299,7 +316,8 @@ local function loadPanel(w)
 		local i = hook
 		if states[i] == nil then states[i] = { v = init } end
 		local s = states[i]
-		return { old = function() return s.v end, set = function(_, v) s.v = v end }
+		-- As react: a set shows in old() from the next render on, not at once.
+		return { old = function() return s.v end, set = function(_, v) s.nextV, s.dirty = v, true end }
 	end
 	local builtin = setmetatable({
 		type = { Orientation = { Horizontal = 1, Vertical = 2 }, ImageViewScaling = { AutoFit = 1 } },
@@ -389,6 +407,9 @@ local function loadPanel(w)
 	h.recipe = recipe
 	h.render = function(entityId)
 		hook = 0
+		for _, st in pairs(states) do
+			if st.dirty then st.v, st.nextV, st.dirty = st.nextV, nil, false end
+		end
 		if entityId == nil then entityId = 100 end
 		if entityId == false then entityId = nil end
 		return recipe({ is_react_ref_info = true }, { entityId = entityId, gameCtx = {}, showCalloutOnRightSide = false })
@@ -475,7 +496,26 @@ test("panel script: before 1970 the tunnel row offers rock only", function()
 	local h = loadPanel({ params = defaultParams(), year = 1969, balance = 1e9 })
 	local tree = h.render()
 	eq(#toggles(tree)[3].buttons, 1, "rock only")
-	eq(toggles(tree)[3].buttons[1].content.text, "rtr_tunnel_rock")
+	eq(toggles(tree)[3].buttons[1].content.text, "INFRA_TUNNEL_ROCK_NAME")
+	h.restore()
+end)
+
+test("panel script: two clicks in the same frame send one rebuild; the next change can be confirmed after the answer", function()
+	local p = defaultParams({ rtr_placed = 1 })
+	local h = loadPanel({ params = p, year = 1980, balance = 1e9 })
+	local tree = h.render()
+	toggles(tree)[3].onValueChange(2)
+	tree = h.render()
+	local b = button(tree)
+	b.onClick(); b.onClick()
+	eq(#h.sent, 1, "the second click of the frame sends nothing")
+	h.finish(1, true, { resultProposalData = { costs = 0 }, resultEntities = { 101 }, proposal = {} })
+	eq(#h.books, 1, "booked once")
+	tree = h.render()
+	toggles(tree)[2].onValueChange(2)
+	tree = h.render()
+	button(tree).onClick()
+	eq(#h.sent, 2, "free again after the answer")
 	h.restore()
 end)
 

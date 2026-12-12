@@ -71,6 +71,11 @@ local function readTarget(entityId)
 	return nil
 end
 
+-- Entities with a rebuild in flight. The pending state alone lets two clicks
+-- in the same frame through (useState:old() is a frame old); this table
+-- changes at once.
+local inFlight = {}
+
 local store = nil
 local function record(rec)
 	store = store or panel.gameStore()
@@ -234,7 +239,7 @@ local function recipe(a, b)
 			},
 		},
 		onClick = function()
-			if pendingState:old() then return end
+			if pendingState:old() or inFlight[entityId] then return end
 			-- Read again at the click: the step state may be a frame old,
 			-- and the replace must start from the params built now.
 			local now = readTarget(entityId)
@@ -258,7 +263,9 @@ local function recipe(a, b)
 				local refundables = api.gui.construction.getRefundableEntities()
 				if refundables ~= nil then context.refundableEntities = refundables end
 				pendingState:set(true)
+				inFlight[entityId] = true
 				api.cmd.sendCommand(api.cmd.makeWorldBuildProposalCmd(proposal, context, false, true), function(cmdData, success, entityAndRev)
+					inFlight[entityId] = nil
 					-- The window may be gone by now (a rebuild can give the
 					-- approach a new entity): a failing state update must not
 					-- stop the booking above it.
@@ -293,6 +300,7 @@ local function recipe(a, b)
 				end)
 			end)
 			if not ok then
+				inFlight[entityId] = nil
 				pendingState:set(false)
 				result.ok = false
 				result.booked = 0

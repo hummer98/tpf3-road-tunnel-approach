@@ -17,9 +17,11 @@ local M = {}
 
 M.KEY = "rtr_tunnel"
 
+-- The labels are the base game's own keys, so the panel says what the
+-- tunnel's tooltip says (ja 岩のトンネル / コンクリートのトンネル).
 M.TUNNELS = {
-	{ number = 1, ref = "::/infrastructure/tunnel/tunnel_a_car.tunnel", yearFrom = 1900, label = "rtr_tunnel_rock" },
-	{ number = 2, ref = "::/infrastructure/tunnel/tunnel_b_car.tunnel", yearFrom = 1970, label = "rtr_tunnel_concrete" },
+	{ number = 1, ref = "::/infrastructure/tunnel/tunnel_a_car.tunnel", yearFrom = 1900, label = "INFRA_TUNNEL_ROCK_NAME" },
+	{ number = 2, ref = "::/infrastructure/tunnel/tunnel_b_car.tunnel", yearFrom = 1970, label = "INFRA_TUNNEL_CONCRETE_NAME" },
 }
 
 -- The tunnel's number in params: 1 (rock) when missing, not a number or
