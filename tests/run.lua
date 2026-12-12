@@ -139,13 +139,15 @@ end
 -- (ramp_geometry PORTAL_RING, 2026-12-12): fn runs with no ring known, so
 -- every wall runs on to portalX as before and the frozen builds (and the
 -- tests written about that body) still compare to the bit; the trim
--- itself is checked under "portal ring:".
+-- itself is checked under "portal ring:". The panel under the cover
+-- (PORTAL_PANEL, 2026-12-12) is left out with it: it is checked under
+-- "portal panel:".
 local function ringToPortal(fn)
 	return function(...)
-		local ring = rampGeo.PORTAL_RING
-		rampGeo.PORTAL_RING = {}
+		local ring, panel = rampGeo.PORTAL_RING, rampGeo.PORTAL_PANEL
+		rampGeo.PORTAL_RING, rampGeo.PORTAL_PANEL = {}, {}
 		local ok, err = pcall(fn, ...)
-		rampGeo.PORTAL_RING = ring
+		rampGeo.PORTAL_RING, rampGeo.PORTAL_PANEL = ring, panel
 		if not ok then error(err, 0) end
 	end
 end
@@ -5287,6 +5289,8 @@ do
 	-- the part a model's tag belongs to
 	local function partOf(tag)
 		if tag:find("wall_%-?%d+_%d+_%d+$") then return "wall" end
+		-- the panel under the cover is of the walls' concrete (PORTAL_PANEL)
+		if tag:find("^portal_under_panel_%d+_%d+$") then return "wall" end
 		if tag:find("^portal_top_cover_%d+_%d+$") then return "slab" end
 		if tag:find("coping_%-?%d+_%d+$") or tag:find("parapet_%-?%d+_%d+$") then return "strip" end
 	end
@@ -5664,8 +5668,9 @@ do
 		local function n(r) return #models(r) end
 		-- (132 since 2026-12-12: beside the portal ring the wall's part past
 		-- the ring's side, ramp_geometry PORTAL_RING side, runs on to portalX
-		-- in its own stack of 2 boxes each side)
-		eq(n(script.updateFn(defaultCap(), {})), 132, "the default ramp")
+		-- in its own stack of 2 boxes each side; 135 the same day: the panel
+		-- under the cover, ramp_geometry PORTAL_PANEL, 3 pieces across)
+		eq(n(script.updateFn(defaultCap(), {})), 135, "the default ramp")
 		local most = 0
 		-- the widest cover (three Large Streets) with the tallest walls:
 		-- the most models of any menu setting (577, against 352 before the
@@ -5694,8 +5699,16 @@ do
 		-- and a cap of one box each side stands on the ring up to portalX;
 		-- 594 the same day: the walls' part past the ring's side runs on to
 		-- portalX in stacks of its own, 3 and 7 boxes on this cross slope)
-		eq(n(script.updateFn(defaultCap(), cases[#cases])), 594, "the widest, tallest ramp")
-		assert(most <= 600, "at most " .. most .. " models")
+		-- 670 the same day: the panel under the cover, ramp_geometry
+		-- PORTAL_PANEL, 24 pieces across the 95m, up to 28m high on this
+		-- cross slope (its stacks 2 to 5 boxes, 76 in all). The bound was
+		-- 600 (ours, f42d780, not a limit known of the game); 4m pieces
+		-- and 6m stacks keep the panel's concrete at the walls' scale, and
+		-- even unstacked in 8m pieces it would be over 600 here. 36m is
+		-- not offered (the menu's longest is 24m, the test below, which
+		-- keeps 600)
+		eq(n(script.updateFn(defaultCap(), cases[#cases])), 670, "the widest, tallest ramp")
+		assert(most <= 700, "at most " .. most .. " models")
 		if os.getenv("RTR_PRINT_COUNTS") then
 			print("     most models in the cases: " .. most)
 			for _, p in ipairs({ { rtr_wall = 1 }, { rtr_wall = 2 }, { rtr_wall = 2, rtr_street = 7, rtr_count = 3, rtr_ground_along = -20 } }) do
@@ -5708,6 +5721,29 @@ do
 			end
 		end
 	end))
+
+	test("stack: with the menu's longest cover (24m) no setting passes 600 models, the panel under the cover (rock or concrete) counted", function()
+		local function n(r) return #models(r) end
+		local cases = {}
+		for _, p in ipairs(CASES) do cases[#cases + 1] = p end
+		local widest = { rtr_street = 7, rtr_count = 3, rtr_wall = 1, rtr_ground_along = -20,
+			rtr_ground_across = -20, constructOpt78 = 13, rtr_approach = 50 }
+		cases[#cases + 1] = widest
+		local most = 0
+		for _, tunnel in ipairs({ false, 2 }) do
+			for _, base in ipairs(cases) do
+				local p = {}
+				for k, v in pairs(base) do p[k] = v end
+				p.rtr_cover_length, p.rtr_tunnel = 24, tunnel or nil
+				for _, b in ipairs(builds(p)) do most = math.max(most, n(b[2])) end
+			end
+		end
+		-- (592 on 2026-12-12: the widest, tallest ramp, rock)
+		local p = { rtr_cover_length = 24 }
+		for k, v in pairs(widest) do p[k] = v end
+		eq(n(script.updateFn(defaultCap(), p)), 592, "the widest, tallest ramp")
+		assert(most <= 600, "at most " .. most .. " models")
+	end)
 
 	test("assets: the borrowed wall files are gone; the wall models use the mod's own box", function()
 		-- concrete.mdl stays by name on the mod's box (the old-saves test above)
@@ -6033,10 +6069,11 @@ do
 		end
 	end)
 
-	test("cover length: the default ramp has 108 models (1.0.0: 128; the 18m cover in 5 x 6 pieces instead of 9 x 6; 2026-12-12: + 4, the walls' part past the portal ring's side)", function()
+	test("cover length: the default ramp has 111 models (1.0.0: 128; the 18m cover in 5 x 6 pieces instead of 9 x 6; 2026-12-12: + 4, the walls' part past the portal ring's side, + 3, the panel under the cover)", function()
 		-- RING_SIDE: the 2 x 2 boxes of the walls' part past the portal ring's
-		-- side (ramp_geometry PORTAL_RING), counted in the 1.0.0 128 below
-		local RING_SIDE = 4
+		-- side (ramp_geometry PORTAL_RING) and the panel's 3 pieces under the
+		-- cover (PORTAL_PANEL), counted in the 1.0.0 128 below
+		local RING_SIDE = 4 + 3
 		eq(#script.updateFn(defaultCap(), {}).subconstructions[1].models, 104 + RING_SIDE, "the default ramp")
 		local n = {}
 		for _, C in ipairs({ MIN, 24 }) do n[C] = #script.updateFn(defaultCap(), { rtr_cover_length = C }).subconstructions[1].models end
@@ -10371,6 +10408,215 @@ do
 end
 
 ------------------------------------------------------------------------
+-- The panel under the cover (ramp_geometry PORTAL_PANEL, 2026-12-12; the
+-- user: 「トンネルの上部と断面、謎の地面が少し見えていて見栄えが悪いです。
+-- ここに天板と同素材のコンクリートで覆う」): wall-model pieces from one
+-- wall's inner face to the other's, behind the frame's front, standing on
+-- the frame's top and reaching into the cover, for both car tunnels, in the
+-- ramp and the median.
+------------------------------------------------------------------------
+do
+	local PANEL_CASES = {
+		{},
+		{ rtr_wall = 2 },
+		{ constructOpt56 = 400, constructOpt78 = 25 },
+		{ constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_count = 3 },
+		{ rtr_ground_along = 8, rtr_ground_across = 5 },
+		{ rtr_ground_along = -20, rtr_ground_across = -20, rtr_wall = 2 },
+		{ rtr_ground_along = 20, rtr_ground_across = 20, constructOpt56 = 40, rtr_approach = 50 },
+		{ rtr_ground_along = -8, rtr_ground_across = 3, rtr_direction = 2, rtr_side = 2 },
+		{ rtr_street = 7, rtr_count = 3, rtr_wall = 1, rtr_ground_along = -20, rtr_ground_across = -20, constructOpt78 = 13 },
+		{ rtr_ground_across = 20 },
+		{ rtr_ground_across = -20, rtr_street = 7, rtr_count = 3 },
+	}
+	local TUNNELS = {
+		{ "rock", nil, "tunnel_a_car" },
+		{ "concrete", 2, "tunnel_b_car" },
+	}
+	-- the build and the spec the geometry built it from (ramp.script and
+	-- median_geometry both call rampGeo.build)
+	local function buildWithSpec(kind, p)
+		local build, spec = rampGeo.build, nil
+		rampGeo.build = function(s, ...)
+			spec = spec or s
+			return build(s, ...)
+		end
+		local ok, r = pcall(function()
+			if kind == "ramp" then return script.updateFn(defaultCap(), p) end
+			return median.updateFn(medianCap, p)
+		end)
+		rampGeo.build = build
+		if not ok then error(r, 0) end
+		return r, spec
+	end
+	local function panels(r) return modelsByTagPrefix(r, "portal_under_panel_") end
+	local function paramsOf(base, tunnel, lid)
+		local p = {}
+		for k, v in pairs(base) do p[k] = v end
+		p.rtr_tunnel, p.rtr_cover_length = tunnel, lid
+		return p
+	end
+
+	test("portal panel: the table has both car tunnels; portalPanel reads the file name, nil for none, junk and other types", function()
+		near(rampGeo.PORTAL_PANEL.tunnel_a_car.top, 9.596, 1e-9, "rock: the frame's top")
+		near(rampGeo.PORTAL_PANEL.tunnel_b_car.top, 9.028, 1e-9, "concrete: the frame's top")
+		eq(rampGeo.portalPanel("::/infrastructure/tunnel/tunnel_a_car.tunnel"), rampGeo.PORTAL_PANEL.tunnel_a_car)
+		eq(rampGeo.portalPanel("::/infrastructure/tunnel/tunnel_b_car.tunnel"), rampGeo.PORTAL_PANEL.tunnel_b_car)
+		eq(rampGeo.portalPanel(nil), nil)
+		eq(rampGeo.portalPanel(""), nil)
+		eq(rampGeo.portalPanel(42), nil)
+		eq(rampGeo.portalPanel({}), nil)
+		eq(rampGeo.portalPanel("::/infrastructure/tunnel/tunnel_a_car"), nil, "no .tunnel")
+		eq(rampGeo.portalPanel("::/infrastructure/tunnel/tunnel_a_rail.tunnel"), nil, "a rail tunnel")
+		for name, t in pairs(rampGeo.PORTAL_PANEL) do
+			assert(t.under < t.top - rampGeo.PANEL_SINK, name .. ": room for the foot to dip")
+		end
+	end)
+
+	test("portal panel: panelAcross is ceil(width / 4), more when the cross slope would dip the foot past maxDip; never 0", function()
+		eq(rampGeo.panelAcross(12, 0, 2), 3)
+		eq(rampGeo.panelAcross(12.0000000001, 0, 2), 3, "a hair over: no sliver")
+		eq(rampGeo.panelAcross(12.1, 0, 2), 4)
+		eq(rampGeo.panelAcross(0, 0, 2), 1, "empty: one piece")
+		eq(rampGeo.panelAcross(1, 0.5, 2), 1)
+		eq(rampGeo.panelAcross(40, 0.2, 1), 10, "40 * 0.2 / 1 = 8 under 10")
+		eq(rampGeo.panelAcross(40, -0.5, 1), 20, "20 by the dip, either sign")
+		eq(rampGeo.panelAcross(40, 0.5, 0), 10, "no room to dip: by width only")
+		eq(rampGeo.panelAcross(40, 0.5, -1), 10)
+	end)
+
+	test("portal panel: ramp and median, rock and concrete, cover 12 and 24: across wall face to wall face, behind the frame's front, the foot in the frame's top, the top in the cover, stacked like the walls, no collider", function()
+		local checked = 0
+		for ci, base in ipairs(PANEL_CASES) do
+			for _, tn in ipairs(TUNNELS) do
+				for _, lid in ipairs({ 12, 24 }) do
+					for _, kind in ipairs({ "ramp", "median" }) do
+						local tag0 = string.format("%s %s cover %d case %d", kind, tn[1], lid, ci)
+						local r, spec = buildWithSpec(kind, paramsOf(base, tn[2], lid))
+						assert(spec.tunnelRef:find(tn[3] .. ".tunnel", 1, true), tag0 .. ": " .. tostring(spec.tunnelRef))
+						local g = rampGeo.layout(spec)
+						local P = rampGeo.PORTAL_PANEL[tn[3]]
+						local ps = panels(r)
+						assert(#ps > 0, tag0 .. ": a panel")
+						eq(r.subconstructions[1].colliders and #r.subconstructions[1].colliders or 0, 0, tag0 .. ": no colliders")
+						local half = g.outer - g.wall.half + rampGeo.PANEL_EXTRA
+						local front = g.portalX - P.face + rampGeo.PANEL_SETBACK
+						local foot = math.min(g.roadZ(front), g.roadZ(g.portalX)) + P.top - rampGeo.PANEL_SINK
+						-- group the stacks by piece
+						local pieces, n = {}, 0
+						for _, m in ipairs(ps) do
+							local j, k = m.tag:match("^portal_under_panel_(%d+)_(%d+)$")
+							j, k = tonumber(j), tonumber(k)
+							assert(j and k, tag0 .. ": tag " .. m.tag)
+							eq(m.id, rampGeo.WALL_MODELS.wall, tag0 .. ": the wall's model")
+							pieces[j] = pieces[j] or {}
+							pieces[j][k] = m.transf
+							n = math.max(n, j)
+						end
+						eq(n, rampGeo.panelAcross(half * 2, g.gy, P.top - rampGeo.PANEL_SINK - P.under), tag0 .. ": pieces across")
+						local y = -half
+						for j = 1, n do
+							local st = pieces[j]
+							assert(st and st[1], tag0 .. ": piece " .. j)
+							local t1 = st[1]
+							local tag = tag0 .. " piece " .. j
+							-- lies across: model x along y, model y along x
+							eq(t1[1], 0, tag); eq(t1[6], 0, tag); eq(t1[7], 0, tag)
+							near(-t1[5] * 0.45, rampGeo.PANEL_THICK, 1e-9, tag .. ": its thickness")
+							local xc, ya, len, rise = t1[13], t1[14], t1[2], t1[3]
+							near(ya, y, 1e-9, tag .. ": from the last one's end")
+							y = ya + len
+							-- the front behind the frame's, the back short of the portal
+							assert(xc - rampGeo.PANEL_THICK * 0.5 >= g.portalX - P.face + 0.2 - 1e-9, tag .. ": behind the frame's front")
+							assert(xc + rampGeo.PANEL_THICK * 0.5 < g.portalX, tag .. ": short of the portal")
+							assert(xc - rampGeo.PANEL_THICK * 0.5 > g.lidA, tag .. ": under the cover")
+							-- the foot: its higher end on the frame's top - SINK, the
+							-- lower no deeper than under
+							local za, zb = t1[15], t1[15] + rise
+							near(math.max(za, zb), foot, 1e-9, tag .. ": the foot's high end")
+							assert(math.min(za, zb) >= foot - P.top + rampGeo.PANEL_SINK + P.under - 1e-9, tag .. ": the foot in the frame")
+							-- the stack: equal boxes, k = stackCount(H), on top of each other
+							local K = #st
+							local hgt = t1[11] * K
+							eq(K, rampGeo.stackCount(hgt), tag .. ": stacked like the walls")
+							for k = 1, K do
+								local t = st[k]
+								near(t[11], t1[11], 1e-9, tag .. ": equal boxes")
+								near(t[15], t1[15] + t1[11] * (k - 1), 1e-9, tag .. ": box " .. k)
+								eq(t[13], xc); eq(t[14], ya); eq(t[2], len); eq(t[3], rise)
+							end
+							-- the top: on lidZ at both ends, so 0.3 into the cover (its
+							-- underside lidZ - 0.3, its top lidZ + 0.5), over the thickness too
+							near(t1[15] + hgt, g.lidZ(xc, ya), 1e-9, tag .. ": the top at its start")
+							near(t1[15] + hgt + rise, g.lidZ(xc, ya + len), 1e-9, tag .. ": the top at its end")
+							for _, dx in ipairs({ -rampGeo.PANEL_THICK * 0.5, rampGeo.PANEL_THICK * 0.5 }) do
+								for _, yy in ipairs({ ya, ya + len }) do
+									local top = g.lidZ(xc, yy)
+									assert(top > g.lidZ(xc + dx, yy) - 0.3 + 0.05, tag .. ": the top in the cover's underside")
+									assert(top < g.lidZ(xc + dx, yy) + 0.5, tag .. ": the top under the cover's top")
+								end
+							end
+							assert(hgt > 0, tag .. ": a height")
+						end
+						near(y, half, 1e-9, tag0 .. ": to the other wall")
+						checked = checked + 1
+					end
+				end
+			end
+		end
+		eq(checked, #PANEL_CASES * 2 * 2 * 2)
+	end)
+
+	test("portal panel: the rock tunnel's stands 1.95m before portalX, the concrete's 2.065m; their feet 9.296 and 8.728 over the road on level ground", function()
+		for _, kind in ipairs({ "ramp", "median" }) do
+			for _, tn in ipairs(TUNNELS) do
+				local r, spec = buildWithSpec(kind, paramsOf({}, tn[2], 18))
+				local g = rampGeo.layout(spec)
+				local front = ({ tunnel_a_car = 1.95, tunnel_b_car = 2.065 })[tn[3]]
+				local over = ({ tunnel_a_car = 9.296, tunnel_b_car = 8.728 })[tn[3]]
+				for _, m in ipairs(panels(r)) do
+					near(g.portalX - (m.transf[13] - 0.15), front, 1e-9, kind .. " " .. tn[1] .. ": front")
+					if m.tag:match("_1$") then
+						near(m.transf[15] - g.roadZ(g.portalX), over, 1e-9, kind .. " " .. tn[1] .. ": foot")
+					end
+				end
+			end
+		end
+	end)
+
+	test("portal panel: a tunnel type the table does not have, or none, gets no panel (the con's own type gets one)", function()
+		local s = rampGeo.spec(defaultCap(), defaultParams({}))
+		assert(#panels(rampGeo.build(s)) > 0, "the con's tunnel_a_car")
+		for _, ref in ipairs({ "::/infrastructure/tunnel/tunnel_a_rail.tunnel", "junk", false }) do
+			s.tunnelRef = ref or nil
+			eq(#panels(rampGeo.build(s)), 0, tostring(ref))
+		end
+	end)
+
+	test("portal panel: the panel is the only change (ramp and median, rock and concrete): without it every model is as with the table empty", function()
+		for ci, base in ipairs(PANEL_CASES) do
+			for _, tn in ipairs(TUNNELS) do
+				for _, kind in ipairs({ "ramp", "median" }) do
+					local p = paramsOf(base, tn[2], nil)
+					local r = buildWithSpec(kind, p)
+					local saved = rampGeo.PORTAL_PANEL
+					rampGeo.PORTAL_PANEL = {}
+					local ok, b = pcall(buildWithSpec, kind, p)
+					rampGeo.PORTAL_PANEL = saved
+					if not ok then error(b, 0) end
+					local keep = {}
+					for _, m in ipairs(r.subconstructions[1].models) do
+						if not m.tag:find("^portal_under_panel_") then keep[#keep + 1] = m end
+					end
+					r.subconstructions[1].models = keep
+					deepEq(r, b, kind .. " " .. tn[1] .. " case " .. ci)
+				end
+			end
+		end
+	end)
+end
+
+------------------------------------------------------------------------
 -- The walls end at the portal ring's face (ramp_geometry PORTAL_RING,
 -- 2026-12-12; the user: 「トンネルがはじまる枠の部分に擁壁がめりこんでるのが
 -- 気になる」): each side's last wall piece ends at portalX - overhang, a cap
@@ -10398,7 +10644,7 @@ do
 	end
 	-- r without the trench walls' pieces the cut changes (anchored: the
 	-- flat approach's approach_wall_ stay in the comparison)
-	local CUT = { "^wall_", "^portal_cap_wall_", "^portal_side_wall_" }
+	local CUT = { "^wall_", "^portal_cap_wall_", "^portal_side_wall_", "^portal_under_panel_" }
 	local function without(r)
 		local out = copyTable(r)
 		local keep = {}
