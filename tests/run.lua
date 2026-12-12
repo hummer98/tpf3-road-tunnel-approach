@@ -8346,14 +8346,29 @@ test("target: the five labels, the tooltip and the floor line are in all 13 lang
 		local function get(k) return block:match('"' .. k .. '"%s*:%s*"(.-)",?\n') end
 		assert((get("rtr_grade_target_name") or "") ~= "", lang .. " target name")
 		assert((get("rtr_grade_target_tooltip") or "") ~= "", lang .. " target tooltip")
-		-- each step names its grade by number (the con's _() result is not
-		-- edited, so the label writes it out); Very steep names none
+		-- each step is its grade alone (the con's _() result is not edited,
+		-- so the label writes it out). The bottom bar shortens the slider's
+		-- track by the width of the value beside it, so labels of differing
+		-- lengths ("Very gentle (10%)" .. "Normal (20%)") made the knob jump
+		-- on every step; the words stay in the tooltip. Very steep is one
+		-- short word for the shortest length.
+		local tooltip = get("rtr_grade_target_tooltip") or ""
 		for i = 1, 4 do
 			local label = get("rtr_grade_target_" .. i)
-			local pct = string.format("%d", math.floor(grade.TARGETS[i] * 100 + 0.5))
-			assert(label and label:find(pct, 1, true), lang .. " label " .. i .. " names " .. pct .. "%: " .. tostring(label))
+			local pct = string.format("%d%%", math.floor(grade.TARGETS[i] * 100 + 0.5))
+			eq(label, pct, lang .. " label " .. i .. " is the grade only")
+			assert(tooltip:find(pct, 1, true), lang .. " tooltip names " .. pct)
 		end
-		assert((get("rtr_grade_target_5") or "") ~= "", lang .. " label 5")
+		local shortest = get("rtr_grade_target_5") or ""
+		assert(shortest ~= "", lang .. " label 5")
+		-- at most two words: es / fr / it / pt_BR say "shorter" with two, as
+		-- one ("Mínima") would read as the least grade beside "Max grade"
+		local _, spaces = shortest:gsub(" ", "")
+		assert(spaces <= 1 and not shortest:find("[%(%d]") and not shortest:find("（", 1, true), lang .. " label 5 is short: " .. shortest)
+		-- characters, not bytes: count the bytes that start one
+		local _, chars = shortest:gsub("[^\128-\191]", "")
+		assert(chars <= 12, lang .. " label 5 is short: " .. shortest)
+		assert(tooltip:find(shortest, 1, true), lang .. " tooltip names " .. shortest)
 		local floor = get("rtr_floor_line")
 		assert(floor and floor:find("{elevation}", 1, true) and floor:find("{depth}", 1, true), lang .. " floor line slots")
 		for _, gone in ipairs({ "rtr_length_auto_gentle", "rtr_grade_auto_gentle", "rtr_curvature_name", "rtr_curvature_tooltip",
@@ -8365,7 +8380,11 @@ test("target: the five labels, the tooltip and the floor line are in all 13 lang
 	for _, w in ipairs({ "足す", "足し", "置く", "置き", "置い" }) do
 		assert(not ja:find(w, 1, true), "ja: no colloquial " .. w)
 	end
-	eq(ja:match('"rtr_grade_target_3"%s*:%s*"([^"]*)"'), "ふつう（20%）", "ja Normal as asked")
+	eq(ja:match('"rtr_grade_target_3"%s*:%s*"([^"]*)"'), "20%", "ja Normal is the grade only")
+	eq(ja:match('"rtr_grade_target_5"%s*:%s*"([^"]*)"'), "最短", "ja Very steep as asked")
+	local jaTip = ja:match('"rtr_grade_target_tooltip"%s*:%s*"([^"]*)"')
+	assert(jaTip:find("20%（ふつう、初期設定）", 1, true), "ja tooltip keeps the words")
+	assert(jaTip:find("最短（非常に急）", 1, true), "ja tooltip names Very steep")
 	eq(ja:match('"rtr_floor_line"%s*:%s*"([^"]*)"'), "トンネル底: 標高 {elevation} m（深さ {depth} m）", "ja floor as asked")
 end)
 

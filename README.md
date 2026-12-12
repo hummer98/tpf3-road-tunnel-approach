@@ -87,7 +87,7 @@ Start a new game with this mod.
 | Setting | Values | Default |
 |---|---|---|
 | Street type | One-Lane Highway (one-way, 9 m), Small Country Road (14 m), Small Street (16 m), Two-Lane Highway (one-way, 18 m), Medium Country Road (22 m), Medium Street (24 m), Large Street (32 m), Two lanes, motor vehicles only (no sidewalk, 8 m) | Small Street |
-| Max grade | Very gentle (10%), Gentle (15%), Normal (20%), Steep (28%), Very steep (shortest): in the bottom bar, stepped with O / P. The target for the steepest grade of the descent; with Ramp length on Auto it sets the length | Normal |
+| Max grade | 10% (very gentle), 15% (gentle), 20% (normal), 28% (steep), Shortest (very steep): in the bottom bar, stepped with O / P. The target for the steepest grade of the descent; with Ramp length on Auto it sets the length | 20% |
 | Ramp length | 40–100 m in 2 m steps, or Auto (the last option): in the settings window only. A chosen length is used as is (the grade line then shows how steep it is); Auto picks the shortest length whose steepest grade stays at or under the Max grade for the depth (the grade line under the build cursor shows it, for example "(Auto: 136m)"), never shorter than the game accepts for the street type and depth, and at most 400 m | Auto |
 | Approach length | 4–50 m in 2 m steps: flat street before the descent, from the snap point | 20 m |
 | Tunnel stub length | 10–100 m in 10 m steps: the underground tunnel past the foot of the descent, where your own tunnel connects. In the construction menu only; ramps placed with 1.3 or earlier keep 30 m | 30 m |
@@ -287,7 +287,7 @@ coping's outer edge + half the side street):
 | Centre street | One-lane highway (one-way, 9 m), Country Road (small, 14 m), Small Street (16 m), two lanes for motor vehicles only (8 m) | Motor vehicles only |
 | Retaining wall | 1.5m / 3.4m, as on the full-width ramp | 1.5m |
 | Portal cover length | 12–24 m in 1 m steps, as on the full-width ramp (from 6 m in front of the portal); the side streets end with it | 18 m |
-| Max grade | Very gentle (10%) to Very steep (shortest), in the bottom bar, as on the full-width ramp | Normal |
+| Max grade | 10% (very gentle) to Shortest (very steep), in the bottom bar, as on the full-width ramp | 20% |
 | Ramp length | 40–100 m in 2 m steps, or Auto, in the settings window, as on the full-width ramp (for the centre street) | Auto |
 | Approach length | 30–50 m in 2 m steps, from the snap point to the side streets' near ends | 30 m |
 | Tunnel stub length | 10–100 m in 10 m steps, as on the full-width ramp | 30 m |
@@ -471,7 +471,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 設定 | 値 | 初期設定 |
 |---|---|---|
 | 道路種類 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線高速道路（一方通行・18 m）、田舎道（中）（22 m）、街道（中）（24 m）、街道（大）（32 m）、2車線 車専用（歩道なし・8 m） | 街道（小） |
-| 最大勾配 | 非常にゆるい（10%）・ゆるい（15%）・ふつう（20%）・急（28%）・非常に急（最短）。下のバーにあり、O／P で切り替えます。下り坂のいちばん急な所の勾配の目標で、ランプの長さが自動のとき、長さがこれで決まります | ふつう |
+| 最大勾配 | 10%（非常にゆるい）・15%（ゆるい）・20%（ふつう）・28%（急）・最短（非常に急）。下のバーにあり、O／P で切り替えます。下り坂のいちばん急な所の勾配の目標で、ランプの長さが自動のとき、長さがこれで決まります | 20% |
 | ランプの長さ | 40〜100 m、2 m 刻み、自動（いちばん最後の選択肢）。設定ウィンドウだけにあります。長さを選ぶとそのまま使われます（勾配の行に、その長さでの急さが出ます）。自動では、深さに対して、いちばん急な所が最大勾配以下になる最短の長さになります（配置カーソルの下の勾配の行に「（自動: 136m）」のように出ます）。道路種類と深さに対してゲームが受け付ける長さより短くはならず、最長 400 m です | 自動 |
 | 手前の道路の長さ | 4〜50 m、2 m 刻み。下り始めるまでの平らな道路（接続点から） | 20 m |
 | 地下トンネル長 | 10〜100 m、10 m 刻み。降下の終わりから先の地下トンネル。ここに自分のトンネルを接続します。建設メニューだけで設定します。1.3 以前に設置したランプは 30 m のまま | 30 m |
@@ -542,7 +542,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 中央の道 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線 車専用（歩道なし・8 m） | 車専用 |
 | 擁壁の幅 | 1.5m／3.4m（全幅のランプと同じ） | 1.5m |
 | ポータル天蓋の長さ | 12〜24 m、1 m 刻み（全幅のランプと同じ。坑口の 6 m 手前から）。側道も天蓋の端で終わります | 18 m |
-| 最大勾配 | 非常にゆるい（10%）〜非常に急（最短）。下のバーにあります（全幅のランプと同じ） | ふつう |
+| 最大勾配 | 10%（非常にゆるい）〜最短（非常に急）。下のバーにあります（全幅のランプと同じ） | 20% |
 | ランプの長さ | 40〜100 m、2 m 刻み、自動。設定ウィンドウにあります（全幅のランプと同じ。中央の道路に対して） | 自動 |
 | 手前の道路の長さ | 30〜50 m、2 m 刻み。接続点から側道の手前の端まで | 30 m |
 | 地下トンネル長 | 10〜100 m、10 m 刻み。全幅のランプと同じ | 30 m |

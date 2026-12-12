@@ -37,7 +37,10 @@ end
 function data()
 -- The steepest grade's target, very gentle .. very steep (grade.lua
 -- TARGETS, why there): in the bottom bar on constructOpt56, which O / P
--- step. The labels write the grades out; a test ties them to TARGETS.
+-- step. The labels are the grades alone ("Shortest" for very steep; the
+-- words are in the tooltip): the bottom bar shortens the slider by the
+-- width of its value, so labels of differing lengths made the knob jump
+-- at each step. A test ties them to TARGETS.
 local targetValues, targetNumbers = {}, {}
 for i = 1, 5 do
 	targetValues[i] = _("rtr_grade_target_" .. i)

@@ -20,6 +20,8 @@ The first public release is 1.0.0 (`revision` 10000).
   Never shorter than the game accepts for the street and depth, and at
   most 400 m. The grade line under the build cursor shows the grade and
   the length ("Max grade: 19.9% (Auto: 136m)"). Both constructions have it.
+  The slider shows only the grade (10%, 15%, 20%, 28%, Shortest); the
+  words are in its tooltip.
 - **Tunnel floor line** under the build cursor (both constructions): the
   elevation of the tunnel floor where the tunnel stub ends and the depth
   ("Tunnel floor: elevation 34.0 m (depth 18 m)"), to line up your own
