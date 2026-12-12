@@ -51,9 +51,25 @@ The first public release is 1.0.0 (`revision` 10000).
   street from the ramp. Its name and description in every language now
   name the street rather than the tunnel approach.
 
+- **Approach settings panel** in a placed ramp's window (both
+  constructions; click the ramp or the tunnel stub under it): Street type
+  (Centre street), Tram track, Catenary and the tunnel type. Picking a
+  value changes nothing; **Confirm** rebuilds the ramp, with its price on
+  the button: a rebuild fee of 10% of the ramp's price, the share the game
+  charges to bulldoze it (these settings do not change the ramp's price). A refused rebuild shows the game's reason,
+  charges nothing and keeps the ramp and the picked values; a centre
+  street that would reach the side streets cannot be confirmed.
+- **Tunnel type**: Rock tunnel (initial setting, as before) or Concrete
+  tunnel, from 1970 as in the base game, in the settings panel only (the
+  build menu cannot hide a choice before its year). Only the tunnel's look
+  changes; the trench, cover and depth stay.
+
 ### Changed
 - The ground slope sliders start on Auto instead of 0%, and their tooltips
   explain it (all languages).
+- **Street type, Tram track and Catenary left the game's own settings list
+  of a placed ramp**: that list rebuilt the ramp on every click, with no
+  confirm and no price; the settings panel replaces it.
 - **Ramp length moved to the settings window** (40–100 m or Auto, Auto
   initially; a chosen length is built as it is). The depth stays in the
   bottom bar. The length's tooltip explains Auto by the Max grade (all

@@ -1,0 +1,344 @@
+-- The settings panel in a placed approach's window (rtr_settings.res.lua):
+-- the street, the tram track, the catenary and the tunnel, kept as a draft
+-- until the confirm button (確定) rebuilds the approach and charges for it.
+-- What it offers, costs and refuses is settings_panel.lua (tested
+-- offline); this file only reads the engine and sends the commands.
+--
+-- The user, 2026-12-12: 「この「設定」のUIに決定ボタンがないのが他のUIたち
+-- と違ってびっくりするので、変更を決定するボタン（確定）を付けたいです。
+-- それに合わせて適当な置き換え費用を請求してもいいかな」, and for the tunnel
+-- 「ここで設定を押したらトンネル種別を変更できたほうがいいと思うのですが」.
+-- The confirm button is the base's replace button (bridge_and_tunnel.tl):
+-- the same classes, the price on it, the warnings line above it.
+local react = ug_require "::/gui/main/react.lua"
+local builtin = ug_require "::/gui/main/builtin.lua"
+local engine_react_util = ug_require "::/gui/main/engine_react_util.tl"
+local content_card = ug_require "::/gui/main/content_card.tl"
+local gui_react_util = ug_require "::/gui/main/gui_react_util.tl"
+local empty_construction_eow = ug_require "::/gui/entity_window/empty_construction/empty_construction_eow.script.tl"
+local panel = require "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua"
+
+-- Failures only, once each (a panel re-renders on every change).
+local reported = {}
+local function report(key, msg)
+	if reported[key] then return end
+	reported[key] = true
+	local out = debugPrint or print
+	pcall(out, "[road_tunnel_ramp] " .. tostring(msg))
+end
+
+local function text(key, fallback)
+	local ok, s = pcall(_, key)
+	if ok and type(s) == "string" and s ~= key and s ~= "" then return s end
+	return fallback or key
+end
+
+local function money(n)
+	local ok, s = pcall(api.util.formatMoney, n)
+	if ok and type(s) == "string" then return s end
+	return tostring(n)
+end
+
+local function balanceNow()
+	-- nil: infinite money (the base's own reading, bridge_and_tunnel.tl)
+	local ok, b = pcall(function()
+		return api.engine.util.finance.getPlayersBalance(api.engine.util.getPlayer())
+	end)
+	if ok then return b end
+	return nil
+end
+
+-- What the panel needs from the engine for entityId, or nil when it is not
+-- one of this mod's approaches (no panel then).
+local function readTarget(entityId)
+	if entityId == nil then return nil end
+	local ok, t = pcall(function()
+		if not api.engine.entityExists(entityId) then return nil end
+		local con = api.engine.getComponent(entityId, api.type.ComponentType.CONSTRUCTION)
+		if not con then return nil end
+		local kind = panel.kindOf(con.fileName)
+		if not kind then return nil end
+		return {
+			entity = entityId,
+			kind = kind,
+			params = panel.copyParams(con.params),
+			year = api.engine.util.getYear(),
+			balance = balanceNow(),
+		}
+	end)
+	if ok then return t end
+	report("read", "settings: reading the construction failed: " .. tostring(t))
+	return nil
+end
+
+-- Entities with a rebuild in flight. The pending state alone lets two clicks
+-- in the same frame through (useState:old() is a frame old); this table
+-- changes at once.
+local inFlight = {}
+
+local store = nil
+local function record(rec)
+	store = store or panel.gameStore()
+	pcall(panel.record, rec, store, report)
+end
+
+-- Books the panel's charge in the finance window's construction row for
+-- streets (as the street build it replaces is booked).
+local function book(amount)
+	if amount <= 0 then return true end
+	local ok, err = pcall(function()
+		local J = api.type.JournalEntry
+		local entry = J.new()
+		entry.amount = -amount
+		entry.time = -1
+		entry.category.type = J.Type.CONSTRUCTION
+		pcall(function()
+			entry.category.construction = J.Construction.STREET
+			entry.category.carrier = J.Carrier.ROAD
+		end)
+		api.cmd.sendCommand(api.cmd.makeJournalBookAssetCmd(api.engine.util.getPlayer(), entry, api.type.Vec3f.new(0, 0, 0)))
+	end)
+	if not ok then report("book", "settings: booking the charge failed: " .. tostring(err)) end
+	return ok
+end
+
+-- The engine's error lines of a refused build, joined.
+local function messagesOf(cmdData)
+	local out = {}
+	pcall(function()
+		local msgs = cmdData.resultProposalData.errorState.messages
+		for i = 1, #msgs do out[#out + 1] = tostring(msgs[i]) end
+	end)
+	return table.concat(out, " ")
+end
+
+local function engineCostOf(cmdData)
+	local ok, c = pcall(function() return cmdData.resultProposalData.costs end)
+	if ok then return tonumber(c) end
+	return nil
+end
+
+local function newEntityOf(cmdData)
+	local ok, e = pcall(function() return cmdData.resultEntities[1] end)
+	if ok then return tonumber(e) end
+	return nil
+end
+
+local function row(label, control)
+	return builtin.BoxLayout{
+		orientation = builtin.type.Orientation.Horizontal,
+		children = {
+			builtin.TextView{ meta = { class = "font-scale-body" }, text = label },
+			gui_react_util.makeHorizontalSpacer(),
+			control,
+		},
+	}
+end
+
+local function control(field, value, onPick)
+	if field.combo then
+		local items = {}
+		for __, o in ipairs(field.options) do
+			items[#items + 1] = builtin.ComboBoxItem{
+				value = o.number,
+				content = builtin.TextView{ meta = { class = "font-scale-body" }, text = text(o.label) },
+			}
+		end
+		return builtin.ComboBox{
+			value = value,
+			items = items,
+			onValueChange = function(v) onPick(field.key, tonumber(v)) end,
+		}
+	end
+	local buttons, selected = {}, 1
+	for i, o in ipairs(field.options) do
+		buttons[#buttons + 1] = { content = builtin.TextView{ meta = { class = "font-scale-body" }, text = text(o.label) } }
+		if o.number == value then selected = i end
+	end
+	return builtin.ToggleButtonGroup{
+		buttons = buttons,
+		selected = selected,
+		onValueChange = function(index)
+			local o = field.options[tonumber(index)]
+			if o then onPick(field.key, o.number) end
+		end,
+	}
+end
+
+local function refusalText(reason)
+	if reason == "side_streets" then return text("rtr_settings_refused_side_streets") end
+	if reason == "tunnel_year" then return text("rtr_settings_refused_tunnel_year") end
+	return text("rtr_settings_refused_engine")
+end
+
+local function recipe(a, b)
+	local params = b
+	if not (type(a) == "table" and a.is_react_ref_info) then params = a end
+	local entityId = params and params.entityId
+
+	-- Hooks unconditionally, in the same order on every render.
+	local targetState = engine_react_util.useStepState(function() return readTarget(entityId) end)
+	local draftState = react.useState({})
+	local lastState = react.useState(nil)
+	local pendingState = react.useState(false)
+
+	local t = targetState:old()
+	if not t then
+		return builtin.BoxLayout{ orientation = builtin.type.Orientation.Vertical, children = {} }
+	end
+
+	local draft = draftState:old() or {}
+	local ev = panel.evaluate(t.kind, t.params, t.year, draft, t.balance)
+	local last = lastState:old()
+	record({ entity = t.entity, kind = t.kind, current = ev.current, draft = draft, last = last })
+
+	local function pick(key, number)
+		local d = panel.copyParams(draftState:old() or {})
+		d[key] = number
+		-- A pick back to the built value is no change.
+		if ev.current[key] == number then d[key] = nil end
+		draftState:set(d)
+		record({ entity = t.entity, kind = t.kind, current = ev.current, draft = d, last = lastState:old() })
+	end
+
+	local rows = {}
+	for __, f in ipairs(panel.fields(t.kind, t.year, ev.current)) do
+		local value = draft[f.key] or ev.current[f.key]
+		rows[#rows + 1] = row(text(f.label), control(f, value, pick))
+	end
+
+	-- The warnings line: why the button is off, or why the last confirm
+	-- did not go through.
+	local warning = nil
+	if ev.refused then
+		warning = refusalText(ev.refused)
+	elseif next(ev.changed) ~= nil and not ev.money then
+		warning = text("Not Enough Money", "Not Enough Money") -- the vanilla key (ja 資金不足)
+	elseif type(last) == "table" and last.ok == false and next(ev.changed) ~= nil then
+		warning = last.reason
+	end
+	if warning and warning ~= "" then
+		rows[#rows + 1] = builtin.TextView{ meta = { class = "warnings, font-scale-body" }, text = warning }
+	end
+
+	local enabled = ev.canConfirm and not pendingState:old()
+	rows[#rows + 1] = builtin.Button{
+		meta = { class = "primary, costs", forceFocusable = true, enabled = enabled },
+		content = builtin.Component{
+			layout = builtin.BoxLayout{
+				orientation = builtin.type.Orientation.Horizontal,
+				children = {
+					builtin.TextView{ meta = { class = "font-scale-body" }, text = text("rtr_settings_confirm", "Confirm") },
+					gui_react_util.makeHorizontalSpacer(),
+					builtin.TextView{ meta = { class = "font-scale-body" }, text = money(ev.total) },
+					builtin.ImageView{
+						path = "::/gui/entity_window/icons/cart_pay.tga",
+						scaling = builtin.type.ImageViewScaling.AutoFit,
+					},
+				},
+			},
+		},
+		onClick = function()
+			if pendingState:old() or inFlight[entityId] then return end
+			-- Read again at the click: the step state may be a frame old,
+			-- and the replace must start from the params built now.
+			local now = readTarget(entityId)
+			if not now then return end
+			local d = draftState:old() or {}
+			local e = panel.evaluate(now.kind, now.params, now.year, d, now.balance)
+			if not e.canConfirm then return end
+			local before = balanceNow()
+			local result = {
+				entity = entityId, expected = e.total, oldCost = e.oldCost, newCost = e.newCost,
+				diff = e.diff, fee = e.fee, year = now.year, changed = e.changed,
+			}
+			local ok, err = pcall(function()
+				local con = api.engine.getComponent(entityId, api.type.ComponentType.CONSTRUCTION)
+				-- The built params with only the changed keys overwritten,
+				-- as the base settings list does (construction.tl).
+				local proposal = api.engine.util.proposal.createProposalReplaceConstruction(entityId, panel.paramsFor(con.params, e.changed))
+				if not proposal then error("no proposal") end
+				local context = api.type.Context.new()
+				context.player = api.engine.util.getPlayer()
+				local refundables = api.gui.construction.getRefundableEntities()
+				if refundables ~= nil then context.refundableEntities = refundables end
+				pendingState:set(true)
+				inFlight[entityId] = true
+				api.cmd.sendCommand(api.cmd.makeWorldBuildProposalCmd(proposal, context, false, true), function(cmdData, success, entityAndRev)
+					inFlight[entityId] = nil
+					-- The window may be gone by now (a rebuild can give the
+					-- approach a new entity): a failing state update must not
+					-- stop the booking above it.
+					local okCb, errCb = pcall(function()
+						local after = balanceNow()
+						result.engineCost = engineCostOf(cmdData)
+						result.engineDelta = (before and after) and (before - after) or nil
+						if success then
+							-- In a function: a missing field must not stop the booking.
+							pcall(function()
+								api.gui.construction.updateRefundableEntities2(entityAndRev, cmdData.resultEntities, cmdData.proposal.proposal)
+							end)
+							local took = math.max(result.engineCost or 0, result.engineDelta or 0)
+							result.booked = panel.toBook(e.total, took, before)
+							book(result.booked)
+							result.newEntity = newEntityOf(cmdData)
+							result.ok = true
+						else
+							-- Nothing was built: nothing is charged, the draft stays.
+							result.booked = 0
+							result.ok = false
+							local m = messagesOf(cmdData)
+							result.reason = m ~= "" and m or text("rtr_settings_refused_engine")
+						end
+						-- The read port first: it does not depend on the window.
+						record({ entity = entityId, kind = now.kind, current = e.current, draft = success and {} or d, last = result })
+						if success then draftState:set({}) end
+						lastState:set(result)
+						pendingState:set(false)
+					end)
+					if not okCb then report("callback", "settings: after the rebuild: " .. tostring(errCb)) end
+				end)
+			end)
+			if not ok then
+				inFlight[entityId] = nil
+				pendingState:set(false)
+				result.ok = false
+				result.booked = 0
+				result.reason = text("rtr_settings_refused_engine") .. " (" .. tostring(err) .. ")"
+				lastState:set(result)
+				record({ entity = entityId, kind = now.kind, current = e.current, draft = d, last = result })
+				report("send", "settings: the rebuild could not be sent: " .. tostring(err))
+			end
+		end,
+	}
+
+	local card = content_card.ContentCard{
+		title = text("rtr_settings_title", "Approach settings"),
+		initialCalloutTextPermanent = "",
+		extraChildrenPermanent = {
+			builtin.BoxLayout{
+				meta = { class = "details" },
+				orientation = builtin.type.Orientation.Vertical,
+				children = rows,
+			},
+		},
+		hasPermanentFocusables = true,
+		gameCtx = params.gameCtx,
+		showOnRightSide = params.showCalloutOnRightSide,
+	}
+
+	return builtin.BoxLayout{
+		meta = { class = "box-plugin-vertical-space" },
+		orientation = builtin.type.Orientation.Vertical,
+		children = { card },
+	}
+end
+
+local RtrSettingsPlugin = react.RegisterPluginRecipe(empty_construction_eow.EmptyConstructionEowExtensionPoint, "RtrSettingsPlugin", recipe)
+if not RtrSettingsPlugin then report("register", "settings: the panel's plugin recipe was not registered") end
+
+-- The engine calls the global data(), not the chunk's return value (a
+-- trailing return aborts the GUI bootstrap).
+function data()
+	return { RtrSettingsPlugin = RtrSettingsPlugin }
+end

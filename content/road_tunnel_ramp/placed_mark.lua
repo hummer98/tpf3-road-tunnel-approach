@@ -1,14 +1,14 @@
 -- The placed mark (ramp_geometry.lua PLACED_KEY): after this mod's
 -- construction is built, the game script (rtr_approach_tram.script.lua)
 -- replaces it once with the same params and rtr_placed = 1, so that every
--- later rebuild (the settings window's, postConstructionModifiable) leaves
+-- later rebuild (the approach settings panel's, gui/rtr_settings.script.lua) leaves
 -- the handed-over approach and the median's side streets out.
 --
--- Why a replacement of its own: the settings window builds the new params
--- itself (copies the construction's params, overrides the changed key,
--- createProposalReplaceConstruction, makeWorldBuildProposalCmd) [source:
--- gui/gui/construction/construction.tl 1281-1296, build 40456], so the mod
--- has no hook there, and updateFn cannot tell a first build from a
+-- Why a replacement of its own: the settings panel builds the new params
+-- as the vanilla settings window did before it (copies the construction's
+-- params, overrides the changed keys, createProposalReplaceConstruction,
+-- makeWorldBuildProposalCmd) [source: gui/gui/construction/construction.tl
+-- 1281-1296, build 40456], and updateFn cannot tell a first build from a
 -- rebuild by itself. Built again, the handed-over streets lay on top of
 -- the ones already in the world and every rebuild was refused as a
 -- collision [measured 2026-12-08 rtr130, REPORT.md]. The mark replacement
@@ -85,7 +85,7 @@ function M.marked(params, fileName)
 	out[M.KEY] = 1
 	local isMedian = tram.kindOf(fileName) == "median"
 	-- Auto (ramp_geometry.isAutoLength) becomes the length it built: a later
-	-- rebuild (the settings window's, after another street was chosen)
+	-- rebuild (the settings panel's, after another street was chosen)
 	-- would otherwise look it up again and move the portal and the
 	-- tunnel's end, which the player's tunnel is joined to.
 	-- 1.5's form pins it under its own length key (ramp_geometry
@@ -100,7 +100,7 @@ function M.marked(params, fileName)
 	return out
 end
 
--- The construction's params as the settings window takes them
+-- The construction's params as the settings panel takes them
 -- (CONSTRUCTION.params), the plain copy (constructionInfo) where they do
 -- not read.
 function M.rawParams(api, con, info)
@@ -117,7 +117,7 @@ function M.rawParams(api, con, info)
 	return info and info.params or {}
 end
 
--- The replacement: the engine's own, as the settings window's (nil and
+-- The replacement: the engine's own, as the settings panel's (nil and
 -- why when it raises).
 function M.proposal(api, con, params)
 	local ok, p = pcall(function()
@@ -128,7 +128,7 @@ function M.proposal(api, con, params)
 	return p
 end
 
--- Sends it as the settings window does (no context, errors not ignored),
+-- Sends it as the vanilla settings window does (no context, errors not ignored),
 -- but not as the player's: the base game's own script replacements
 -- (industries.script.tl upgradeIndustryAppearance) send false there.
 -- done(success, the engine's messages).

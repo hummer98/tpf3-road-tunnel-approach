@@ -1,0 +1,308 @@
+-- The settings panel's model: what the panel in the ramp's window
+-- (content/gui/rtr_settings.script.lua) offers, what a confirm costs, why
+-- one is refused, and the read port. Engine-free (the store and `api` come
+-- in from outside), so tests/run.lua runs all of it.
+--
+-- Why a panel of its own (the user, 2026-12-12: 「この「設定」のUIに決定
+-- ボタンがないのが他のUIたちと違ってびっくりするので、変更を決定するボタン
+-- （確定）を付けたいです。それに合わせて適当な置き換え費用を請求しても
+-- いいかな」): the vanilla settings list (postConstructionModifiable)
+-- rebuilds on every click, with no confirm and no price. The panel keeps the
+-- choices as a draft and rebuilds only on its confirm button; the con
+-- params are no longer postConstructionModifiable, so the vanilla list has
+-- no second copy of them.
+
+local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
+local median = require "road_tunnel_ramp::/road_tunnel_ramp/median_geometry.lua"
+local tram = require "road_tunnel_ramp::/road_tunnel_ramp/approach_tram.lua"
+local tunnel = require "road_tunnel_ramp::/road_tunnel_ramp/tunnel_type.lua"
+
+local M = {}
+
+M.SAVE_KEY = "road_tunnel_ramp.settings"
+
+-- The keys the panel changes, in the order it shows them.
+M.KEYS = { "rtr_street", "rtr_tram", "rtr_tram_wire", tunnel.KEY }
+
+-- The street labels (the build menu's, ramp.con.lua / median.con.lua).
+local STREET_LABELS = {
+	[1] = "rtr_street_highway_small", [2] = "rtr_street_country_small", [3] = "rtr_street_town_small",
+	[4] = "rtr_street_highway_medium", [5] = "rtr_street_country_medium", [6] = "rtr_street_town_medium",
+	[7] = "rtr_street_town_large", [8] = "rtr_street_car_only",
+}
+local STREETS = {
+	ramp = { 1, 2, 3, 4, 5, 6, 7, 8 },
+	median = { 1, 2, 3, 8 },
+}
+
+-- The fee on top of the price difference: the share of the old price the
+-- game itself charges to bulldoze the construction (ramp_geometry.lua
+-- M.build, bulldozeCost = cost * 0.1). A rebuild tears the body down and
+-- lays it again, so it costs what tearing it down does, and a change that
+-- makes the ramp no dearer (a tram track, the tunnel) is not free.
+M.FEE_SHARE = 0.1
+-- When the old price cannot be worked out (params the model cannot read).
+M.FEE_FALLBACK = 5000
+
+-- "ramp" / "median" from the construction's fileName, nil for others.
+M.kindOf = tram.kindOf
+
+local function int(v)
+	local n = tonumber(v)
+	if not n or n ~= n or n == math.huge or n == -math.huge then return nil end
+	return math.floor(n + 0.5)
+end
+
+-- The panel's rows for kind in year: { key, label, options = { { number,
+-- label } } } (labels are string keys). current: the built values
+-- (M.currentOf), so the tunnel built stays on offer before its year.
+function M.fields(kind, year, current)
+	if kind ~= "ramp" and kind ~= "median" then return {} end
+	current = type(current) == "table" and current or {}
+	local streets = {}
+	for _, n in ipairs(STREETS[kind]) do streets[#streets + 1] = { number = n, label = STREET_LABELS[n] } end
+	local tunnels = {}
+	for _, t in ipairs(tunnel.available(year, current[tunnel.KEY])) do
+		tunnels[#tunnels + 1] = { number = t.number, label = t.label }
+	end
+	return {
+		{ key = "rtr_street", label = kind == "median" and "rtr_median_street_name" or "rtr_street_name", options = streets, combo = true },
+		{ key = "rtr_tram", label = "rtr_tram_name", options = {
+			{ number = 1, label = "rtr_tram_none" }, { number = 2, label = "rtr_tram_both" },
+			{ number = 3, label = "rtr_tram_right" }, { number = 4, label = "rtr_tram_left" } } },
+		{ key = "rtr_tram_wire", label = "rtr_tram_wire_name", options = {
+			{ number = 1, label = "rtr_tram_wire_yes" }, { number = 2, label = "rtr_tram_wire_no" } } },
+		{ key = tunnel.KEY, label = "rtr_tunnel_name", options = tunnels },
+	}
+end
+
+-- The built values of the panel's keys, read as the build reads them
+-- (the defaults and clamps of ramp_geometry.spec / median_geometry).
+function M.currentOf(kind, p)
+	p = type(p) == "table" and p or {}
+	local street
+	if kind == "median" then
+		street = median.centreOf(p)
+	else
+		street = int(geometry.value(p, "rtr_street", 3, 1, 8))
+	end
+	return {
+		rtr_street = street,
+		rtr_tram = int(geometry.value(p, "rtr_tram", 1, 1, 4)),
+		rtr_tram_wire = int(geometry.value(p, "rtr_tram_wire", 1, 1, 2)),
+		[tunnel.KEY] = tunnel.numberOf(p),
+	}
+end
+
+-- The draft's keys that differ from current (only M.KEYS, numbers only).
+function M.changed(current, draft)
+	local out = {}
+	if type(draft) ~= "table" then return out end
+	current = type(current) == "table" and current or {}
+	for _, k in ipairs(M.KEYS) do
+		local v = int(draft[k])
+		if v ~= nil and v ~= current[k] then out[k] = v end
+	end
+	return out
+end
+
+function M.copyParams(p)
+	local out = {}
+	if type(p) ~= "table" then return out end
+	for k, v in pairs(p) do out[k] = v end
+	return out
+end
+
+-- The params to rebuild with: the built ones, with only the changed keys
+-- overwritten (as the vanilla settings list does), so the placed mark and
+-- the centre laid beside (placed_mark.lua) stay.
+function M.paramsFor(p, changed)
+	local out = M.copyParams(p)
+	for k, v in pairs(changed or {}) do out[k] = v end
+	return out
+end
+
+-- A stand-in cap: the price reads no street width or template.
+local RAMP_CAP = { streets = {}, tunnelRef = "", tunnelHeight = 10.55 }
+for i = 1, 8 do RAMP_CAP.streets[i] = { ref = "", width = 1 } end
+local MEDIAN_CAP = { tunnelRef = "", tunnelHeight = 10.55 }
+
+-- What the build with params p costs (M.build's r.cost), or nil when the
+-- params cannot be read.
+function M.costOf(kind, p)
+	if type(p) ~= "table" then return nil end
+	local ok, cost = pcall(function()
+		if kind == "median" then return geometry.specCost(median.spec(MEDIAN_CAP, p)) end
+		if kind == "ramp" then return geometry.specCost(geometry.spec(RAMP_CAP, p)) end
+		return nil
+	end)
+	if ok then return int(cost) end
+	return nil
+end
+
+-- Why the rebuild with p would not build what it asks for, or nil: the
+-- median's centre that would reach the side streets (median_geometry.spec
+-- builds the old centre instead, so the confirm is refused here).
+function M.refusal(kind, p)
+	if kind ~= "median" or type(p) ~= "table" then return nil end
+	local ok, s = pcall(median.spec, MEDIAN_CAP, p)
+	if ok and type(s) == "table" and s.refused then return "side_streets" end
+	return nil
+end
+
+-- What a confirm charges: nothing without a change; otherwise the price
+-- difference, never below 0 (a cheaper street gives nothing back), and
+-- the fee. Returns total, diff, fee.
+function M.charge(oldCost, newCost, changed)
+	if type(changed) ~= "table" or next(changed) == nil then return 0, 0, 0 end
+	local o, n = int(oldCost), int(newCost)
+	local diff = math.max(0, (n or 0) - (o or 0))
+	if o == nil then diff = 0 end
+	local fee = o and math.floor(o * M.FEE_SHARE) or M.FEE_FALLBACK
+	return diff + fee, diff, fee
+end
+
+-- What the panel books after a rebuild went through: the charge less what
+-- the engine took for the rebuild itself, never below 0, so the player
+-- pays the charge once whether or not the engine prices the replacement.
+-- engineTook: the larger of the proposal's costs and the balance's fall
+-- (nil ones count as 0). Infinite money (balanceBefore nil): nothing.
+function M.toBook(expected, engineTook, balanceBefore)
+	if balanceBefore == nil then return 0 end
+	local e = int(expected) or 0
+	local took = math.max(0, int(engineTook) or 0)
+	return math.max(0, e - took)
+end
+
+-- The whole panel state for a construction: what the panel shows and the
+-- button needs. p: its params; draft: the panel's choices (nil or {}:
+-- none); balance: nil is infinite money.
+function M.evaluate(kind, p, year, draft, balance)
+	local current = M.currentOf(kind, p)
+	local changed = M.changed(current, draft)
+	local newParams = M.paramsFor(p, changed)
+	local oldCost = M.costOf(kind, p)
+	local newCost = M.costOf(kind, newParams)
+	local total, diff, fee = M.charge(oldCost, newCost, changed)
+	local refused = next(changed) ~= nil and M.refusal(kind, newParams) or nil
+	-- A tunnel not yet available cannot be sent (one built stays, see
+	-- tunnel.available).
+	local t = changed[tunnel.KEY]
+	if t and not refused then
+		local ok = false
+		for _, a in ipairs(tunnel.available(year, current[tunnel.KEY])) do
+			if a.number == t then ok = true end
+		end
+		if not ok then refused = "tunnel_year" end
+	end
+	local money = balance == nil or total <= (tonumber(balance) or 0)
+	return {
+		kind = kind,
+		current = current,
+		changed = changed,
+		params = newParams,
+		oldCost = oldCost,
+		newCost = newCost,
+		total = total,
+		diff = diff,
+		fee = fee,
+		refused = refused,
+		money = money,
+		canConfirm = next(changed) ~= nil and refused == nil and money,
+	}
+end
+
+------------------------------------------------------------------------
+-- Read port (the shape of ground_auto.lua's): the panel writes the GUI
+-- save data when its target, draft or last confirm changes; the guiUpdate
+-- script (content/rtr_menu_memory.script.lua) mirrors it.
+------------------------------------------------------------------------
+
+local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year" }
+
+local function plainNumbers(t)
+	local out = {}
+	if type(t) ~= "table" then return out end
+	for _, k in ipairs(M.KEYS) do
+		local n = int(t[k])
+		if n then out[k] = n end
+	end
+	return out
+end
+
+-- The record as a plain table: only these fields.
+function M.plainRecord(r)
+	local out = {}
+	if type(r) ~= "table" then return out end
+	out.entity = int(r.entity)
+	if r.kind == "ramp" or r.kind == "median" then out.kind = r.kind end
+	out.current = plainNumbers(r.current)
+	out.draft = plainNumbers(r.draft)
+	out.writes = int(r.writes)
+	if type(r.last) == "table" then
+		local l = {}
+		for _, k in ipairs(LAST_NUMBERS) do l[k] = int(r.last[k]) end
+		l.ok = r.last.ok == true
+		if type(r.last.reason) == "string" then l.reason = r.last.reason:sub(1, 300) end
+		l.changed = plainNumbers(r.last.changed)
+		out.last = l
+	end
+	return out
+end
+
+local function same(a, b)
+	if type(a) ~= type(b) then return false end
+	if type(a) ~= "table" then return a == b end
+	for k, v in pairs(a) do if not same(v, b[k]) then return false end end
+	for k in pairs(b) do if a[k] == nil then return false end end
+	return true
+end
+
+local written = nil
+local writes = 0
+
+-- Writes rec to store when it differs from what was written last. Returns
+-- true when written; false (and the error when the write threw).
+function M.record(rec, store, report)
+	local r = M.plainRecord(rec)
+	r.writes = nil
+	if written and same(r, written) then return false end
+	if type(store) ~= "table" then return false end
+	local w = M.copyParams(r)
+	w.writes = writes + 1
+	local ok, err = pcall(store.set, w)
+	if not ok then
+		if report then report("settingsset", "settings: writing the save data failed: " .. tostring(err)) end
+		return false, tostring(err)
+	end
+	writes = writes + 1
+	written = r
+	return true
+end
+
+function M.resetRecord()
+	written = nil
+	writes = 0
+end
+
+-- The guiUpdate side.
+M.mirror = nil
+function M.refreshMirror(store)
+	local ok, raw = pcall(store.get)
+	if not ok then
+		M.mirror = { error = tostring(raw) }
+		return false
+	end
+	M.mirror = M.plainRecord(raw)
+	return true
+end
+
+-- The store around the game's GUI save data (the GUI states only).
+function M.gameStore()
+	return {
+		get = function() return api.gui.game.getGuiSaveData(M.SAVE_KEY) end,
+		set = function(t) api.gui.game.setGuiSaveData(M.SAVE_KEY, t) end,
+	}
+end
+
+return M

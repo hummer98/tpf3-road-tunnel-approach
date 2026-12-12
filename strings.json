@@ -90,7 +90,13 @@
 		"rtr_median_street_tooltip": "The street that goes down into the tunnel, one of the full-width ramp's two-lane streets. Two lanes for motor vehicles only (initial setting) has no sidewalks. The highway is one-way (see Traffic direction). The flat approach becomes an ordinary street of yours; nothing is built beside the walls. After placement it can be changed to any street whose walls and copings stay off the side streets; if one would reach them, the centre stays as placed.",
 		"rtr_median_direction_tooltip": "Only with the highway centre (one-way): whether its traffic goes down into the tunnel or comes up out of it. Ignored for two-way centres.",
 		"rtr_median_side_extend_name": "Side street extension",
-		"rtr_median_side_extend_tooltip": "How far the side streets run on beside the approach street, toward the snap point, from where the retaining walls start. 0m ends them there. Never longer than the approach length."
+		"rtr_median_side_extend_tooltip": "How far the side streets run on beside the approach street, toward the snap point, from where the retaining walls start. 0m ends them there. Never longer than the approach length.",
+		"rtr_settings_title": "Approach settings",
+		"rtr_tunnel_name": "Tunnel",
+		"rtr_settings_confirm": "Confirm",
+		"rtr_settings_refused_side_streets": "This centre street would reach the side streets. Choose a narrower one.",
+		"rtr_settings_refused_tunnel_year": "This tunnel is not available yet.",
+		"rtr_settings_refused_engine": "The approach could not be rebuilt."
 	},
 	"ja": {
 		"rtr_name": "道路地下進入路",
@@ -183,7 +189,13 @@
 		"rtr_median_street_tooltip": "トンネルへ下る道。全幅のランプの2車線の道から選びます。「2車線 車専用 歩道なし」（初期設定）には歩道がありません。高速道路は一方通行です（「進行方向」を見てください）。手前の平らな道路は、ふつうの道路として手放します。擁壁の脇には何も建ちません。設置した後は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。側道にぶつかる道を選んだときは、中央の道は設置したときのままです。",
 		"rtr_median_direction_tooltip": "中央が高速道路（一方通行）のときだけ: その交通がトンネルへ下る向きか、トンネルから上ってくる向きかを選びます。対面通行の中央では使いません。",
 		"rtr_median_side_extend_name": "側道の延長",
-		"rtr_median_side_extend_tooltip": "側道を擁壁の始まりから手前の道路の脇へ、接続点の側に延長する長さ。0m では擁壁の始まりで終わります。手前の道路の長さを超えません。"
+		"rtr_median_side_extend_tooltip": "側道を擁壁の始まりから手前の道路の脇へ、接続点の側に延長する長さ。0m では擁壁の始まりで終わります。手前の道路の長さを超えません。",
+		"rtr_settings_title": "進入路の設定",
+		"rtr_tunnel_name": "トンネル",
+		"rtr_settings_confirm": "確定",
+		"rtr_settings_refused_side_streets": "この中央の道は側道に重なります。幅の狭い道を選んでください。",
+		"rtr_settings_refused_tunnel_year": "このトンネルはまだ使えません。",
+		"rtr_settings_refused_engine": "進入路を建て替えられませんでした。"
 	},
 	"de": {
 		"rtr_name": "Strassentunnel-Zufahrt",
@@ -276,7 +288,13 @@
 		"rtr_median_street_tooltip": "Die Strasse, die in den Tunnel hinabführt, eine der zweispurigen Strassen der vollen Rampe. Zwei Spuren nur für Kfz (Anfangseinstellung) hat keine Gehwege. Die Autobahn ist eine Einbahn (siehe Fahrtrichtung). Die flache Zufahrt wird eine gewöhnliche Strasse von Ihnen; neben den Mauern wird nichts gebaut. Nach dem Bau lässt sie sich in eine Strasse ändern, die nicht breiter ist als die gebaute; eine breitere würde an die Seitenstrassen stossen, daher bleibt die Mitte wie gebaut.",
 		"rtr_median_direction_tooltip": "Nur mit der Autobahn als Mitte (Einbahn): ob ihr Verkehr in den Tunnel hinabfährt oder aus ihm heraufkommt. Bei Mitten mit Gegenverkehr ohne Wirkung.",
 		"rtr_median_side_extend_name": "Verlängerung der Seitenstrassen",
-		"rtr_median_side_extend_tooltip": "Wie weit die Seitenstrassen vom Beginn der Stützmauern neben der Vorstrecke zum Anschlusspunkt hin weiterlaufen. Bei 0m enden sie dort. Nie länger als die Vorstrecke."
+		"rtr_median_side_extend_tooltip": "Wie weit die Seitenstrassen vom Beginn der Stützmauern neben der Vorstrecke zum Anschlusspunkt hin weiterlaufen. Bei 0m enden sie dort. Nie länger als die Vorstrecke.",
+		"rtr_settings_title": "Zufahrt-Einstellungen",
+		"rtr_tunnel_name": "Tunnel",
+		"rtr_settings_confirm": "Bestätigen",
+		"rtr_settings_refused_side_streets": "Diese Strasse in der Mitte würde die Seitenstrassen erreichen. Wählen Sie eine schmalere.",
+		"rtr_settings_refused_tunnel_year": "Dieser Tunnel ist noch nicht verfügbar.",
+		"rtr_settings_refused_engine": "Die Zufahrt konnte nicht neu gebaut werden."
 	},
 	"es": {
 		"rtr_name": "Acceso a túnel de carretera",
@@ -369,7 +387,13 @@
 		"rtr_median_street_tooltip": "La calle que baja al túnel, una de las calles de dos carriles de la rampa completa. Dos carriles solo para vehículos motorizados (ajuste inicial) no tiene aceras. La autopista es de sentido único (ver Sentido de circulación). El acceso llano pasa a ser una calle normal tuya; junto a los muros no se construye nada. Tras colocarla se puede cambiar por una calle no más ancha que la colocada; una más ancha llegaría a las calles laterales, así que el centro se queda como se colocó.",
 		"rtr_median_direction_tooltip": "Solo con la autopista como centro (sentido único): si su tráfico baja al túnel o sube desde él. Sin efecto en centros de doble sentido.",
 		"rtr_median_side_extend_name": "Prolongación de las calles laterales",
-		"rtr_median_side_extend_tooltip": "Cuánto siguen las calles laterales junto al tramo previo, hacia el punto de conexión, desde donde empiezan los muros de contención. Con 0m terminan ahí. Nunca más que la longitud del tramo previo."
+		"rtr_median_side_extend_tooltip": "Cuánto siguen las calles laterales junto al tramo previo, hacia el punto de conexión, desde donde empiezan los muros de contención. Con 0m terminan ahí. Nunca más que la longitud del tramo previo.",
+		"rtr_settings_title": "Ajustes del acceso",
+		"rtr_tunnel_name": "Túnel",
+		"rtr_settings_confirm": "Confirmar",
+		"rtr_settings_refused_side_streets": "Esta calle central alcanzaría las calles laterales. Elija una más estrecha.",
+		"rtr_settings_refused_tunnel_year": "Este túnel aún no está disponible.",
+		"rtr_settings_refused_engine": "No se pudo reconstruir el acceso."
 	},
 	"fr": {
 		"rtr_name": "Accès de tunnel routier",
@@ -462,7 +486,13 @@
 		"rtr_median_street_tooltip": "La rue qui descend dans le tunnel, l'une des rues à deux voies de la rampe pleine largeur. Deux voies réservées aux véhicules motorisés (réglage initial) n'a pas de trottoirs. L'autoroute est à sens unique (voir Sens de circulation). L'accès plat devient une rue ordinaire à vous ; rien n'est construit le long des murs. Après la pose, elle peut être changée pour une rue pas plus large que celle posée ; une plus large toucherait les rues latérales, donc le centre reste tel qu'il a été posé.",
 		"rtr_median_direction_tooltip": "Seulement avec l'autoroute au centre (sens unique) : son trafic descend dans le tunnel ou en remonte. Sans effet pour les centres à double sens.",
 		"rtr_median_side_extend_name": "Prolongement des rues latérales",
-		"rtr_median_side_extend_tooltip": "Distance sur laquelle les rues latérales se prolongent le long de la route d’approche, vers le point de raccordement, depuis le début des murs de soutènement. À 0m, elles s’arrêtent là. Jamais plus que la longueur d’approche."
+		"rtr_median_side_extend_tooltip": "Distance sur laquelle les rues latérales se prolongent le long de la route d’approche, vers le point de raccordement, depuis le début des murs de soutènement. À 0m, elles s’arrêtent là. Jamais plus que la longueur d’approche.",
+		"rtr_settings_title": "Réglages de l'accès",
+		"rtr_tunnel_name": "Tunnel",
+		"rtr_settings_confirm": "Confirmer",
+		"rtr_settings_refused_side_streets": "Cette rue centrale toucherait les rues latérales. Choisissez-en une plus étroite.",
+		"rtr_settings_refused_tunnel_year": "Ce tunnel n'est pas encore disponible.",
+		"rtr_settings_refused_engine": "L'accès n'a pas pu être reconstruit."
 	},
 	"it": {
 		"rtr_name": "Accesso a tunnel stradale",
@@ -555,7 +585,13 @@
 		"rtr_median_street_tooltip": "La strada che scende nella galleria, una delle strade a due corsie della rampa a tutta larghezza. Due corsie solo per veicoli a motore (impostazione iniziale) non ha marciapiedi. L'autostrada è a senso unico (vedi Senso di marcia). L'accesso piano diventa una tua strada normale; accanto ai muri non si costruisce nulla. Dopo la posa si può cambiare con una strada non più larga di quella posata; una più larga arriverebbe alle strade laterali, quindi il centro resta com'era.",
 		"rtr_median_direction_tooltip": "Solo con l'autostrada al centro (senso unico): se il suo traffico scende nella galleria o ne risale. Ignorato per i centri a doppio senso.",
 		"rtr_median_side_extend_name": "Prolungamento delle strade laterali",
-		"rtr_median_side_extend_tooltip": "Quanto proseguono le strade laterali accanto al tratto iniziale, verso il punto di aggancio, dall’inizio dei muri di sostegno. Con 0m finiscono lì. Mai oltre la lunghezza del tratto iniziale."
+		"rtr_median_side_extend_tooltip": "Quanto proseguono le strade laterali accanto al tratto iniziale, verso il punto di aggancio, dall’inizio dei muri di sostegno. Con 0m finiscono lì. Mai oltre la lunghezza del tratto iniziale.",
+		"rtr_settings_title": "Impostazioni dell'accesso",
+		"rtr_tunnel_name": "Tunnel",
+		"rtr_settings_confirm": "Conferma",
+		"rtr_settings_refused_side_streets": "Questa strada centrale raggiungerebbe le strade laterali. Scegline una più stretta.",
+		"rtr_settings_refused_tunnel_year": "Questo tunnel non è ancora disponibile.",
+		"rtr_settings_refused_engine": "Non è stato possibile ricostruire l'accesso."
 	},
 	"ko": {
 		"rtr_name": "도로 터널 진입로",
@@ -648,7 +684,13 @@
 		"rtr_median_street_tooltip": "터널로 내려가는 도로로, 전폭 램프의 2차로 도로 중에서 고릅니다. 2차선 차량 전용(초기 설정)에는 보도가 없습니다. 고속도로는 일방통행입니다(진행 방향 참고). 평평한 진입 도로는 일반 도로로 넘겨지며, 옹벽 옆에는 아무것도 지어지지 않습니다. 설치한 뒤에는 설치할 때보다 넓지 않은 도로로 바꿀 수 있습니다. 더 넓은 도로는 측도에 닿으므로 골라도 가운데 도로는 설치한 그대로입니다.",
 		"rtr_median_direction_tooltip": "중앙이 고속도로(일방통행)일 때만: 그 교통이 터널로 내려가는지, 터널에서 올라오는지를 고릅니다. 양방향 중앙에서는 쓰지 않습니다.",
 		"rtr_median_side_extend_name": "측도 연장",
-		"rtr_median_side_extend_tooltip": "옹벽이 시작되는 곳에서 측도를 진입 도로 옆으로, 연결 지점 쪽으로 연장하는 길이입니다. 0m이면 옹벽 시작점에서 끝납니다. 진입 도로 길이를 넘지 않습니다."
+		"rtr_median_side_extend_tooltip": "옹벽이 시작되는 곳에서 측도를 진입 도로 옆으로, 연결 지점 쪽으로 연장하는 길이입니다. 0m이면 옹벽 시작점에서 끝납니다. 진입 도로 길이를 넘지 않습니다.",
+		"rtr_settings_title": "진입로 설정",
+		"rtr_tunnel_name": "터널",
+		"rtr_settings_confirm": "확정",
+		"rtr_settings_refused_side_streets": "이 중앙 도로는 측도와 겹칩니다. 더 좁은 도로를 선택하세요.",
+		"rtr_settings_refused_tunnel_year": "이 터널은 아직 사용할 수 없습니다.",
+		"rtr_settings_refused_engine": "진입로를 다시 지을 수 없었습니다."
 	},
 	"nl": {
 		"rtr_name": "Toerit naar wegtunnel",
@@ -741,7 +783,13 @@
 		"rtr_median_street_tooltip": "De straat die de tunnel in gaat, een van de straten met twee rijstroken van de volle helling. Twee rijstroken alleen voor motorvoertuigen (beginwaarde) heeft geen trottoirs. De snelweg is eenrichtingsverkeer (zie Rijrichting). De vlakke toerit wordt een gewone straat van jou; naast de muren wordt niets gebouwd. Na plaatsing kan hij worden gewijzigd in een straat die niet breder is dan de geplaatste; een bredere zou de zijstraten raken, dus het midden blijft zoals geplaatst.",
 		"rtr_median_direction_tooltip": "Alleen met de snelweg als midden (eenrichting): of het verkeer de tunnel in daalt of eruit omhoog komt. Genegeerd bij middens met tweerichtingsverkeer.",
 		"rtr_median_side_extend_name": "Verlenging zijstraten",
-		"rtr_median_side_extend_tooltip": "Hoe ver de zijstraten vanaf het begin van de keermuren naast de aanloop doorlopen, richting het aansluitpunt. Bij 0m eindigen ze daar. Nooit langer dan de aanlooplengte."
+		"rtr_median_side_extend_tooltip": "Hoe ver de zijstraten vanaf het begin van de keermuren naast de aanloop doorlopen, richting het aansluitpunt. Bij 0m eindigen ze daar. Nooit langer dan de aanlooplengte.",
+		"rtr_settings_title": "Instellingen toerit",
+		"rtr_tunnel_name": "Tunnel",
+		"rtr_settings_confirm": "Bevestigen",
+		"rtr_settings_refused_side_streets": "Deze middenstraat zou de zijstraten raken. Kies een smallere.",
+		"rtr_settings_refused_tunnel_year": "Deze tunnel is nog niet beschikbaar.",
+		"rtr_settings_refused_engine": "De toerit kon niet opnieuw worden gebouwd."
 	},
 	"pl": {
 		"rtr_name": "Zjazd do tunelu drogowego",
@@ -834,7 +882,13 @@
 		"rtr_median_street_tooltip": "Ulica, która zjeżdża do tunelu, jedna z dwupasmowych ulic rampy na pełną szerokość. Dwa pasy tylko dla pojazdów silnikowych (ustawienie początkowe) nie ma chodników. Autostrada jest jednokierunkowa (zob. Kierunek ruchu). Płaski dojazd staje się twoją zwykłą ulicą; obok murów nic nie powstaje. Po ustawieniu można ją zmienić na ulicę nie szerszą niż ustawiona; szersza sięgałaby ulic bocznych, więc środek zostaje taki, jak ustawiono.",
 		"rtr_median_direction_tooltip": "Tylko z autostradą jako środkiem (jednokierunkową): czy jej ruch zjeżdża do tunelu, czy z niego wyjeżdża. Bez znaczenia dla środków dwukierunkowych.",
 		"rtr_median_side_extend_name": "Przedłużenie ulic bocznych",
-		"rtr_median_side_extend_tooltip": "Jak daleko ulice boczne biegną dalej obok dojazdu, w stronę punktu połączenia, od początku murów oporowych. Przy 0m kończą się tam. Nigdy dłużej niż długość dojazdu."
+		"rtr_median_side_extend_tooltip": "Jak daleko ulice boczne biegną dalej obok dojazdu, w stronę punktu połączenia, od początku murów oporowych. Przy 0m kończą się tam. Nigdy dłużej niż długość dojazdu.",
+		"rtr_settings_title": "Ustawienia zjazdu",
+		"rtr_tunnel_name": "Tunel",
+		"rtr_settings_confirm": "Zatwierdź",
+		"rtr_settings_refused_side_streets": "Ta ulica środkowa sięgnęłaby ulic bocznych. Wybierz węższą.",
+		"rtr_settings_refused_tunnel_year": "Ten tunel nie jest jeszcze dostępny.",
+		"rtr_settings_refused_engine": "Nie udało się przebudować zjazdu."
 	},
 	"pt_BR": {
 		"rtr_name": "Acesso a Túnel Viário",
@@ -927,7 +981,13 @@
 		"rtr_median_street_tooltip": "A rua que desce ao túnel, uma das ruas de duas faixas da rampa de largura total. Duas faixas só para veículos motorizados (configuração inicial) não tem calçadas. A rodovia é de mão única (veja Sentido do tráfego). O acesso plano vira uma rua comum sua; nada é construído ao lado dos muros. Depois de colocada, pode ser trocada por uma rua não mais larga que a colocada; uma mais larga chegaria às ruas laterais, então o centro fica como foi colocado.",
 		"rtr_median_direction_tooltip": "Só com a rodovia no centro (mão única): se o tráfego desce ao túnel ou sobe dele. Ignorado em centros de mão dupla.",
 		"rtr_median_side_extend_name": "Prolongamento das ruas laterais",
-		"rtr_median_side_extend_tooltip": "Quanto as ruas laterais seguem ao lado do trecho inicial, em direção ao ponto de conexão, a partir do início dos muros de arrimo. Com 0m terminam ali. Nunca mais que o comprimento do trecho inicial."
+		"rtr_median_side_extend_tooltip": "Quanto as ruas laterais seguem ao lado do trecho inicial, em direção ao ponto de conexão, a partir do início dos muros de arrimo. Com 0m terminam ali. Nunca mais que o comprimento do trecho inicial.",
+		"rtr_settings_title": "Configurações do acesso",
+		"rtr_tunnel_name": "Túnel",
+		"rtr_settings_confirm": "Confirmar",
+		"rtr_settings_refused_side_streets": "Esta rua central alcançaria as ruas laterais. Escolha uma mais estreita.",
+		"rtr_settings_refused_tunnel_year": "Este túnel ainda não está disponível.",
+		"rtr_settings_refused_engine": "Não foi possível reconstruir o acesso."
 	},
 	"ru": {
 		"rtr_name": "Въезд в автомобильный туннель",
@@ -1020,7 +1080,13 @@
 		"rtr_median_street_tooltip": "Улица, которая спускается в туннель, — одна из двухполосных улиц рампы на всю ширину. «Две полосы, только для автотранспорта» (начальная настройка) — без тротуаров. Шоссе одностороннее (см. «Направление движения»). Ровный подъезд становится вашей обычной улицей; у стен ничего не строится. После установки её можно сменить на улицу не шире установленной; более широкая задела бы боковые улицы, поэтому середина останется как была.",
 		"rtr_median_direction_tooltip": "Только с шоссе в середине (одностороннее): спускается ли движение в туннель или поднимается из него. Для середины с двусторонним движением не действует.",
 		"rtr_median_side_extend_name": "Продление боковых улиц",
-		"rtr_median_side_extend_tooltip": "Насколько боковые улицы продолжаются вдоль подъезда к точке подключения от начала подпорных стен. При 0m они заканчиваются там. Не длиннее подъезда."
+		"rtr_median_side_extend_tooltip": "Насколько боковые улицы продолжаются вдоль подъезда к точке подключения от начала подпорных стен. При 0m они заканчиваются там. Не длиннее подъезда.",
+		"rtr_settings_title": "Настройки въезда",
+		"rtr_tunnel_name": "Туннель",
+		"rtr_settings_confirm": "Подтвердить",
+		"rtr_settings_refused_side_streets": "Эта улица в середине заденет боковые улицы. Выберите более узкую.",
+		"rtr_settings_refused_tunnel_year": "Этот туннель пока недоступен.",
+		"rtr_settings_refused_engine": "Не удалось перестроить въезд."
 	},
 	"zh_CN": {
 		"rtr_name": "道路隧道引道",
@@ -1113,7 +1179,13 @@
 		"rtr_median_street_tooltip": "下到隧道的道路，从全宽坡道的双车道道路中选择。“双车道，仅限机动车”（初始设置）没有人行道。高速公路为单向（见“行驶方向”）。平坦的引道会作为普通道路交给你；挡土墙旁不会建造任何东西。放置后可以改为不比放置时更宽的道路；更宽的道路会碰到两侧的侧路，因此中间道路保持放置时的样子。",
 		"rtr_median_direction_tooltip": "仅当中央为高速公路（单向）时：其交通是下到隧道还是从隧道上来。双向的中央不使用。",
 		"rtr_median_side_extend_name": "侧路延长",
-		"rtr_median_side_extend_tooltip": "侧路从挡土墙起点沿前段道路旁、向连接点方向延长的长度。0m 时在挡土墙起点结束。不超过前段道路长度。"
+		"rtr_median_side_extend_tooltip": "侧路从挡土墙起点沿前段道路旁、向连接点方向延长的长度。0m 时在挡土墙起点结束。不超过前段道路长度。",
+		"rtr_settings_title": "引道设置",
+		"rtr_tunnel_name": "隧道",
+		"rtr_settings_confirm": "确定",
+		"rtr_settings_refused_side_streets": "该中央道路会碰到侧道。请选择更窄的道路。",
+		"rtr_settings_refused_tunnel_year": "该隧道尚不可用。",
+		"rtr_settings_refused_engine": "无法重建引道。"
 	},
 	"zh_TW": {
 		"rtr_name": "道路隧道引道",
@@ -1206,6 +1278,12 @@
 		"rtr_median_street_tooltip": "下到隧道的道路，從全寬坡道的雙車道道路中選擇。「雙車道，僅限機動車」（初始設定）沒有人行道。高速公路為單向（見「行駛方向」）。平坦的引道會作為一般道路交給你；擋土牆旁不會建造任何東西。放置後可以改為不比放置時更寬的道路；更寬的道路會碰到兩側的側路，因此中間道路保持放置時的樣子。",
 		"rtr_median_direction_tooltip": "僅當中央為高速公路（單向）時：其交通是下到隧道還是從隧道上來。雙向的中央不使用。",
 		"rtr_median_side_extend_name": "側路延長",
-		"rtr_median_side_extend_tooltip": "側路從擋土牆起點沿前段道路旁、向連接點方向延長的長度。0m 時在擋土牆起點結束。不超過前段道路長度。"
+		"rtr_median_side_extend_tooltip": "側路從擋土牆起點沿前段道路旁、向連接點方向延長的長度。0m 時在擋土牆起點結束。不超過前段道路長度。",
+		"rtr_settings_title": "引道設定",
+		"rtr_tunnel_name": "隧道",
+		"rtr_settings_confirm": "確定",
+		"rtr_settings_refused_side_streets": "該中央道路會碰到側道。請選擇更窄的道路。",
+		"rtr_settings_refused_tunnel_year": "該隧道尚不可用。",
+		"rtr_settings_refused_engine": "無法重建引道。"
 	}
 }

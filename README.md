@@ -105,8 +105,17 @@ Start a new game with this mod.
 | Ground slope along | −20% to +20% in 1% steps, or Auto (the last option): rise of the ground toward the tunnel (negative = it falls toward the tunnel). Auto takes the slope of the ground where the ramp is placed, in 0.1% steps (0% where it cannot be read) | Auto |
 | Ground slope across | −20% to +20% in 1% steps, or Auto (the last option): rise of the ground to the right when facing the tunnel (negative = the left side is higher). Auto as above | Auto |
 
-Street type, Tram track and Catenary can be changed after placement: click the placed ramp and use its settings
-button. Only the ramp itself is rebuilt; the flat approach is an
+Street type, Tram track, Catenary and the tunnel type can be changed
+after placement, in the **Approach settings** panel of the placed ramp's
+window (click the ramp, or the tunnel stub under it). Picking a value
+changes nothing yet; **Confirm** rebuilds the ramp with the picked values
+and shows its price on the button: a rebuild fee of 10% of the ramp's
+price (what the game charges to bulldoze it; these settings do not change
+the ramp's price). If the game refuses the rebuild,
+the panel shows why, charges nothing and keeps the ramp and the picked
+values. The tunnel type is Rock tunnel (initial setting) or Concrete
+tunnel, offered from 1970 (the base game's year for it); it is not in the
+build menu, which cannot hide a choice before its year. Only the ramp itself is rebuilt; the flat approach is an
 ordinary street once built and keeps its street type. Change its street
 with the street tool, and its tram track with the Tram Track Tool. Right
 after placement the mod rebuilds the ramp once by itself to mark it as
@@ -120,8 +129,10 @@ before no longer meet them.
   there if it is not wanted. Only when Right or Left is chosen and the
   approach still has the track on both sides does the mod take the other
   side's track off, as it does after placement. The Tram Track Tool lays
-  the track on both sides; for Right or Left, lay it first, then build
-  the ramp once more from its settings window.
+  the track on both sides; for Right or Left, lay it first, then confirm
+  Right or Left in the settings panel (if it is already chosen, confirm
+  another value and then Right or Left again: the panel rebuilds only on
+  a change).
 
 The steepest grade is about 1.5 × depth / length (16 m over 100 m = 24%).
 Auto lengths for a Small Street:
@@ -309,13 +320,13 @@ coping's outer edge + half the side street):
 | Ground slope along | −20% to +20% in 1% steps, or Auto | Auto |
 | Ground slope across | −20% to +20% in 1% steps, or Auto | Auto |
 
-Tram track, Catenary and Centre street can be changed after placement,
+Tram track, Catenary, Centre street and the tunnel type can be changed after placement in the settings panel,
 as on the full-width ramp. The Centre street can be changed to any street
 whose walls and copings stay off the side streets; with a narrower
 centre, the ground it frees beside its walls is graded from the copings
 to the side streets, and the walls, copings and parapets start 3 m in
 from where the approach street meets the trench. If the chosen centre
-would reach the side streets, the centre stays as placed. The side streets and the
+would reach the side streets, the panel says so and cannot confirm it. The side streets and the
 centre's flat approach are ordinary streets once built and are not part
 of the change; on sloped ground the approach's walls stay beside it as
 placed.
@@ -376,6 +387,7 @@ two one-lane side streets into a Medium Street.
 | `content/road_tunnel_ramp/ground_auto.lua` | The ground slopes' Auto: the encoding (1000 + slope, e.g. 1003.7 for +3.7%; 1000 alone is level), the step `rtr_grade.script.lua` runs on a timer to measure the ground under the cursor and write it into the menu, and the read port for a read-only `tf3ctl eval` (see [docs/e2e.md](docs/e2e.md)); no engine access |
 | `content/mod.script.lua`, `content/road_tunnel_ramp/cover_setting.lua` | The mod setting Initial portal cover length (`mod.json` params): `runFn` adds a `loadConstruction` modifier that sets the Portal cover length slider's starting value (`defaultIndex`) in both constructions; no engine access in `cover_setting.lua` |
 | `content/gui/rtr_grade.script.lua`, `rtr_grade.res.lua` | Adds the grade, ground slope and tunnel floor lines under the build cursor by wrapping `construction_react_util.getActionParams`: on build 40444 it wraps the action's `getProposalStringsFn`, on 40456 it puts `rtr_proposal.script` in `getProposalStringsScript` |
+| `content/road_tunnel_ramp/settings_panel.lua`, `content/road_tunnel_ramp/tunnel_type.lua`, `content/gui/rtr_settings.res.lua`, `content/gui/rtr_settings.script.lua` | The settings panel in a placed ramp's window (a plugin of the base game's construction window): the draft, the price, the refusals and the read port in `settings_panel.lua` (no engine access), the rebuild and the booking in the script; the tunnel types in `tunnel_type.lua` (see [docs/e2e.md](docs/e2e.md)) |
 | `content/road_tunnel_ramp/menu_memory.lua`, `content/rtr_menu_memory.gs.lua`, `content/rtr_menu_memory.script.lua` | The build menu's memory per save: `rtr_grade.script.lua` calls it each time the menu makes the ramp's or the median's action, puts the saved values back once per save and records changes in the GUI save data; the guiUpdate script only copies that data for a read-only `tf3ctl eval` (see [docs/e2e.md](docs/e2e.md)). Do not rename the `.gs.lua` file |
 | `content/gui/rtr_proposal.script.lua` | The grade, ground slope and tunnel floor lines, and the script build 40456 calls for them (it calls the script that was there before, then adds ours); its only global is the `data()` the engine reads it by. The ground is read with `api.engine.terrain.getBaseHeightAt` |
 | `content/road_tunnel_ramp/walls/aom_wall_box.msh`, `aom_slab_box.msh`, `aom_strip_box.msh` (each with its `.msh.blob`) | The meshes, made for this mod: each one box (x 0..1, y −0.225..0.225, z 0..1) stretched by the transforms, with texture coordinates set for its part's size: the wall box for a 4 m long, 6 m high wall piece (walls are stacked in boxes of about 6 m), the slab box for a 4 x 4 m cover piece 0.8 m thick (the cover is laid in pieces of about 4 m along and across, and the pattern runs on across the joints), the strip box for a 4 m coping 2.3 m wide |
@@ -496,9 +508,9 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 地面の縦断勾配 | −20〜+20%、1% 刻み、自動（いちばん最後の選択肢）。トンネルへ向かって上る地面が＋（下る地面は−）。自動では、ランプを設置する位置の地面の勾配を 0.1% 刻みで使います（読めない所では 0%） | 自動 |
 | 地面の横断勾配 | −20〜+20%、1% 刻み、自動（いちばん最後の選択肢）。トンネルを向いて右側が高いと＋（左側が高いと−）。自動は縦断と同じ | 自動 |
 
-道路種類・トラム線路・架線は、設置した後でも変えられます。設置したランプをクリックし、設定のボタンから変えます。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります。
+道路種類・トラム線路・架線・トンネルの種類は、設置した後でも変えられます。設置したランプ（またはその下の地下トンネル）をクリックし、ウィンドウの **進入路の設定** で選びます。選んだだけでは何も変わらず、**確定** でランプを建て直します。ボタンに出る費用は、建て直しの手数料（ランプの値段の 10%。ゲームが撤去にかける費用と同じ）です。これらの設定でランプの値段は変わりません。ゲームが建て直しを断ったときは、理由を出し、費用はかからず、ランプと選んだ値はそのまま残ります。トンネルの種類は岩のトンネル（初期設定）とコンクリートのトンネルで、コンクリートは 1970 年から選べます（バニラと同じ年）。年で選択肢を隠せないため、建設メニューにはありません。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります。
 
-- トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路ツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。トラム線路ツールは両側に線路を敷くので、右か左にするときは、線路を敷いてから、設定ウィンドウでもう一度ランプを建て直してください。
+- トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路ツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。トラム線路ツールは両側に線路を敷くので、右か左にするときは、線路を敷いてから、設定のパネルで右か左を確定してください（すでに選んであるときは、別の値を確定してから、もう一度右か左を確定します。パネルは変更があるときだけ建て直します）。
 
 最大勾配は、およそ 1.5 × 深さ ÷ 長さ です（深さ 16 m・長さ 100 m で 24%）。「街道（小）」での自動の長さ：
 
@@ -565,7 +577,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 地面の縦断勾配 | −20〜+20%、1% 刻み、自動 | 自動 |
 | 地面の横断勾配 | −20〜+20%、1% 刻み、自動 | 自動 |
 
-トラム線路・架線・中央の道は、全幅のランプと同じく、設置した後でも変えられます。中央の道は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。狭めたときは、擁壁の脇に空いた地面を笠石の脇から側道の高さまでならし、擁壁・笠石・壁高欄は、手前の道路との継ぎ目から 3 m 奥で始まります。側道にぶつかる道を選んだときは、中央の道は設置したときのままです。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません。傾斜地では、手前の道路の脇の擁壁も設置したときの位置のままです。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
+トラム線路・架線・中央の道・トンネルの種類は、全幅のランプと同じく、設置した後に設定のパネルで変えられます。中央の道は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。狭めたときは、擁壁の脇に空いた地面を笠石の脇から側道の高さまでならし、擁壁・笠石・壁高欄は、手前の道路との継ぎ目から 3 m 奥で始まります。側道にぶつかる道を選んだときは、パネルが理由を出し、確定できません。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません。傾斜地では、手前の道路の脇の擁壁も設置したときの位置のままです。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
 
 ゲームで（試験用のツールで）確認したもの：進入路を設置できること（入口・中央の道・擁壁の全部の組み合わせ）、中央と側道を車が通ること、道路の端から S 字の側道を 15〜40 m で 12〜16 m まで開けること、1車線の側道 2 本を「街道（中）」に合流できること、擁壁と天蓋を合わせた長さで側道が建つこと、メニューの側道の型で分かれ目と合流を引けること。
 

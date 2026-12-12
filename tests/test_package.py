@@ -57,7 +57,13 @@ class PackageTest(unittest.TestCase):
                 # the length and depth keys' step (1.4)
                 "content/road_tunnel_ramp/param_step.script.lua",
                 # the length slider's Auto table (1.4, tools/auto_length.py)
-                "content/road_tunnel_ramp/auto_length.lua"]
+                "content/road_tunnel_ramp/auto_length.lua",
+                # the settings panel in the approach's window (1.5): the
+                # plugin's resource, its script, the model and the tunnels
+                "content/gui/rtr_settings.res.lua",
+                "content/gui/rtr_settings.script.lua",
+                "content/road_tunnel_ramp/settings_panel.lua",
+                "content/road_tunnel_ramp/tunnel_type.lua"]
         # the cover is shot in game after the code is ready; until then
         # check() refuses to build (test_missing_cover_stops_...), so a
         # release can never go out without it

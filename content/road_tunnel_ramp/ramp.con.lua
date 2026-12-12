@@ -122,7 +122,10 @@ return {
 			},
 			numbers = { 1, 2, 3, 4, 5, 6, 7, 8 },
 			defaultIndex = 3,
-			-- Changeable after placement (the construction's settings button):
+			-- Changeable after placement in the MOD's settings panel
+			-- (content/gui/rtr_settings.script.lua, rebuilt on its confirm
+			-- button; not postConstructionModifiable, so the vanilla settings
+			-- list has no second copy without a confirm or a price):
 			-- the ramp's own edges are part of the construction, so the street
 			-- upgrade tool cannot reach them (the user: 「道路改修ツールでは
 			-- どうしょうもない」). Only the ramp is rebuilt: the handed-over
@@ -130,7 +133,6 @@ return {
 			-- rebuild once the game script has marked the ramp placed
 			-- (ramp_geometry.lua PLACED_KEY; built again it collided with
 			-- itself, rtr130 2026-12-08), so it keeps its old type.
-			postConstructionModifiable = true,
 		},
 		{
 			-- The steepest grade's target (grade.lua TARGET_KEY): Auto
@@ -276,8 +278,8 @@ return {
 			values = { _("rtr_tram_none"), _("rtr_tram_both"), _("rtr_tram_right"), _("rtr_tram_left") },
 			numbers = { 1, 2, 3, 4 },
 			defaultIndex = 1,
-			-- Changeable after placement, for the same reason as rtr_street.
-			postConstructionModifiable = true,
+			-- Changeable after placement in the settings panel, for the same
+			-- reason as rtr_street.
 		},
 		{
 			-- The track's catenary: with it the base game's electric trams,
@@ -290,8 +292,8 @@ return {
 			values = { _("rtr_tram_wire_yes"), _("rtr_tram_wire_no") },
 			numbers = { 1, 2 },
 			defaultIndex = 1,
-			-- Changeable after placement, for the same reason as rtr_street.
-			postConstructionModifiable = true,
+			-- Changeable after placement in the settings panel, for the same
+			-- reason as rtr_street.
 		},
 		{
 			-- Slope of the ground the ramp is built on, so the walls, coping,
