@@ -135,6 +135,21 @@ local function withoutDescent(fn)
 	end
 end
 
+-- The walls as they were before they stopped at the portal ring's face
+-- (ramp_geometry PORTAL_RING, 2026-12-12): fn runs with no ring known, so
+-- every wall runs on to portalX as before and the frozen builds (and the
+-- tests written about that body) still compare to the bit; the trim
+-- itself is checked under "portal ring:".
+local function ringToPortal(fn)
+	return function(...)
+		local ring = rampGeo.PORTAL_RING
+		rampGeo.PORTAL_RING = {}
+		local ok, err = pcall(fn, ...)
+		rampGeo.PORTAL_RING = ring
+		if not ok then error(err, 0) end
+	end
+end
+
 -- Take the captured params straight from con.lua so the tests can't
 -- drift from the street list the game actually passes in.
 local function defaultCap()
@@ -2095,7 +2110,7 @@ local function allFinite(t, path)
 	end
 end
 
-test("ground 0/0: edges, models, floor, cover, snap and cost match the build before the option (1.2.2's 2m approach)", approachFrom2(withoutDescent(function()
+test("ground 0/0: edges, models, floor, cover, snap and cost match the build before the option (1.2.2's 2m approach, walls to portalX)", ringToPortal(approachFrom2(withoutDescent(function()
 	local cap = defaultCap()
 	local cases = {}
 	for _, st in ipairs({ 1, 3, 7 }) do
@@ -2130,7 +2145,7 @@ test("ground 0/0: edges, models, floor, cover, snap and cost match the build bef
 			end
 		end
 	end
-end)))
+end))))
 
 -- along/across cases: uphill + right side high, downhill + left side high.
 local slopeCases = {
@@ -2249,12 +2264,19 @@ test("ground: steep downhill keeps the lid and the ground under it out of the tu
 				end
 				-- The walls rise with the lid: at the portal the wall top is
 				-- 0.6m over the lid bottom, as on level ground (no gap).
+				-- Since 2026-12-12 the walls end at the portal ring's face
+				-- (PORTAL_RING, 2.15m before it) and the cap over the ring
+				-- carries the wall's top on to the portal.
 				local g = expectGround(along, across, 20, 0)
 				local sf = expectSurface(r, g, D)
 				for _, side in ipairs({ -1, 1 }) do
 					local ws = modelsByTagPrefix(r, "wall_" .. side .. "_")
-					local w = ws[#ws].transf
-					near(w[13] + w[1], px, 1e-9, tag .. " last wall ends at the portal")
+					near(ws[#ws].transf[13] + ws[#ws].transf[1], px - 2.15, 1e-9, tag .. " last wall ends at the ring's face")
+					local caps = modelsByTagPrefix(r, "portal_cap_wall_" .. side .. "_")
+					eq(#caps, 1, tag .. " one cap")
+					local w = caps[1].transf
+					near(w[13], px - 2.15, 1e-9, tag .. " the cap starts where the wall ends")
+					near(w[13] + w[1], px, 1e-9, tag .. " the cap ends at the portal")
 					local wallTop = w[15] + w[11] + w[3]
 					local lidBottom = lid[15] + lid[3] * 6 / C + tilt * side * 9
 					near(wallTop - lidBottom, 0.6, 1e-9, tag .. " wall top vs lid bottom at the portal")
@@ -3948,7 +3970,7 @@ do
 		end
 	end)
 
-	test("lidwidth: on level ground and along-only slopes the edges, snap, cost, walls and floor are those of the build before (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
+	test("lidwidth: on level ground and along-only slopes the edges, snap, cost, walls and floor are those of the build before (1.0.0's 36m cover, 1.2.2's 2m approach, walls to portalX)", ringToPortal(approachFrom2(lid36(withoutDescent(function()
 		for i, p in ipairs(cases) do
 			for _, sl in ipairs({ { nil, nil }, { 0, 0 }, { 8, 0 }, { -8, 0 } }) do
 				local q = {}
@@ -3981,7 +4003,7 @@ do
 				eq(ncp[1].transf[11], ocp[1].transf[11], tag .. " coping thickness")
 			end
 		end
-	end))))
+	end)))))
 
 	test("lidwidth: the model footprint gets narrower, never wider", function()
 		local function maxY(r)
@@ -4041,7 +4063,7 @@ do
 		end
 	end
 
-	test("geometry: ramp.script returns exactly what it did before the move (7 streets x 1-3 x slope, length, depth, curvature) (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
+	test("geometry: ramp.script returns exactly what it did before the move (7 streets x 1-3 x slope, length, depth, curvature) (1.0.0's 36m cover, 1.2.2's 2m approach, walls to portalX)", ringToPortal(approachFrom2(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local n = 0
 		for st = 1, 7 do
@@ -4060,9 +4082,9 @@ do
 		local old = rampBefore.updateFn(cap, {})
 		sameBits(asBefore(script.updateFn(cap, kept({})), old), old, "empty params")
 		assert(n == 7 * 3 * #variants, "cases run: " .. n)
-	end))))
+	end)))))
 
-	test("geometry: the tunnel fallback through api gives the same result as before (1.0.0's 36m cover)", lid36(withoutDescent(function()
+	test("geometry: the tunnel fallback through api gives the same result as before (1.0.0's 36m cover, walls to portalX)", ringToPortal(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local savedApi = api
 		local found = {}
@@ -4092,7 +4114,7 @@ do
 		end)
 		api = savedApi
 		assert(ok, err)
-	end)))
+	end))))
 
 	-- half the y extent of a concrete.mdl piece (the mesh is 0.45m wide)
 	local function halfY(m) return math.abs(m.transf[6]) * 0.225 end
@@ -4605,7 +4627,7 @@ do
 		["7/3"] = "31817:1977434074",
 	}
 
-	test("car only: entries 1-7 build exactly what they built before the cars-only template (whole result digest) (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
+	test("car only: entries 1-7 build exactly what they built before the cars-only template (whole result digest) (1.0.0's 36m cover, 1.2.2's 2m approach, walls to portalX)", ringToPortal(approachFrom2(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local got = {}
 		for i = 1, 7 do
@@ -4623,7 +4645,7 @@ do
 			n = n + 1
 		end
 		eq(n, 21, "cases")
-	end))))
+	end)))))
 
 	test("car only: every edge is the 8m template, each street one unbroken chain from the snapped near end to the runout", function()
 		local cap = defaultCap()
@@ -4756,7 +4778,7 @@ do
 		assert(not ok and tostring(err):find("spec.wall.half", 1, true), "incomplete wall: " .. tostring(err))
 	end)
 
-	test("wall: thick (3.4m) builds exactly what the ramp built before the option (every entry, whole result) (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
+	test("wall: thick (3.4m) builds exactly what the ramp built before the option (every entry, whole result) (1.0.0's 36m cover, 1.2.2's 2m approach, walls to portalX)", ringToPortal(approachFrom2(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local n = 0
 		for st = 1, #cap.streets do
@@ -4773,7 +4795,7 @@ do
 		local g = geometry.layout(geometry.spec(cap, { rtr_wall = 2 }))
 		near(g.copingOut - (g.outer - 1.0), 3.4, 1e-12, "3.4m from the street edge")
 		eq(#tagged(geometry.build(geometry.spec(cap, { rtr_wall = 2 })), "parapet_"), 0, "no parapet")
-	end))))
+	end)))))
 
 	test("wall: thin (1.5m) is the wall on the street edge, a 1.0m wall and a 0.5m top band; the lid, floor and banks follow", withoutDescent(function()
 		local cap = defaultCap()
@@ -5105,7 +5127,7 @@ do
 
 	-- ramp_geometry.lua as it stood with the 0 / 1 switch only
 	-- (tests/fixtures/ramp_geometry_before_depotstyle.lua).
-	test("joint: adding hand-over 2 leaves 0, 1, missing and junk below 1.5 as they were (1.0.0's 36m cover, 1.2.2's 2m approach)", approachFrom2(lid36(withoutDescent(function()
+	test("joint: adding hand-over 2 leaves 0, 1, missing and junk below 1.5 as they were (1.0.0's 36m cover, 1.2.2's 2m approach, walls to portalX)", ringToPortal(approachFrom2(lid36(withoutDescent(function()
 		local cap = defaultCap()
 		local before = assert(loadfile(root .. "/tests/fixtures/ramp_geometry_before_depotstyle.lua"))()
 		for ci, p in ipairs(CASES) do
@@ -5119,7 +5141,7 @@ do
 					"case " .. ci .. " hand-over " .. tostring(v))
 			end
 		end
-	end))))
+	end)))))
 end
 
 ------------------------------------------------------------------------
@@ -5640,7 +5662,10 @@ do
 		-- cover also in 6 pieces across: 9 x 6 for 9). The walls and the rest at most
 		-- double; the cover is 9 x coverAcross(W) pieces
 		local function n(r) return #models(r) end
-		eq(n(script.updateFn(defaultCap(), {})), 128, "the default ramp")
+		-- (132 since 2026-12-12: beside the portal ring the wall's part past
+		-- the ring's side, ramp_geometry PORTAL_RING side, runs on to portalX
+		-- in its own stack of 2 boxes each side)
+		eq(n(script.updateFn(defaultCap(), {})), 132, "the default ramp")
 		local most = 0
 		-- the widest cover (three Large Streets) with the tallest walls:
 		-- the most models of any menu setting (577, against 352 before the
@@ -5664,8 +5689,12 @@ do
 		end
 		-- (579 since 2026-11-26: the descent's walls stand 2.5m further in
 		-- and are sheared across with the coping, so on the cross slope their
-		-- heights, and two stacks' box counts, differ)
-		eq(n(script.updateFn(defaultCap(), cases[#cases])), 579, "the widest, tallest ramp")
+		-- heights, and two stacks' box counts, differ; 584 since 2026-12-12:
+		-- the walls end at the portal ring's face, ramp_geometry PORTAL_RING,
+		-- and a cap of one box each side stands on the ring up to portalX;
+		-- 594 the same day: the walls' part past the ring's side runs on to
+		-- portalX in stacks of its own, 3 and 7 boxes on this cross slope)
+		eq(n(script.updateFn(defaultCap(), cases[#cases])), 594, "the widest, tallest ramp")
 		assert(most <= 600, "at most " .. most .. " models")
 		if os.getenv("RTR_PRINT_COUNTS") then
 			print("     most models in the cases: " .. most)
@@ -6004,13 +6033,16 @@ do
 		end
 	end)
 
-	test("cover length: the default ramp has 104 models (1.0.0: 128; the 18m cover in 5 x 6 pieces instead of 9 x 6)", function()
-		eq(#script.updateFn(defaultCap(), {}).subconstructions[1].models, 104, "the default ramp")
+	test("cover length: the default ramp has 108 models (1.0.0: 128; the 18m cover in 5 x 6 pieces instead of 9 x 6; 2026-12-12: + 4, the walls' part past the portal ring's side)", function()
+		-- RING_SIDE: the 2 x 2 boxes of the walls' part past the portal ring's
+		-- side (ramp_geometry PORTAL_RING), counted in the 1.0.0 128 below
+		local RING_SIDE = 4
+		eq(#script.updateFn(defaultCap(), {}).subconstructions[1].models, 104 + RING_SIDE, "the default ramp")
 		local n = {}
 		for _, C in ipairs({ MIN, 24 }) do n[C] = #script.updateFn(defaultCap(), { rtr_cover_length = C }).subconstructions[1].models end
 		local along = math.ceil(MIN / 4 - 1e-9)
-		eq(n[MIN], 128 - 9 * 6 + along * 6, "the shortest: " .. along .. " x 6 pieces")
-		eq(n[24], 128 - 9 * 6 + 6 * 6, "24m: 6 x 6 pieces")
+		eq(n[MIN], 128 + RING_SIDE - 9 * 6 + along * 6, "the shortest: " .. along .. " x 6 pieces")
+		eq(n[24], 128 + RING_SIDE - 9 * 6 + 6 * 6, "24m: 6 x 6 pieces")
 	end)
 
 	test("cover length: 36 passed to the module lays 1.0.0's lid (portalX - 6 .. portalX + 30, faces to + 30.25) to the bit", function()
@@ -7919,7 +7951,7 @@ test("mouth's gap: spec.seamGap only when a placed centre is narrowed (its wall'
 	end
 end)
 
-test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; the full-width ramp always does", function()
+test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; the full-width ramp always does (walls to portalX)", ringToPortal(function()
 	for ci, p in ipairs(NOT_NARROWED) do
 		local ok, why = sameValue(median.updateFn(medianCap, copy(p)), gapOld(p), "median case " .. ci)
 		assert(ok, why)
@@ -7932,7 +7964,7 @@ test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; th
 		local ok, why = sameValue(script.updateFn(defaultCap(), copy(p)), old, "ramp case " .. ci)
 		assert(ok, why)
 	end
-end)
+end))
 
 -- the trench's own wall, coping and parapet models (not the flat
 -- approach's): part, x from .. to, and side
@@ -7954,7 +7986,7 @@ local function withoutModels(r)
 	return q
 end
 
-test("mouth's gap: narrowed, no trench wall, coping or parapet before x = 3; each starts at x = 3; the rest as at bcd04df", function()
+test("mouth's gap: narrowed, no trench wall, coping or parapet before x = 3; each starts at x = 3; the rest as at bcd04df (walls to portalX)", ringToPortal(function()
 	local X = rampGeo.SEAM_X
 	eq(X, 3, "SEAM_X")
 	for ci, p in ipairs(NARROWED) do
@@ -8017,7 +8049,7 @@ test("mouth's gap: narrowed, no trench wall, coping or parapet before x = 3; eac
 		local ok, why = sameValue(withoutModels(r), withoutModels(old), name .. " rest")
 		assert(ok, why)
 	end
-end)
+end))
 
 test("mouth's gap: narrowed, the trench past x = 3 is the new centre's (as a fresh build of it, cut the same)", function()
 	for _, p in ipairs({
@@ -10297,6 +10329,310 @@ do
 		eq(mods[GROUND_AUTO_NAME].mirror.reason, "not auto")
 		eq(#printed, 1, "the menu memory's failure, once")
 		assert(printed[1]:find("menu memory: read port could not start", 1, true), printed[1])
+	end)
+end
+
+------------------------------------------------------------------------
+-- The walls end at the portal ring's face (ramp_geometry PORTAL_RING,
+-- 2026-12-12; the user: 「トンネルがはじまる枠の部分に擁壁がめりこんでるのが
+-- 気になる」): each side's last wall piece ends at portalX - overhang, a cap
+-- stands on the ring's top from there to portalX, the wall's part past the
+-- ring's side (2.4m from the tunnel street's edge in the mesh, stretched
+-- across with the portal pieces) runs on to portalX whole,
+-- and nothing else moves.
+------------------------------------------------------------------------
+do
+	local A_CAR = "::/infrastructure/tunnel/tunnel_a_car.tunnel"
+	local RING_CASES = {
+		{},
+		{ rtr_wall = 2 },
+		{ constructOpt56 = 400, constructOpt78 = 25 },
+		{ constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_count = 3 },
+		{ rtr_ground_along = 8, rtr_ground_across = 5 },
+		{ rtr_ground_along = -20, rtr_ground_across = -20, rtr_wall = 2 },
+		{ rtr_ground_along = 20, rtr_ground_across = 20, constructOpt56 = 40, rtr_approach = 50 },
+		{ rtr_ground_along = -8, rtr_ground_across = 3, rtr_direction = 2, rtr_side = 2 },
+		{ rtr_street = 7, rtr_count = 3, rtr_wall = 1, rtr_ground_along = -20, rtr_ground_across = -20, constructOpt78 = 13 },
+	}
+	local function ringBuilds(p)
+		return { { "ramp", function() return script.updateFn(defaultCap(), p) end },
+			{ "median", function() return median.updateFn(medianCap, p) end } }
+	end
+	-- r without the trench walls' pieces the cut changes (anchored: the
+	-- flat approach's approach_wall_ stay in the comparison)
+	local CUT = { "^wall_", "^portal_cap_wall_", "^portal_side_wall_" }
+	local function without(r)
+		local out = copyTable(r)
+		local keep = {}
+		for _, m in ipairs(out.subconstructions[1].models) do
+			local cut = false
+			for _, pattern in ipairs(CUT) do
+				if type(m.tag) == "string" and m.tag:find(pattern) then cut = true end
+			end
+			if not cut then keep[#keep + 1] = m end
+		end
+		out.subconstructions[1].models = keep
+		return out
+	end
+	-- each side's wall, cap and side pieces, stacks merged (oneBox)
+	local function sideParts(r, side)
+		local b = oneBox(r)
+		return modelsByTagPrefix(b, "wall_" .. side .. "_"), modelsByTagPrefix(b, "portal_cap_wall_" .. side .. "_"),
+			modelsByTagPrefix(b, "portal_side_wall_" .. side .. "_")
+	end
+	-- a piece's width across (the box model is 0.45 across) and its
+	-- centreline's offset from the line through p along d (both 2D)
+	local function across(t)
+		return math.sqrt(t[5] * t[5] + t[6] * t[6]) * 0.45
+	end
+	local function offset(t, p, d)
+		local len = math.sqrt(d[1] * d[1] + d[2] * d[2])
+		return ((t[13] - p[1]) * -d[2] + (t[14] - p[2]) * d[1]) / len
+	end
+	-- t's top at its portal end, and the uncut wall u's top plane (sheared
+	-- across by its own tilt, u[7] per u's across axis) at the same point:
+	-- equal when t's top lies in the wall's top as before
+	local function topsAtEnd(t, u)
+		local px, py = t[13] + t[1], t[14] + t[2]
+		local ux, uy = u[13] + u[1], u[14] + u[2]
+		local s = math.sqrt(u[5] * u[5] + u[6] * u[6])
+		local acrossBy = ((px - ux) * u[5] + (py - uy) * u[6]) / s
+		return t[15] + t[3] + t[11], u[15] + u[3] + u[11] + u[7] / s * acrossBy
+	end
+
+	test("portal ring: tunnel_a_car's frame is 2.15m deep and 9.596m high; b_car, unknown and junk refs have none", function()
+		local a = rampGeo.portalRing(A_CAR)
+		eq(a.overhang, 2.15, "a_car overhang")
+		eq(a.top, 9.596, "a_car top")
+		eq(a.side, 2.4, "a_car side")
+		deepEq(a.pieces, { 2.0, 5.0, 2.0 }, "a_car rgt / rep / lft widths")
+		-- the alternate path the script falls back to (tunnelTypeRep)
+		eq(rampGeo.portalRing("::/infrastructure/tunnel/tunnel/tunnel_a_car.tunnel"), a, "alternate path")
+		eq(rampGeo.portalRing("::/infrastructure/tunnel/tunnel_b_car.tunnel"), nil, "b_car (wing walls, not cut)")
+		for _, junk in ipairs({ "", "tunnel_a_car", "::/infrastructure/tunnel/tunnel_a_car_x.tunnel",
+			"::/infrastructure/tunnel/tunnel_c_car.tunnel" }) do
+			eq(rampGeo.portalRing(junk), nil, "ref " .. junk)
+		end
+		for _, junk in ipairs({ false, 1, {}, function() end }) do
+			eq(rampGeo.portalRing(junk), nil, "a " .. type(junk))
+		end
+		eq(rampGeo.portalRing(nil), nil, "nil")
+	end)
+
+	test("portal ring: the side stretches with the portal pieces as the game's getSteps scales them", function()
+		local a = rampGeo.portalRing(A_CAR)
+		-- width: rgt 2 + lft 2 + n x rep 5, n = floor((w - 4) / 5 + 0.5),
+		-- scaled to w across (bridgeutil2.lua getSteps, build 40460)
+		local want = {
+			[19] = 2.4,                 -- 2 + 3 x 5 + 2: as in the mesh
+			[4] = 2.4,                  -- no middle piece
+			[6] = 2.4 * 6 / 4,          -- n 0 (0.4 rounds down)
+			[11] = 2.4 * 11 / 9,        -- n 1
+			[8] = 2.4 * 8 / 9,          -- n 1 (0.8 rounds up)
+			[27] = 2.4 * 27 / 29,       -- n 5 (4.6 rounds up)
+			[2] = 2.4 * 2 / 4,          -- narrower than rgt + lft: n 0
+		}
+		for w, side in pairs(want) do near(rampGeo.portalRingSide(a, w), side, 1e-12, "width " .. w) end
+		eq(rampGeo.portalRingSide({ side = 3 }, 11), 3, "no pieces: side as it is")
+	end)
+
+	test("portal ring: every street and wall, the cap reaches out to the stretched ring's side and the wall past it runs on to portalX", function()
+		local cap = defaultCap()
+		local both, capOnly = 0, 0
+		for st = 1, #cap.streets do
+			for _, wl in ipairs({ 1, 2 }) do
+				local spec = rampGeo.spec(cap, defaultParams({ rtr_street = st, rtr_wall = wl }))
+				local r, g = rampGeo.build(spec)
+				local edgeHalf = g.halfWidth - g.extra
+				local ringSide = edgeHalf + rampGeo.portalRingSide(rampGeo.portalRing(A_CAR), edgeHalf * 2)
+				local inFace, outFace = g.outer - g.wall.half, g.outer + g.wall.half
+				for _, side in ipairs({ -1, 1 }) do
+					local tag = "street " .. st .. " wall " .. wl .. " side " .. side
+					local _, caps, outs = sideParts(r, side)
+					eq(#caps, 1, tag .. ": one cap")
+					local c = caps[1].transf
+					-- straight on level ground: y across is the model's own y
+					local cIn, cOut = math.abs(c[14]) - across(c) * 0.5, math.abs(c[14]) + across(c) * 0.5
+					-- (1e-3: the thick wall's box is scaled 2.667, 1.20015m
+					-- across against its half 0.6, M.WALLS)
+					near(cIn, inFace, 1e-3, tag .. ": the cap from the wall's inner face")
+					if outFace > ringSide + rampGeo.SEAM_MIN then
+						both = both + 1
+						near(cOut, ringSide, 1e-9, tag .. ": the cap to the ring's side")
+						eq(#outs, 1, tag .. ": the part past it")
+						local o = outs[1].transf
+						near(math.abs(o[14]) - across(o) * 0.5, ringSide, 1e-9, tag .. ": the part past it from the ring's side")
+						near(math.abs(o[14]) + across(o) * 0.5, outFace, 1e-9, tag .. ": out to the wall's outer face")
+					else
+						capOnly = capOnly + 1
+						near(cOut, outFace, 1e-3, tag .. ": within the ring, the cap the whole wall")
+						eq(#outs, 0, tag .. ": nothing past it")
+					end
+				end
+			end
+		end
+		assert(both > 0 and capOnly > 0, both .. " with a part past the ring, " .. capOnly .. " without")
+	end)
+
+	test("portal ring: both cons lay tunnel_a_car, the type the table has", function()
+		for _, f in ipairs({ "ramp.con.lua", "median.con.lua" }) do
+			local src = assert(io.open(root .. "/content/road_tunnel_ramp/" .. f)):read("*a")
+			assert(src:find('"' .. A_CAR .. '"', 1, true), f .. " lays " .. A_CAR)
+		end
+	end)
+
+	test("portal ring: ramp and median, each side's last wall ends at portalX - 2.15, the cap runs on to portalX over the ring's top, the part past the ring's side runs on whole, their tops the wall's as before", function()
+		local sides, none = 0, 0
+		for ci, p in ipairs(RING_CASES) do
+			for _, b in ipairs(ringBuilds(p)) do
+				local tag0 = b[1] .. " case " .. ci
+				local r = b[2]()
+				local before
+				ringToPortal(function() before = b[2]() end)()
+				local px = portalXOf(r)
+				eq(portalXOf(before), px, tag0 .. ": the portal stays")
+				for _, side in ipairs({ -1, 1 }) do
+					local tag = tag0 .. " side " .. side
+					local ws, caps, outs = sideParts(r, side)
+					local wsB = sideParts(before, side)
+					local last = ws[#ws].transf
+					near(last[13] + last[1], px - 2.15, 1e-9, tag .. ": last wall ends at the ring's face")
+					for _, w in ipairs(ws) do
+						assert(w.transf[13] + w.transf[1] <= px - 2.15 + 1e-9, tag .. ": no wall past the face")
+					end
+					eq(ws[1].transf[13], wsB[1].transf[13], tag .. ": the walls start where they did")
+					eq(#caps, 1, tag .. ": one cap")
+					local c = caps[1].transf
+					near(c[13], px - 2.15, 1e-9, tag .. ": the cap starts at the face")
+					near(c[13] + c[1], px, 1e-9, tag .. ": the cap ends at the portal")
+					-- across: the cap and the part past the ring's side (if
+					-- any) split the wall's thickness, side by side, the cap
+					-- inward (toward the streets), the other one out to the
+					-- wall's outer face
+					local e = { last[13] + last[1], last[14] + last[2] }
+					local d = { last[1], last[2] }
+					local W = across(last)
+					local mid = { last[13] + last[1] * 0.5, last[14] + last[2] * 0.5 }
+					-- which way is out: away from the other side's wall
+					local other = select(1, sideParts(r, -side))
+					local ot = other[#other].transf
+					local outward = offset(ot, mid, d) < 0 and 1 or -1
+					local co = outward * offset(c, e, d)
+					local cw = across(c)
+					near(co - cw * 0.5, -W * 0.5, 1e-9, tag .. ": the cap from the wall's inner face")
+					if #outs == 0 then
+						none = none + 1
+						near(cw, W, 1e-9, tag .. ": no part past the ring's side, the cap as thick as the wall")
+					else
+						sides = sides + 1
+						eq(#outs, 1, tag .. ": one part past the ring's side")
+						local o = outs[1].transf
+						local oo, ow = outward * offset(o, e, d), across(o)
+						near(co + cw * 0.5, oo - ow * 0.5, 1e-9, tag .. ": the two meet")
+						near(oo + ow * 0.5, W * 0.5, 1e-9, tag .. ": out to the wall's outer face")
+						assert(ow > 0.05, tag .. ": the outer part has width")
+						near(o[13], px - 2.15, 1e-9, tag .. ": the outer part from the face")
+						near(o[13] + o[1], px, 1e-9, tag .. ": the outer part to the portal")
+						-- whole height: from as low as the wall to its top
+						local lb = wsB[#wsB].transf
+						local got, want = topsAtEnd(o, lb)
+						near(got, want, 1e-9, tag .. ": the outer part's top at the portal in the wall's top as before")
+					end
+					-- its top at the portal is the uncut wall's there (no gap
+					-- under the lid)
+					local lb = wsB[#wsB].transf
+					local got, want = topsAtEnd(c, lb)
+					near(got, want, 1e-9, tag .. ": top at the portal in the wall's top as before")
+					-- its base sits on the ring, 0.3m into it at both ends at
+					-- most (the shear can only take it lower)
+					local roadAtPortal
+					for _, e in ipairs(r.edgeLists) do
+						if e.edgeType == "TUNNEL" then
+							for _, n in ipairs(e.edges) do
+								if math.abs(n[1][1] - px) < 1e-9 then roadAtPortal = n[1][3] end
+							end
+						end
+					end
+					assert(roadAtPortal, tag .. ": the portal node")
+					-- the outer part reaches down like the wall: 1.5m under the
+					-- road (lower at the portal end, the trench going down)
+					for _, o in ipairs(outs) do
+						assert(o.transf[15] <= roadAtPortal - 1.5 + 1e-9, tag .. string.format(": the outer part's base %.3f under the road", o.transf[15] - roadAtPortal))
+					end
+					local baseEnd = c[15] + c[3]
+					assert(baseEnd <= roadAtPortal + 9.596 - 0.3 + 1e-9, tag .. string.format(": cap base %.3f over the ring top %.3f", baseEnd - roadAtPortal, 9.596))
+					assert(baseEnd >= roadAtPortal + 9.596 - 1.5, tag .. string.format(": cap base %.3f within the ring", baseEnd - roadAtPortal))
+					assert(c[11] > 0, tag .. ": the cap has height")
+				end
+				-- nothing but the walls and the cap moves
+				deepEq(without(r), without(before), tag0 .. ": the rest as before")
+			end
+		end
+		-- the cases have both: walls reaching past the ring's side (the
+		-- descent's thickened wall) and walls within it (the cars-only street)
+		assert(sides > 0 and none > 0, sides .. " sides with an outer part, " .. none .. " without")
+	end)
+
+	test("portal ring: each tunnel type its own frame; a type with none keeps the walls to portalX and no cap", function()
+		local ring = rampGeo.PORTAL_RING
+		local ok, err = pcall(function()
+			for _, b in ipairs(ringBuilds({ rtr_ground_along = 8, rtr_ground_across = 5 })) do
+				-- another depth and height for the same type
+				rampGeo.PORTAL_RING = { tunnel_a_car = { overhang = 3.5, top = 8, side = 2.4 } }
+				local r = b[2]()
+				local px = portalXOf(r)
+				for _, side in ipairs({ -1, 1 }) do
+					local ws, caps = sideParts(r, side)
+					near(ws[#ws].transf[13] + ws[#ws].transf[1], px - 3.5, 1e-9, b[1] .. ": wall ends at px - 3.5")
+					near(caps[1].transf[13], px - 3.5, 1e-9, b[1] .. ": cap from px - 3.5")
+				end
+				-- only another type listed: a_car's walls run on to portalX
+				rampGeo.PORTAL_RING = { tunnel_b_car = { overhang = 4, top = 7, side = 2.4 } }
+				r = b[2]()
+				for _, side in ipairs({ -1, 1 }) do
+					local ws, caps = sideParts(r, side)
+					near(ws[#ws].transf[13] + ws[#ws].transf[1], px, 1e-9, b[1] .. ": no a_car entry: wall to px")
+					eq(#caps, 0, b[1] .. ": no a_car entry: no cap")
+				end
+			end
+			-- a spec laying another type
+			rampGeo.PORTAL_RING = ring
+			local spec = rampGeo.spec(defaultCap(), defaultParams())
+			spec.tunnelRef = "::/infrastructure/tunnel/tunnel_b_car.tunnel"
+			local r, g = rampGeo.build(spec)
+			for _, side in ipairs({ -1, 1 }) do
+				local ws, caps = sideParts(r, side)
+				near(ws[#ws].transf[13] + ws[#ws].transf[1], g.portalX, 1e-9, "b_car: wall to portalX")
+				eq(#caps, 0, "b_car: no cap")
+			end
+		end)
+		rampGeo.PORTAL_RING = ring
+		assert(ok, err)
+	end)
+
+	test("portal ring: a frame deeper than the trench keeps no wall, only the cap from x = 0; one with its top over the wall's leaves no cap", function()
+		local ring = rampGeo.PORTAL_RING
+		local ok, err = pcall(function()
+			local spec = rampGeo.spec(defaultCap(), defaultParams())
+			local _, g0 = rampGeo.build(spec)
+			rampGeo.PORTAL_RING = { tunnel_a_car = { overhang = g0.portalX + 5, top = 9.596, side = 2.4 } }
+			local r, g = rampGeo.build(spec)
+			for _, side in ipairs({ -1, 1 }) do
+				local ws, caps = sideParts(r, side)
+				eq(#ws, 0, "no wall left")
+				eq(#caps, 1, "the cap")
+				near(caps[1].transf[13], 0, 1e-9, "the cap from x = 0")
+				near(caps[1].transf[13] + caps[1].transf[1], g.portalX, 1e-9, "to the portal")
+			end
+			rampGeo.PORTAL_RING = { tunnel_a_car = { overhang = 2.15, top = 100, side = 2.4 } }
+			r = rampGeo.build(spec)
+			for _, side in ipairs({ -1, 1 }) do
+				local _, caps = sideParts(r, side)
+				eq(#caps, 0, "a cap with no height is left out")
+			end
+		end)
+		rampGeo.PORTAL_RING = ring
+		assert(ok, err)
 	end)
 end
 

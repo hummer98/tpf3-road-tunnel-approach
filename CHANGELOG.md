@@ -73,6 +73,10 @@ The first public release is 1.0.0 (`revision` 10000).
   neither could 5 m; 6 m and longer can. The slider now goes from 6 m to
   50 m in 2 m steps, 20 m initially as before, and a shorter value (the
   menu's remembered setting) builds a 6 m approach.
+- **The trench walls no longer stick into the tunnel's stone portal
+  frame**: where they meet the frame they end at its face, 2.15 m before
+  the portal; the part above the frame, and the part of a wide wall
+  beside it, still run on to the portal (both constructions).
 
 ## [1.4.1] - 2026-12-11
 
