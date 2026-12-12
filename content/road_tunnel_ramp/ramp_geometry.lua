@@ -510,6 +510,65 @@ function M.seamPieces(xa, xb, gap)
 	return { { seamX, xb } }
 end
 
+-- The game's portal frame in front of the first tunnel node (portalX), per
+-- tunnel type: overhang, how far it reaches out of the tunnel toward the
+-- trench, top, its height over the road, and side (below). The walls ran
+-- to portalX, so their ends stood 2.2m inside the stone arch ring (the
+-- user: 「トンネルがはじまる枠の部分に擁壁がめりこんでるのが気になる」);
+-- they now end at portalX - overhang and a cap (walls' above) fills the
+-- wall over the ring's top, where the wall (road + ~11-12m at the portal,
+-- cover) is higher than the ring and the lid starts only at portalX -
+-- LID_BEHIND. side, how far it reaches out sideways past the tunnel
+-- street's edge in the mesh: the wall's part beyond it does not touch the
+-- ring and still runs to portalX. The game stretches the portal pieces
+-- across to the street's width, so side is scaled with them
+-- (M.portalRingSide, by pieces).
+-- tunnel_a_car [source: build 40460, base/content/infrastructure/tunnel.zip
+-- tunnel/a_car/msh/tunnel_a_car_startportal_rgt.001_lod0.msh, its triangles
+-- cut at z 0-9 in the side pillar (y -2.4..0, outside the street's edge): the
+-- ring's face at x -2.15 .. -2.18 (-2.06 .. -2.22 at z 7-9), the mesh's
+-- x -2.226 .. 0.043, y -2.403 .. 2.0, z top 9.596; tunnel.script.lua places
+-- the piece at centreY - railingWidth / 2, so y 0 is the edge; guess: that
+-- railingWidth is the width of the street the tunnel is laid with, here the
+-- descent's]. 2.15 leaves the wall's end 0-3cm into the
+-- face instead of a slit in front of it. tunnel_b_car is left out: its
+-- portal is no ring but a concrete wing sloping out to x -10.73 at its foot
+-- (tunnel_b_car_startportal_rgt.mdl bbMin), so a vertical cut cannot take
+-- off only the overlap; and the ramp lays tunnel_a_car only (ramp.con.lua,
+-- median.con.lua). A type not listed keeps its walls to portalX.
+M.PORTAL_RING = {
+	tunnel_a_car = { overhang = 2.15, top = 9.596, side = 2.4,
+		-- the rgt / rep / lft pieces' widths across (the refSizesY
+		-- tunnel.script.lua takes: rgt and rep bounding max y, lft -min y;
+		-- tunnel_a_car.tunnel.lua portalsConfig, build 40460)
+		pieces = { 2.0, 5.0, 2.0 } },
+}
+-- How far the cap above the ring goes down into its top, so no slit opens
+-- where the ring's top or the road's slope differ from the cut by a hair
+-- (the ring is solid there: at z 9 it spans x -2.15 .. -0.01).
+M.PORTAL_CAP_SINK = 0.3
+
+-- How far a ring reaches out past the edge of a street railingWidth wide
+-- [source: build 40460, tunnel.script.lua lays the portal with
+-- bridgeutil.repeat1D, sizeY = railingWidth; bridgeutil2.lua getSteps takes
+-- n = floor((width - rgt - lft) / rep + 0.5) middle pieces and scales them
+-- all across, y only, by width / (rgt + lft + n * rep)]. An entry without
+-- pieces keeps side as it is.
+function M.portalRingSide(ring, railingWidth)
+	local p = ring.pieces
+	if not p then return ring.side end
+	local n = math.floor(math.max(railingWidth - p[1] - p[3], 0) / p[2] + 0.5)
+	return ring.side * railingWidth / (p[1] + p[3] + n * p[2])
+end
+
+-- The PORTAL_RING entry of the tunnel type a tunnelRef names (its file name
+-- without .tunnel), nil for none or an unknown one.
+function M.portalRing(tunnelRef)
+	if type(tunnelRef) ~= "string" then return nil end
+	local name = tunnelRef:match("([^/]+)%.tunnel$")
+	return name and M.PORTAL_RING[name] or nil
+end
+
 function M.spec(cap, p)
 	-- rtr_street picks one of the street templates captured by
 	-- con.lua; each entry carries both the resource reference and
@@ -1073,7 +1132,9 @@ function M.build(s)
 	-- over a cut (uphill) or a fill (downhill).
 	-- side: { outer, wall }, the descent's (g) or the flat approach's
 	-- (g.approachWall), whose wall is the thinner one beside the sidewalk.
-	local function walls(x0, x1, segments, prefix, side, gap)
+	-- above: the base at the road + above instead (the cap over the portal
+	-- ring), lower by the same shear as the full wall's so it stays in it.
+	local function walls(x0, x1, segments, prefix, side, gap, above)
 		local outer, wall = side.outer, side.wall
 		-- The box's top is level across, 0.3m over the surface at its
 		-- centreline, 0.02m into the coping, which is tilted with the
@@ -1114,13 +1175,14 @@ function M.build(s)
 					local _, tilt = topAt((xa + xb) * 0.5, wallSide)
 					-- The shear also tilts the base; start it lower when the
 					-- top rises so both ends stay 1.5m under the road.
-					local bottom = math.min(za, zb) - 1.5 - math.max(0, rise) - math.abs(tilt) * wall.half
+					local bottom = math.min(za, zb) + (above or -1.5) - math.max(0, rise) - math.abs(tilt) * wall.half
 					local height = topA - bottom
 					-- stacked in n boxes of one height (M.stackCount); all take
 					-- the same shear, so each box's top runs along the next one's
 					-- base over the whole piece
-					local n = M.stackCount(height)
-					local h = height / n
+					-- (a cap left with no height over the ring is left out)
+					local n = height > 0 and M.stackCount(height) or 0
+					local h = height / math.max(1, n)
 					for k = 1, n do
 						sub.models[#sub.models + 1] = {
 							id = wallModel,
@@ -1139,7 +1201,42 @@ function M.build(s)
 	end
 	local approachSegments = math.max(1, math.ceil(approach / wallSegLen))
 	local approachSide = g.approachWall
-	walls(0, portalX, wallSegments, "wall_", g, seamGap)
+	-- The walls end at the portal ring's face (M.PORTAL_RING), the cap
+	-- over the ring runs on to portalX as one piece (2.15m).
+	local ring = M.portalRing(tunnelRef)
+	local wallEnd = ring and math.max(0, portalX - ring.overhang) or portalX
+	if wallEnd > 0 then
+		walls(0, wallEnd, math.max(1, math.ceil(wallEnd / wallSegLen)), "wall_", g, seamGap)
+	end
+	if wallEnd < portalX then
+		-- Across, the wall from its inner face to the ring's side (the tunnel
+		-- street's edge + the ring's side as the game stretches it,
+		-- M.portalRingSide) ends at the ring and only its cap goes on;
+		-- the part beyond (the descent's thickened wall, which reaches out to
+		-- the street's full width) does not touch the ring and runs to portalX
+		-- as before, so only the overlap is cut.
+		local function strip(yIn, yOut)
+			local o = (yIn + yOut) * 0.5
+			local w = {}
+			for k, v in pairs(wall) do w[k] = v end
+			w.half = (yOut - yIn) * 0.5
+			-- the wall model is 0.45 across (M.WALLS scale)
+			w.scale = (yOut - yIn) / 0.45
+			-- the coping's inner edge where it was (walls' copingAt)
+			w.copingIn = wall.copingIn - (outer - o)
+			return { outer = o, wall = w, copingOut = g.copingOut }
+		end
+		local inFace, outFace = outer - wall.half, outer + wall.half
+		-- (an entry without side: the ring is taken to reach past the wall)
+		local edgeHalf = g.halfWidth - g.extra
+		local ringSide = ring.side and g.halfSpread + edgeHalf + M.portalRingSide(ring, edgeHalf * 2) or outFace
+		if outFace - ringSide > M.SEAM_MIN then
+			walls(wallEnd, portalX, 1, "portal_cap_wall_", strip(inFace, ringSide), seamGap, ring.top - M.PORTAL_CAP_SINK)
+			walls(wallEnd, portalX, 1, "portal_side_wall_", strip(ringSide, outFace), seamGap)
+		else
+			walls(wallEnd, portalX, 1, "portal_cap_wall_", g, seamGap, ring.top - M.PORTAL_CAP_SINK)
+		end
+	end
 	if sloped then walls(-approach, 0, approachSegments, "approach_wall_", approachSide) end
 
 	-- Concrete coping on top of the wall, hiding the seam where the
