@@ -93,6 +93,10 @@ The first public release is 1.0.0 (`revision` 10000).
   frame**: where they meet the frame they end at its face, 2.15 m before
   the portal; the part above the frame, and the part of a wide wall
   beside it, still run on to the portal (both constructions).
+- **No more bare earth between the portal cover and the tunnel frame**: a
+  concrete panel of the cover's material now stands on the frame's top,
+  just behind its front, from wall to wall, up into the cover (Rock and
+  Concrete tunnels, both constructions).
 
 ## [1.4.1] - 2026-12-11
 

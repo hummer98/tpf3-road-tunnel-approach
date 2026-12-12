@@ -570,6 +570,55 @@ function M.portalRing(tunnelRef)
 	return name and M.PORTAL_RING[name] or nil
 end
 
+-- The panel under the cover (portal_under_panel_): the lid's underside is
+-- 10-11m over the road at the portal (cover, lift in M.layout) and the
+-- frame's top lower, so the earth face behind the frame showed in a band
+-- between them (the user: 「トンネルの上部と断面、謎の地面が少し見えていて
+-- 見栄えが悪いです。ここに天板と同素材のコンクリートで覆う」). A wall-model
+-- panel stands on the frame's top, from wall face to wall face, up into
+-- the cover. Per tunnel type: face, how far the frame's front at its top
+-- stands before portalX; top, its top over the road; under, the lowest z
+-- at which the frame is still solid at the panel's front, all across (the
+-- panel's foot dips below the top on a cross slope and must stay in the
+-- frame).
+-- tunnel_a_car [source: build 40460, tunnel.zip tunnel/a_car/msh
+-- tunnel_a_car_startportal_{rgt,rep}.001_lod0.msh: the front at x -2.15 ..
+-- -2.226, top 9.596; rep (over the road) solid at the front from 7.02 (the
+-- lintel's flat underside) up, the side pieces' arch reaches 7.16].
+-- tunnel_b_car [source: the same zip, b_car/msh
+-- tunnel_b_car_startportal_{rep,rgt}_lod0.msh: a concrete header, its top
+-- 9.028 flat from x -2.265 to 0, its front sloping from (-2.04, 5.59) out to
+-- (-3.12, 8.16) and back to (-2.27, 9.03), its underside 5.5 from x -1.9
+-- to 0; the side pieces' top 9.028 from -2.47]. under is 7.3 and 5.8 to
+-- keep 0.1-0.3m off those edges. A type not listed gets no panel.
+M.PORTAL_PANEL = {
+	tunnel_a_car = { face = 2.15, top = 9.596, under = 7.3 },
+	tunnel_b_car = { face = 2.265, top = 9.028, under = 5.8 },
+}
+-- The panel's front stands SETBACK behind the frame's front (so it never
+-- shows before it, the wall caps' 0-3cm cut included), THICK deep; its
+-- foot SINK into the frame's top (as PORTAL_CAP_SINK), its ends EXTRA into
+-- the walls beside it, its top up to lidZ (0.3m into the 0.8m cover).
+M.PANEL_SETBACK, M.PANEL_THICK, M.PANEL_SINK, M.PANEL_EXTRA = 0.2, 0.3, 0.3, 0.1
+
+function M.portalPanel(tunnelRef)
+	if type(tunnelRef) ~= "string" then return nil end
+	local name = tunnelRef:match("([^/]+)%.tunnel$")
+	return name and M.PORTAL_PANEL[name] or nil
+end
+
+-- The panel's pieces across a span of width: at most 4m long, as the walls'
+-- segments (wallSegLen) and the cover's pieces (COVER_PIECE), so its
+-- concrete shows at their scale, and short enough that the foot's
+-- dip on the cross slope, |gy| per metre along a piece, stays within
+-- maxDip. (A safeguard: the menu's cross slopes, 20% at most, dip a 4m
+-- piece 0.8m, under either frame's maxDip of 2m and more.)
+function M.panelAcross(width, gy, maxDip)
+	local n = math.max(1, math.ceil(width / 4 - 1e-9))
+	if maxDip > 0 then n = math.max(n, math.ceil(math.abs(gy) * width / maxDip - 1e-9)) end
+	return n
+end
+
 function M.spec(cap, p)
 	-- rtr_street picks one of the street templates captured by
 	-- con.lua; each entry carries both the resource reference and
@@ -1366,6 +1415,49 @@ function M.build(s)
 				string.format("portal_top_cover_%d_%d", i, j),
 				lidZ(xb, yc) - lidZ(xa, yc), gy, slabModel
 			)
+		end
+	end
+
+	-- The panel under the cover (M.PORTAL_PANEL): wall-model pieces across
+	-- from one wall's inner face to the other's (PANEL_EXTRA into each), a
+	-- PANEL_THICK slab of them PANEL_SETBACK behind the frame's front. The
+	-- top follows lidZ (the cover's underside + 0.3), sheared across by the
+	-- cover's own tilt; the foot takes the same shear, so it starts lower
+	-- by the piece's rise and its high end meets the frame's top - SINK,
+	-- its low end at most maxDip under that (M.panelAcross), still in the
+	-- frame. Stacked in boxes like the walls (M.stackCount).
+	local panel = M.portalPanel(tunnelRef)
+	if panel then
+		local xc = portalX - panel.face + M.PANEL_SETBACK + M.PANEL_THICK * 0.5
+		-- The frame stands at the road's height at the portal; whether it
+		-- pitches with the grade is not known (【推測】), so the lower of
+		-- the road there and under the panel keeps the foot in the frame.
+		local base = math.min(roadZ(xc), roadZ(portalX)) + panel.top - M.PANEL_SINK
+		local maxDip = panel.top - M.PANEL_SINK - panel.under
+		local half = outer - wall.half + M.PANEL_EXTRA
+		local n = M.panelAcross(half * 2, gy, maxDip)
+		local scale = M.PANEL_THICK / 0.45
+		for j = 1, n do
+			local ya = half * (2 * (j - 1) - n) / n
+			local yb = half * (2 * j - n) / n
+			local len = yb - ya
+			local rise = lidZ(xc, yb) - lidZ(xc, ya)
+			local bottom = base - math.max(0, rise)
+			local height = lidZ(xc, ya) - bottom
+			local k = height > 0 and M.stackCount(height) or 0
+			local h = height / math.max(1, k)
+			for m = 1, k do
+				sub.models[#sub.models + 1] = {
+					id = wallModel,
+					transf = {
+						0, len, rise, 0,
+						-scale, 0, 0, 0,
+						0, 0, h, 0,
+						xc, ya, Z + bottom + h * (m - 1), 1,
+					},
+					tag = string.format("portal_under_panel_%d_%d", j, m),
+				}
+			end
 		end
 	end
 
