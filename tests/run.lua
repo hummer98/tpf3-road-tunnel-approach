@@ -3043,6 +3043,7 @@ test("median: the side streets start the extension (3m initially) in front of th
 			local spec = medianGeo.spec(medianCap, p)
 			local lay = medianGeo.layout(spec, p)
 			near(lay.x0, c.lo, 1e-9, tag .. ": layout x0")
+			if c.lo == 0 then assert(1 / lay.x0 > 0, tag .. ": +0, as before the setting") end
 			assert(-lay.x0 <= spec.approach + 1e-9, tag .. ": within the approach")
 			local r = median.updateFn(medianCap, p)
 			local _, sides, ground = splitSides(r)

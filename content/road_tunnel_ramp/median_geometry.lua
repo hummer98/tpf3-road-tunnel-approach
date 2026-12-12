@@ -255,7 +255,8 @@ function M.layout(spec, p)
 		side = { ref = E.side[sideSide], width = E.side.width, lanes = E.side.lanes },
 		y = y,
 		-- (x0 < 0 with the extension, sideExtendOf)
-		x0 = -sideExtendOf(spec, p),
+		-- 0 - e, not -e: no extension gives +0 as before, not -0.
+		x0 = 0 - sideExtendOf(spec, p),
 		x1 = g.lidB,
 		-- Facing the tunnel (+x) with right-hand traffic, the right side
 		-- (-y) carries traffic toward it; with left-hand the left side.
