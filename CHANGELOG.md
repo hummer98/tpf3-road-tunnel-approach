@@ -10,6 +10,14 @@ The first public release is 1.0.0 (`revision` 10000).
 ## [Unreleased]
 
 ### Added
+- **Side street extension** (Median Tunnel Approach, settings window):
+  how far the two side streets run on in front of the trench start, beside
+  the approach street, 0–50 m in 1 m steps, 3 m initially (0 m ends them at
+  the trench start, as before). Never past the approach street's far end
+  (the snap point): a longer value is cut there. The extension is laid as
+  the side streets are (same street, direction and height, straight, its
+  ground held level with it, its ends free); the walls, coping and portal
+  cover do not move. A median placed before this setting reads it as 3 m.
 - **Max grade**, in the bottom bar (O / P step it, as they stepped the
   length): a target for the steepest grade of the descent in five steps,
   Very gentle 10%, Gentle 15%, Normal 20% (initial setting), Steep 28% and

@@ -2711,7 +2711,7 @@ local bodyCases = {
 test("median: con offers entry, centre, wall, grade target, length, approach, stub, depth, direction, side, tram, catenary and the slopes, nothing else", function()
 	local keys = {}
 	for _, prm in ipairs(medianSpec.params) do keys[#keys + 1] = prm.key end
-	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length constructOpt56 rtr_ramp_length rtr_approach rtr_runout constructOpt78 "
+	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length constructOpt56 rtr_ramp_length rtr_approach rtr_median_side_extend rtr_runout constructOpt78 "
 		.. "rtr_direction rtr_side rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across", "menu keys")
 	local function pick(prm) return prm.numbers[prm.defaultIndex] end
 	eq(table.concat(medianParam.rtr_median_entry.numbers, ","), "2,4,6", "entries")
@@ -2791,8 +2791,8 @@ test("median: defaults and junk read as the menu's initial settings (entry 4, ca
 	local ref = median.updateFn(medianCap, {
 		rtr_median_entry = 4, rtr_street = 8, rtr_wall = 1,
 		constructOpt56 = 100, rtr_approach = 30, constructOpt78 = 16, rtr_curvature = 3,
-		rtr_direction = 1, rtr_side = 1, rtr_ground_along = 0, rtr_ground_across = 0 })
-	for _, p in ipairs({ {}, { rtr_street = 4 }, { rtr_street = 7 }, { rtr_street = 0 }, { rtr_street = "x" },
+		rtr_direction = 1, rtr_side = 1, rtr_ground_along = 0, rtr_ground_across = 0, rtr_median_side_extend = 3 })
+	for _, p in ipairs({ {}, { rtr_street = 4 }, { rtr_median_side_extend = "x" }, { rtr_median_side_extend = 0 / 0 }, { rtr_median_side_extend = 3.2 }, { rtr_street = 7 }, { rtr_street = 0 }, { rtr_street = "x" },
 		{ rtr_street = 0 / 0 }, { rtr_street = 8.2 }, { rtr_median_entry = 3.5 }, { rtr_median_entry = "x" },
 		{ rtr_wall = "x" }, { rtr_wall = 0 / 0 }, { rtr_approach = 2 }, { rtr_approach = 29 } }) do
 		local ok, why = sameValue(median.updateFn(medianCap, p), ref, "params")
@@ -2910,7 +2910,8 @@ test("median: the side streets lie straight at +-Y (coping's edge + half the sid
 		for _, entry in ipairs({ 2, 4, 6 }) do
 			for wall = 1, 2 do
 				for _, base in ipairs({ {}, { constructOpt56 = 60, rtr_approach = 2 }, { rtr_approach = 50, constructOpt56 = 40 } }) do
-					local p = with(base, { rtr_street = c, rtr_median_entry = entry, rtr_wall = wall })
+					-- (extension 0: from the trench start; with it, below)
+					local p = with(base, { rtr_street = c, rtr_median_entry = entry, rtr_wall = wall, rtr_median_side_extend = 0 })
 					local tag = string.format("centre %d entry %d wall %d", c, entry, wall)
 					local _, sides = splitSides(median.updateFn(medianCap, p))
 					local g = medianGeo.layout(medianGeo.spec(medianCap, p), p).g
@@ -2958,7 +2959,8 @@ test("median: each side street runs exactly the walls' and the lid's length, wha
 				{ rtr_street = 3, rtr_wall = 2 }, { rtr_ground_along = 8, rtr_ground_across = -3 },
 				{ rtr_ground_along = -12, rtr_ground_across = 5 }, { rtr_ground_along = -20, rtr_ground_across = -20 },
 				{ rtr_approach = 50, rtr_side = 2 } }) do
-				local p = with(extra, { constructOpt56 = L, rtr_median_entry = entry })
+				-- (extension 0: the walls' and lid's run alone; with it, below)
+				local p = with(extra, { constructOpt56 = L, rtr_median_entry = entry, rtr_median_side_extend = 0 })
 				local tag = string.format("L %d entry %d case %s", L, entry, table.concat((function()
 					local t = {}
 					for k, v in pairs(extra) do t[#t + 1] = k .. "=" .. tostring(v) end
@@ -2995,6 +2997,216 @@ test("median: each side street runs exactly the walls' and the lid's length, wha
 	for L, len in pairs(lengths) do
 		local g = medianGeo.layout(medianGeo.spec(medianCap, { constructOpt56 = L }), {}).g
 		near(len, g.portalX + 12, 1e-9, "L " .. L)
+	end
+end)
+
+-- The side streets' extension in front of the trench start (the user,
+-- 2026-12-12: 「側道の手前の道路の長さをスライダーで指定できるようにした
+-- いです」「デフォルトは3mで」): 0..50m, 3m initially, cut at the approach
+-- street's far end; the body (walls, coping, lid, terrain) as without it.
+test("median: side street extension slider: 0..50m in 1m steps, 3m initially, right after the approach", function()
+	local prm = medianParam[medianGeo.SIDE_EXTEND_KEY]
+	assert(prm, "slider")
+	eq(prm.key, "rtr_median_side_extend", "key")
+	eq(prm.uiType, "Slider", "uiType")
+	eq(prm.numbers[1], 0, "from 0m")
+	eq(prm.numbers[#prm.numbers], 50, "to 50m")
+	eq(#prm.numbers, 51, "1m steps")
+	eq(prm.values[1], "0m", "label 0m")
+	eq(prm.values[4], "3m", "label 3m")
+	eq(prm.numbers[prm.defaultIndex], 3, "3m initially")
+	eq(prm.numbers[prm.defaultIndex], medianGeo.SIDE_EXTEND_DEFAULT, "the module's initial value")
+	eq(prm.location, nil, "in the settings window, not the bottom bar")
+end)
+
+test("median: the side streets start the extension (3m initially) in front of the trench start, cut at the approach's far end; 1+1 and 2+2", function()
+	local cases = 0
+	for _, entry in ipairs({ 2, 4, 6 }) do
+		for _, c in ipairs({
+			{ p = {}, lo = -3 },                                             -- the param missing: 3m
+			{ p = { rtr_median_side_extend = 3 }, lo = -3 },
+			{ p = { rtr_median_side_extend = 0 }, lo = 0 },
+			{ p = { rtr_median_side_extend = 1 }, lo = -1 },
+			{ p = { rtr_median_side_extend = 17 }, lo = -17 },
+			{ p = { rtr_median_side_extend = 30 }, lo = -30 },                -- the whole 30m approach
+			{ p = { rtr_median_side_extend = 50 }, lo = -30 },                -- past it: cut
+			{ p = { rtr_median_side_extend = 45, rtr_approach = 40 }, lo = -40 },
+			{ p = { rtr_median_side_extend = 50, rtr_approach = 50 }, lo = -50 },
+			{ p = { rtr_median_side_extend = 80, rtr_approach = 50 }, lo = -50 }, -- over the slider: 50m, then the approach
+			{ p = { rtr_median_side_extend = -4 }, lo = 0 },
+			{ p = { rtr_median_side_extend = "x" }, lo = -3 },
+			{ p = { rtr_median_side_extend = 2.6 }, lo = -3 },              -- whole metres
+			{ p = { rtr_median_side_extend = 3, rtr_approach = 2 }, lo = -3 }, -- the approach read as its 30m minimum
+		}) do
+			local p = with(c.p, { rtr_median_entry = entry })
+			local tag = string.format("entry %d ext %s approach %s", entry, tostring(c.p.rtr_median_side_extend), tostring(c.p.rtr_approach))
+			local spec = medianGeo.spec(medianCap, p)
+			local lay = medianGeo.layout(spec, p)
+			near(lay.x0, c.lo, 1e-9, tag .. ": layout x0")
+			assert(-lay.x0 <= spec.approach + 1e-9, tag .. ": within the approach")
+			local r = median.updateFn(medianCap, p)
+			local _, sides, ground = splitSides(r)
+			local E = medianGeo.ENTRIES[entry]
+			for _, ySign in ipairs({ -1, 1 }) do
+				local lo, hi, ends = sideRun(sides, ySign)
+				near(lo, c.lo, 1e-9, tag .. ": near end, side " .. ySign)
+				near(hi, lay.g.lidB, 1e-9, tag .. ": far end with the lid, side " .. ySign)
+				assert(ends.lo.free and ends.hi.free, tag .. ": both ends free, side " .. ySign)
+				assert(not ends.lo.snap and not ends.hi.snap, tag .. ": not joined to the approach, side " .. ySign)
+				-- level ground: one straight edge, its template, at Y, z 0
+				local e = assert(sideAt(sides, ySign), tag)
+				eq(#sides, 2, tag .. ": one edge each side")
+				eq(e.params.type, E.side.right, tag .. ": same template")
+				for _, n in ipairs(e.edges) do
+					near(n[1][2], ySign * lay.y, 1e-9, tag .. ": at Y")
+					eq(n[1][3], 0, tag .. ": same height")
+					eq(n[2][2], 0, tag .. ": straight")
+					eq(n[2][3], 0, tag .. ": level")
+					near(math.abs(n[2][1]), hi - lo, 1e-9, tag .. ": tangent as long as the edge")
+				end
+				-- the ground held under it from its near end, beside the
+				-- approach from the approach walls' coping line
+				local gx0 = math.huge
+				for _, f in ipairs(ground.faces) do
+					if (f[1][2] + f[3][2]) * ySign > 0 then
+						local xa, xb = math.huge, -math.huge
+						local ya, yb = math.huge, -math.huge
+						for _, v in ipairs(f) do
+							xa, xb = math.min(xa, v[1]), math.max(xb, v[1])
+							ya, yb = math.min(ya, math.abs(v[2])), math.max(yb, math.abs(v[2]))
+							eq(v[3], 0, tag .. ": ground at the street's height")
+						end
+						gx0 = math.min(gx0, xa)
+						if xb <= 1e-9 then
+							near(ya, lay.g.approachWall.copingOut, 1e-9, tag .. ": from the approach's coping line")
+							near(yb, lay.y + lay.side.width * 0.5 + medianGeo.GROUND_PAD, 1e-9, tag .. ": to the pad")
+							assert(xb - xa <= medianGeo.PIECE + 1e-9, tag .. ": in pieces")
+						end
+					end
+				end
+				near(gx0, c.lo, 1e-9, tag .. ": ground from the near end, side " .. ySign)
+			end
+			cases = cases + 1
+		end
+	end
+	eq(cases, 3 * 14, "cases")
+end)
+
+test("median: the extension changes only the side streets and their ground: the body (walls, coping, lid, terrain, approach) is as with 0", function()
+	for _, base in ipairs(bodyCases) do
+		for _, wall in ipairs({ 1, 2 }) do
+			for _, entry in ipairs({ 2, 6 }) do
+				local p = with(base, { rtr_wall = wall, rtr_median_entry = entry })
+				local b0 = splitSides(median.updateFn(medianCap, with(p, { rtr_median_side_extend = 0 })))
+				for _, ext in ipairs({ 3, 20, 50 }) do
+					local b = splitSides(median.updateFn(medianCap, with(p, { rtr_median_side_extend = ext })))
+					local ok, why = sameValue(b, b0, "ext " .. ext)
+					assert(ok, why)
+				end
+			end
+		end
+	end
+end)
+
+test("median: with the extension, the run from the trench start on is split and laid as with 0, sloped and downhill too", function()
+	for _, slope in ipairs({ {}, { rtr_ground_along = 6, rtr_ground_across = -4 }, { rtr_ground_along = -12, rtr_ground_across = 5 },
+		{ rtr_ground_along = -20, rtr_ground_across = -20 }, { rtr_ground_along = 20, rtr_ground_across = 20 } }) do
+		for _, entry in ipairs({ 2, 6 }) do
+			local p = with(slope, { rtr_median_entry = entry })
+			local _, s0 = splitSides(median.updateFn(medianCap, with(p, { rtr_median_side_extend = 0 })))
+			for _, ext in ipairs({ 3, 12, 30 }) do
+				local tag = string.format("along %s across %s entry %d ext %d", tostring(slope.rtr_ground_along), tostring(slope.rtr_ground_across), entry, ext)
+				local q = with(p, { rtr_median_side_extend = ext })
+				local spec = medianGeo.spec(medianCap, q)
+				local g = medianGeo.layout(spec, q).g
+				local _, s = splitSides(median.updateFn(medianCap, q))
+				for _, ySign in ipairs({ -1, 1 }) do
+					local lo = sideRun(s, ySign)
+					near(lo, -ext, 1e-9, tag .. ": near end, side " .. ySign)
+					local function pieces(list)
+						local t = {}
+						for _, e in ipairs(list) do
+							if (e.edges[1][1][2] > 0) == (ySign > 0) then t[#t + 1] = e end
+						end
+						return t
+					end
+					local p0, p1 = pieces(s0), pieces(s)
+					if #p0 == 1 then
+						-- straight: one edge, on the plane from -ext on
+						eq(#p1, 1, tag .. ": still one edge")
+						local a, b = p1[1].edges[1], p1[1].edges[2]
+						local y = a[1][2]
+						for _, n in ipairs({ a, b }) do
+							near(n[1][3], g.ground(n[1][1], y), 1e-9, tag .. ": on the plane")
+						end
+						near(a[2][3] / a[2][1], b[2][3] / b[2][1], 1e-12, tag .. ": one straight line")
+					else
+						-- following the banks: the pieces past the trench
+						-- start as with 0, the extension's own in front
+						local after, before = {}, 0
+						for _, e in ipairs(p1) do
+							local xa = math.min(e.edges[1][1][1], e.edges[2][1][1])
+							local xb = math.max(e.edges[1][1][1], e.edges[2][1][1])
+							assert(xb - xa <= medianGeo.PIECE + 1e-9, tag .. ": piece length")
+							if xa >= -1e-9 then after[#after + 1] = e
+							else
+								assert(xb <= 1e-9, tag .. ": a node at the trench start")
+								before = before + 1
+								for _, n in ipairs(e.edges) do
+									assert(n[1][3] >= g.ground(n[1][1], n[1][2]) - 1e-9, tag .. ": never under the plane")
+								end
+							end
+						end
+						eq(before, math.ceil(ext / medianGeo.PIECE), tag .. ": extension pieces")
+						local ok, why = sameValue(after, p0, tag)
+						assert(ok, why)
+					end
+				end
+			end
+		end
+	end
+end)
+
+test("median: placed, with and without the extension's param: no side streets, their ground from the extension's near end; narrowed, no strip beside the approach", function()
+	for _, c in ipairs({
+		{ p = { rtr_placed = 1, rtr_placed_street = 8, rtr_street = 8 }, lo = -3 },                         -- placed before the param: 3m
+		{ p = { rtr_placed = 1, rtr_placed_street = 8, rtr_street = 8, rtr_median_side_extend = 0 }, lo = 0 },
+		{ p = { rtr_placed = 1, rtr_placed_street = 8, rtr_street = 8, rtr_median_side_extend = 10 }, lo = -10 },
+		{ p = { rtr_placed = 1, rtr_placed_street = 2, rtr_street = 8 }, lo = -3, narrowed = true },
+		{ p = { rtr_placed = 1, rtr_placed_street = 2, rtr_street = 8, rtr_median_side_extend = 20, rtr_ground_along = 6, rtr_ground_across = -8 }, lo = -20, narrowed = true },
+		{ p = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 1, rtr_median_side_extend = 7, rtr_median_entry = 6 }, lo = -7, narrowed = true },
+	}) do
+		local tag = string.format("placed %d -> %d ext %s", c.p.rtr_placed_street, c.p.rtr_street, tostring(c.p.rtr_median_side_extend))
+		local spec = medianGeo.spec(medianCap, copy(c.p))
+		eq(spec.laid ~= nil, c.narrowed == true, tag .. ": laid")
+		local r, lay = medianGeo.build(spec, copy(c.p))
+		local _, sides, ground = splitSides(r)
+		eq(#sides, 0, tag .. ": the side streets are the world's")
+		near(lay.x0, c.lo, 1e-9, tag .. ": x0")
+		for _, ySign in ipairs({ -1, 1 }) do
+			local gx0, before = math.huge, 0
+			for _, f in ipairs(ground.faces) do
+				if (f[1][2] + f[3][2]) * ySign > 0 then
+					local xa, xb, ya = math.huge, -math.huge, math.huge
+					for _, v in ipairs(f) do
+						xa, xb = math.min(xa, v[1]), math.max(xb, v[1])
+						ya = math.min(ya, math.abs(v[2]))
+					end
+					gx0 = math.min(gx0, xa)
+					if xb <= 1e-9 then
+						before = before + 1
+						near(ya, lay.g.approachWall.copingOut, 1e-9, tag .. ": beside the approach from its coping line")
+					end
+				end
+			end
+			near(gx0, c.lo, 1e-9, tag .. ": ground from the near end, side " .. ySign)
+			-- one face per piece: no strip of its own beside the approach
+			-- street, which stays as laid
+			eq(before >= (c.lo < 0 and 1 or 0), true, tag .. ": faces in front")
+			if c.narrowed and c.lo < 0 and not c.p.rtr_ground_along then
+				eq(before, math.ceil(-c.lo / medianGeo.PIECE), tag .. ": one face per piece in front, side " .. ySign)
+			end
+		end
 	end
 end)
 
@@ -5815,7 +6027,7 @@ do
 		for _, C in ipairs(LENGTHS) do
 			for ci, base in ipairs({ {}, { rtr_ground_along = 6, rtr_ground_across = -4 }, { rtr_ground_along = -12, rtr_ground_across = 5, constructOpt56 = 60 },
 				{ rtr_median_entry = 6, rtr_wall = 2 }, { rtr_ground_along = -20, rtr_ground_across = -20 } }) do
-				local p = with(base, { rtr_cover_length = C })
+				local p = with(base, { rtr_cover_length = C, rtr_median_side_extend = 0 })
 				local tag = string.format("cover %d case %d", C, ci)
 				local r = median.updateFn(medianCap, p)
 				local lay = medianGeo.layout(medianGeo.spec(medianCap, p), p)
@@ -7629,6 +7841,9 @@ local function gapCases(bases)
 			for _, slope in ipairs(GAP_SLOPES) do
 				local p = with(base, slope)
 				p.rtr_wall = wall
+				-- (side streets from the trench start, as at bcd04df; the
+				-- extension in front has tests of its own)
+				p.rtr_median_side_extend = 0
 				t[#t + 1] = p
 			end
 		end
