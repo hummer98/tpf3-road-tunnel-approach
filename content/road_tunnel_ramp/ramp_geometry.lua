@@ -611,7 +611,8 @@ end
 -- segments (wallSegLen) and the cover's pieces (COVER_PIECE), so its
 -- concrete shows at their scale, and short enough that the foot's
 -- dip on the cross slope, |gy| per metre along a piece, stays within
--- maxDip.
+-- maxDip. (A safeguard: the menu's cross slopes, 20% at most, dip a 4m
+-- piece 0.8m, under either frame's maxDip of 2m and more.)
 function M.panelAcross(width, gy, maxDip)
 	local n = math.max(1, math.ceil(width / 4 - 1e-9))
 	if maxDip > 0 then n = math.max(n, math.ceil(math.abs(gy) * width / maxDip - 1e-9)) end

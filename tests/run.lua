@@ -5705,8 +5705,9 @@ do
 		-- 600 (ours, f42d780, not a limit known of the game); 4m pieces
 		-- and 6m stacks keep the panel's concrete at the walls' scale, and
 		-- even unstacked in 8m pieces it would be over 600 here. 36m is
-		-- not offered (the menu's longest is 24m, the test below, which
-		-- keeps 600)
+		-- not offered (lidLengthOf reads above 24m as 18m), so 700 bounds
+		-- only the 1.0.0 shape these frozen tests build; the menu's longest,
+		-- 24m, keeps 600 (the test below)
 		eq(n(script.updateFn(defaultCap(), cases[#cases])), 670, "the widest, tallest ramp")
 		assert(most <= 700, "at most " .. most .. " models")
 		if os.getenv("RTR_PRINT_COUNTS") then
