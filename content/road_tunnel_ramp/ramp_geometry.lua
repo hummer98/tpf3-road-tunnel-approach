@@ -214,7 +214,7 @@ M.LID_BEHIND = 6
 -- could not be placed with any grade or curve (2026-12-12), and so did
 -- tf3ctl build --dry-run --engine-check on flat open ground at
 -- (2400,2400), angle 0, every other setting initial [measured 2026-12-12,
--- build 40456]: 4m and 5m were refused whole (no colliding object, no Lua
+-- build 40460]: 4m and 5m were refused whole (no colliding object, no Lua
 -- error in the log, toAddData empty, errorState.critical, "cannot be
 -- built"), 6m, 10m and 20m were buildable. Why the game refuses them is
 -- not known (that it refuses a street that short is a guess). So the

@@ -6972,7 +6972,7 @@ test("approach min: the initial 20m (and every option, and the median's 30-50m) 
 end)
 
 -- 4m, 1.2.3's lower end, did not crash but could not be built with any
--- grade or curve, nor could 5m; 6m could [measured 2026-12-12, build 40456,
+-- grade or curve, nor could 5m; 6m could [measured 2026-12-12, build 40460,
 -- tf3ctl build --dry-run --engine-check on flat open ground].
 test("approach min: 6m, the shortest measured to build: the slider starts at 6m, 20m initially, and 2m, 4m and 5m build 6m", function()
 	eq(rampGeo.APPROACH_MIN, 6, "APPROACH_MIN")
