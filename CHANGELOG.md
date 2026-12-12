@@ -59,6 +59,13 @@ The first public release is 1.0.0 (`revision` 10000).
   settings window's slider; a remembered Auto stays Auto); the Max grade
   starts on Normal.
 
+### Fixed
+- **Approach length starts at 6 m**: a 4 m approach (the slider's first
+  option since 1.2.3) could not be built with any grade or curve, and
+  neither could 5 m; 6 m and longer can. The slider now goes from 6 m to
+  50 m in 2 m steps, 20 m initially as before, and a shorter value (the
+  menu's remembered setting) builds a 6 m approach.
+
 ## [1.4.1] - 2026-12-11
 
 ### Fixed

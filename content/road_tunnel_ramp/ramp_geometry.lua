@@ -208,16 +208,24 @@ M.LID_BEHIND = 6
 -- it cannot be built); 10m and 20m snapped to the street's end and only
 -- lacked money. A 2m approach elsewhere (open ground, the middle or near
 -- the end of a long street, once each) and through tf3ctl's proposal did
--- not crash. The cause is in the base game; the menu starts at 4, the
--- shortest length measured not to crash there, so short ramps stay
--- possible. 4 was measured at that one spot only: if a 4m approach
--- crashes anywhere, raise this by one step (2m). Keep it even and at
+-- not crash. The cause is in the base game; 1.2.3 started the menu at 4,
+-- the shortest length measured not to crash there. But 4 was only "does
+-- not crash", not "can be built": the user found that a 4m approach
+-- could not be placed with any grade or curve (2026-12-12), and so did
+-- tf3ctl build --dry-run --engine-check on flat open ground at
+-- (2400,2400), angle 0, every other setting initial [measured 2026-12-12,
+-- build 40456]: 4m and 5m were refused whole (no colliding object, no Lua
+-- error in the log, toAddData empty, errorState.critical, "cannot be
+-- built"), 6m, 10m and 20m were buildable. Why the game refuses them is
+-- not known (that it refuses a street that short is a guess). So the
+-- menu starts at 6, the shortest length measured to build; a slider
+-- option that can never be placed only misleads. Keep it even and at
 -- most 20, so the 2m slider still has the initial 20m. A value below it
 -- (a ramp placed with 1.2.2, or the menu's remembered setting: a slider
 -- with numbers keeps the raw value, not its position [source: gui
 -- construction.tl clampParamValue, getNewValidIndices]) is built at this
 -- length.
-M.APPROACH_MIN, M.APPROACH_MAX, M.APPROACH_DEFAULT = 4, 50, 20
+M.APPROACH_MIN, M.APPROACH_MAX, M.APPROACH_DEFAULT = 6, 50, 20
 -- The tunnel stub past the descent's foot (rtr_runout, x = L .. L + runout
 -- at z = -D), where the player joins their own tunnel. It was a fixed 30m
 -- up to 1.3.2; the user asked for it to be set too (2026-12-10: 「地下トンネル

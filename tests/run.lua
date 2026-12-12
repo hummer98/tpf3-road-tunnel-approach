@@ -6861,7 +6861,8 @@ end
 ------------------------------------------------------------------------
 -- The approach's lower end (ramp_geometry.lua APPROACH_MIN, 2026-12-05):
 -- 1.2.2 offered 2m, and a 60m ramp with a 2m approach crashed the game on
--- placing, joined to a short street's side as a T (4m did not, 2026-12-05).
+-- placing, joined to a short street's side as a T (4m did not, 2026-12-05),
+-- and 4m and 5m could not be built anywhere (6m could, 2026-12-12).
 -- The slider starts there, and the script
 -- builds no shorter approach from any value (1.2.2's 2-8m, the menu's
 -- remembered setting, junk, a number that is no option). Read from the
@@ -6969,33 +6970,41 @@ test("approach min: the initial 20m (and every option, and the median's 30-50m) 
 	end
 end)
 
-test("approach min: 4m, the shortest measured not to crash: the slider starts at 4m, 20m initially, and 1.2.2's 2m builds 4m", function()
-	eq(rampGeo.APPROACH_MIN, 4, "APPROACH_MIN")
+-- 4m, 1.2.3's lower end, did not crash but could not be built with any
+-- grade or curve, nor could 5m; 6m could [measured 2026-12-12, build 40456,
+-- tf3ctl build --dry-run --engine-check on flat open ground].
+test("approach min: 6m, the shortest measured to build: the slider starts at 6m, 20m initially, and 2m, 4m and 5m build 6m", function()
+	eq(rampGeo.APPROACH_MIN, 6, "APPROACH_MIN")
 	local app
 	for _, prm in ipairs(loadData("/content/road_tunnel_ramp/ramp.con.lua").params) do
 		if prm.key == "rtr_approach" then app = prm end
 	end
-	eq(app.numbers[1], 4, "first option")
-	eq(app.values[1], "4m", "first label")
-	eq(#app.numbers, 24, "4, 6, ... 50m")
-	eq(app.defaultIndex, 9, "defaultIndex")
+	eq(app.numbers[1], 6, "first option")
+	eq(app.values[1], "6m", "first label")
+	eq(#app.numbers, 23, "6, 8, ... 50m")
+	eq(app.defaultIndex, 8, "defaultIndex")
 	eq(app.numbers[app.defaultIndex], 20, "20m initially")
 	eq(app.values[app.defaultIndex], "20m", "20m label")
+	for _, n in ipairs(app.numbers) do assert(n ~= 4 and n ~= 5, "no unbuildable option " .. n) end
 	local cap = defaultCap()
-	-- the crashing placement's parameters (60m ramp, 2m approach) and the initial ones
-	for _, extra in ipairs({ { constructOpt56 = 60 }, {} }) do
-		local p = with(defaultParams(extra), { rtr_approach = 2 })
-		eq(rampGeo.spec(cap, p).approach, 4, "spec 2m")
-		local r = script.updateFn(cap, p)
-		local eds = firstApproachEdges(r)
-		assert(#eds >= 1, "an approach edge")
-		near(eds[1][1][1][1], -4, 1e-9, "approach starts 4m before the descent")
-		near(eds[1][2][1][1], 0, 1e-9, "and ends at the descent")
-		near(r.snapPoint.transf[13], -4, 1e-9, "snap point")
-		near(grade.groundSamples(p)[1][1], -4, 1e-9, "ground samples start")
+	-- 1.2.2's 2m, 1.2.3's 4m (both remembered by the menu) and the refused 5m,
+	-- with the 60m ramp of the 2026-12-05 crash and the initial parameters
+	for _, raw in ipairs({ 2, 4, 5 }) do
+		for _, extra in ipairs({ { constructOpt56 = 60 }, {} }) do
+			local p = with(defaultParams(extra), { rtr_approach = raw })
+			local tag = raw .. "m"
+			eq(rampGeo.spec(cap, p).approach, 6, tag .. ": spec")
+			local r = script.updateFn(cap, p)
+			local eds = firstApproachEdges(r)
+			assert(#eds >= 1, tag .. ": an approach edge")
+			near(eds[1][1][1][1], -6, 1e-9, tag .. ": approach starts 6m before the descent")
+			near(eds[1][2][1][1], 0, 1e-9, tag .. ": and ends at the descent")
+			near(r.snapPoint.transf[13], -6, 1e-9, tag .. ": snap point")
+			near(grade.groundSamples(p)[1][1], -6, 1e-9, tag .. ": ground samples start")
+		end
 	end
-	eq(rampGeo.spec(cap, { rtr_approach = 4 }).approach, 4, "4m stays 4m")
-	eq(rampGeo.spec(cap, { rtr_approach = 3 }).approach, 4, "3m -> 4m")
+	eq(rampGeo.spec(cap, { rtr_approach = 6 }).approach, 6, "6m stays 6m")
+	eq(rampGeo.spec(cap, { rtr_approach = 7 }).approach, 7, "7m (no option) is not raised")
 end)
 
 test("approach min: grade.lua without require or ug_require loads, keeps 1.2.2's 2-50m and makes no global", function()

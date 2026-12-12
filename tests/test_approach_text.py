@@ -29,6 +29,8 @@ class ApproachTextTest(unittest.TestCase):
     def test_above_the_crashing_2m(self):
         lo, hi, default = approach_range()
         self.assertGreater(lo, 2)
+        # 1.2.3's 4m (and 5m) could not be built anywhere; 6m could (2026-12-12)
+        self.assertGreaterEqual(lo, 6)
         self.assertEqual(lo % 2, 0)  # the slider's 2m steps reach the initial 20m
         self.assertLessEqual(lo, default)
         self.assertEqual((default, hi), (20, 50))
@@ -46,7 +48,7 @@ class ApproachTextTest(unittest.TestCase):
         for text in (readme, modio):
             for line in text.splitlines():
                 if "pproach length" in line or "手前の道路の長さ" in line:
-                    self.assertNotRegex(line, r"(?<!\d)2\s*[–〜-]\s*50 m", line)
+                    self.assertNotRegex(line, r"(?<!\d)[24]\s*[–〜-]\s*50 m", line)
 
 
 if __name__ == "__main__":

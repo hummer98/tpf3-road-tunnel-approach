@@ -92,7 +92,7 @@ Start a new game with this mod.
 | Street type | One-Lane Highway (one-way, 9 m), Small Country Road (14 m), Small Street (16 m), Two-Lane Highway (one-way, 18 m), Medium Country Road (22 m), Medium Street (24 m), Large Street (32 m), Two lanes, motor vehicles only (no sidewalk, 8 m) | Small Street |
 | Max grade | 10% (very gentle), 15% (gentle), 20% (normal), 28% (steep), Shortest (very steep): in the bottom bar, stepped with O / P. The target for the steepest grade of the descent; with Ramp length on Auto it sets the length | 20% |
 | Ramp length | 40–100 m in 2 m steps, or Auto (the last option): in the settings window only. A chosen length is used as is (the grade line then shows how steep it is); Auto picks the shortest length whose steepest grade stays at or under the Max grade for the depth (the grade line under the build cursor shows it, for example "(Auto: 136m)"), never shorter than the game accepts for the street type and depth, and at most 400 m | Auto |
-| Approach length | 4–50 m in 2 m steps: flat street before the descent, from the snap point | 20 m |
+| Approach length | 6–50 m in 2 m steps: flat street before the descent, from the snap point | 20 m |
 | Tunnel stub length | 10–100 m in 10 m steps: the underground tunnel past the foot of the descent, where your own tunnel connects. In the construction menu only; ramps placed with 1.3 or earlier keep 30 m | 30 m |
 | Underground depth | 13–25 m in 1 m steps (13 m keeps earth above the tunnel roof): in the bottom bar | 16 m |
 | Parallel streets | Single, Double, Triple (2 m between carriageways) | Single |
@@ -476,7 +476,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 道路種類 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線高速道路（一方通行・18 m）、田舎道（中）（22 m）、街道（中）（24 m）、街道（大）（32 m）、2車線 車専用（歩道なし・8 m） | 街道（小） |
 | 最大勾配 | 10%（非常にゆるい）・15%（ゆるい）・20%（ふつう）・28%（急）・最短（非常に急）。下のバーにあり、O／P で切り替えます。下り坂のいちばん急な所の勾配の目標で、ランプの長さが自動のとき、長さがこれで決まります | 20% |
 | ランプの長さ | 40〜100 m、2 m 刻み、自動（いちばん最後の選択肢）。設定ウィンドウだけにあります。長さを選ぶとそのまま使われます（勾配の行に、その長さでの急さが出ます）。自動では、深さに対して、いちばん急な所が最大勾配以下になる最短の長さになります（配置カーソルの下の勾配の行に「（自動: 136m）」のように出ます）。道路種類と深さに対してゲームが受け付ける長さより短くはならず、最長 400 m です | 自動 |
-| 手前の道路の長さ | 4〜50 m、2 m 刻み。下り始めるまでの平らな道路（接続点から） | 20 m |
+| 手前の道路の長さ | 6〜50 m、2 m 刻み。下り始めるまでの平らな道路（接続点から） | 20 m |
 | 地下トンネル長 | 10〜100 m、10 m 刻み。降下の終わりから先の地下トンネル。ここに自分のトンネルを接続します。建設メニューだけで設定します。1.3 以前に設置したランプは 30 m のまま | 30 m |
 | 地下深度 | 13〜25 m、1 m 刻み（13 m あればトンネルの天井の上に土が残ります）。下のバーにあります | 16 m |
 | 並列車道数 | 1本・2本・3本（車道の間は 2 m） | 1本 |
