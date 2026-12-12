@@ -6862,7 +6862,8 @@ end
 -- The approach's lower end (ramp_geometry.lua APPROACH_MIN, 2026-12-05):
 -- 1.2.2 offered 2m, and a 60m ramp with a 2m approach crashed the game on
 -- placing, joined to a short street's side as a T (4m did not, 2026-12-05),
--- and 4m and 5m could not be built anywhere (6m could, 2026-12-12).
+-- and 4m and 5m could not be built (refused with any grade or curve, and on
+-- flat open ground; 6m could, 2026-12-12).
 -- The slider starts there, and the script
 -- builds no shorter approach from any value (1.2.2's 2-8m, the menu's
 -- remembered setting, junk, a number that is no option). Read from the
