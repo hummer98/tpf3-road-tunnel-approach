@@ -57,7 +57,8 @@ The first public release is 1.0.0 (`revision` 10000).
   value changes nothing; **Confirm** rebuilds the ramp, with its price on
   the button: what the game itself charges for the rebuild, worked out
   before it is sent, and charged once (a tram, catenary or tunnel change
-  can cost nothing). A refused rebuild shows the game's reason,
+  can cost nothing; if the price has changed by the click, the new one is
+  shown first and the next click confirms it). A refused rebuild shows the game's reason,
   charges nothing and keeps the ramp and the picked values; a centre
   street that would reach the side streets cannot be confirmed. A street
   change the game would refuse (one that does not fit the width of the

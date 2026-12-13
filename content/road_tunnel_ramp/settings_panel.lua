@@ -42,7 +42,9 @@ local STREETS = {
 -- can work it out (rta150v e2e, 2026-12-13: the button said $8,300, the
 -- game took 12,234 for 3->5 and 14,364 for 6->7; the user: 「A: ボタンに、
 -- ゲームが取る額を出す」). The formula is left for a build that cannot
--- estimate, where the panel books the whole of it itself.
+-- estimate: the panel books what the game did not take of it (M.toBook),
+-- so the player pays the larger of the two; where the game still charges
+-- the replace (40460 does), that can be above the button.
 M.FEE_SHARE = 0.1
 -- When the old price cannot be worked out (params the model cannot read).
 M.FEE_FALLBACK = 5000
@@ -461,7 +463,7 @@ end
 -- script (content/rtr_menu_memory.script.lua) mirrors it.
 ------------------------------------------------------------------------
 
-local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "formulaTotal", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year", "collisions", "messages" }
+local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "shown", "formulaTotal", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year", "collisions", "messages" }
 local GUARDS = { send = true, collision = true, unbuildable = true, unknown = true }
 local SOURCES = { none = true, engine = true, formula = true }
 
