@@ -83,7 +83,7 @@ The first public release is 1.0.0 (`revision` 10000).
   ramp only) and Traffic direction. The settings window starts with the
   street and its tram track, as in the placed ramp's settings panel, then
   the fine adjustments (the Median's Side street extension right after the
-  Approach length). No setting, value or initial setting changed.
+  Approach length).
 - **O / P now step the Max grade, not the length**: P makes the ramp
   steeper (so shorter with Auto), where in 1.4 it made it longer.
 - **Slope curvature removed**: new ramps always have the Normal shape;

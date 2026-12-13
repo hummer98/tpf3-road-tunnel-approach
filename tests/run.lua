@@ -8262,7 +8262,7 @@ test("menu layout: each con's bottom bar and settings window hold their keys in 
 	end
 end)
 
-test("menu layout: the two ramps split the keys they share the same way, in the same order", function()
+test("menu layout (MENU_LAYOUT table; checked against the cons below): the two ramps split the keys they share the same way, in the same order", function()
 	local ramp, med = MENU_LAYOUT["ramp.con.lua"], MENU_LAYOUT["median.con.lua"]
 	eq(sharedKeys(med.toolbar), sharedKeys(ramp.toolbar), "bottom bar")
 	eq(sharedKeys(med.window), sharedKeys(ramp.window), "settings window")
@@ -8273,7 +8273,7 @@ test("menu layout: the two ramps split the keys they share the same way, in the 
 	assert(not med.toolbar:find(medianGeo.SIDE_EXTEND_KEY, 1, true), "side extension not in the bottom bar")
 end)
 
-test("menu layout: the placed ramp's panel keys head the settings window, as in the panel, and stay fixed after placing", function()
+test("menu layout (MENU_LAYOUT table; checked against the cons below): the placed ramp's panel keys head the settings window, as in the panel, and stay fixed after placing", function()
 	local panel = require "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua"
 	for rel, want in pairs(MENU_LAYOUT) do
 		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
