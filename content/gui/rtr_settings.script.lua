@@ -124,6 +124,33 @@ local function newEntityOf(cmdData)
 	return nil
 end
 
+-- The engine's reading of the replace before it is sent: the same
+-- remove-and-add the e2e evaluated (rta150r, 2026-12-13, tools/sp_eval_tpl.lua:
+-- its answers matched every real send). Returns panel.readCheck's table,
+-- or nil and why when the game cannot evaluate it (a missing function on
+-- another build, an error): then the confirm is sent as before.
+local function precheck(entityId, con, newParams)
+	local ok, pd = pcall(function()
+		local util = api.engine.util.proposal
+		if util == nil or util.makeProposalData == nil then return nil end
+		local SP = api.type.SimpleProposal
+		if SP == nil or SP.ConstructionEntity == nil then return nil end
+		local ce = SP.ConstructionEntity.new()
+		ce.fileName = con.fileName
+		ce.params = newParams
+		ce.transf = con.transf
+		ce.name = "rtr_settings_check"
+		ce.playerEntity = api.engine.util.getPlayer()
+		local sp = SP.new()
+		sp.constructionsToAdd = { ce }
+		sp.constructionsToRemove = { entityId }
+		return util.makeProposalData(sp, api.type.Context.new())
+	end)
+	if not ok then return nil, tostring(pd) end
+	if pd == nil then return nil, "not available" end
+	return panel.readCheck(pd)
+end
+
 local function row(label, control)
 	return builtin.BoxLayout{
 		orientation = builtin.type.Orientation.Horizontal,
@@ -198,6 +225,10 @@ local function recipe(a, b)
 		-- A pick back to the built value is no change.
 		if ev.current[key] == number then d[key] = nil end
 		draftState:set(d)
+		-- A confirm stopped before sending put the draft back; its line
+		-- goes with the next pick, which may well be one that builds.
+		local l = lastState:old()
+		if type(l) == "table" and panel.blocks(l.guard) then lastState:set(nil) end
 		record({ entity = t.entity, kind = t.kind, current = ev.current, draft = d, last = lastState:old() })
 	end
 
@@ -214,7 +245,7 @@ local function recipe(a, b)
 		warning = refusalText(ev.refused)
 	elseif next(ev.changed) ~= nil and not ev.money then
 		warning = text("Not Enough Money", "Not Enough Money") -- the vanilla key (ja 資金不足)
-	elseif type(last) == "table" and last.ok == false and next(ev.changed) ~= nil then
+	elseif type(last) == "table" and last.ok == false and (next(ev.changed) ~= nil or panel.blocks(last.guard)) then
 		warning = last.reason
 	end
 	if warning and warning ~= "" then
@@ -256,7 +287,32 @@ local function recipe(a, b)
 				local con = api.engine.getComponent(entityId, api.type.ComponentType.CONSTRUCTION)
 				-- The built params with only the changed keys overwritten,
 				-- as the base settings list does (construction.tl).
-				local proposal = api.engine.util.proposal.createProposalReplaceConstruction(entityId, panel.paramsFor(con.params, e.changed))
+				local newParams = panel.paramsFor(con.params, e.changed)
+				-- A replace the game would refuse is not sent: the street
+				-- goes back to the built one and the card says to rebuild.
+				local check, checkErr = precheck(entityId, con, newParams)
+				result.guard = panel.verdict(check)
+				if check then
+					result.collisions = check.collisions
+					result.critical = check.critical
+				else
+					result.guardError = checkErr
+				end
+				if panel.blocks(result.guard) then
+					result.ok = false
+					result.booked = 0
+					result.reason = text(panel.GUARD_TEXT[result.guard])
+					local combo = panel.comboText(e.current, e.changed)
+					report("guard:" .. tostring(entityId) .. ":" .. combo, "settings: refused before sending: " .. result.guard
+						.. ", " .. combo .. ", entity " .. tostring(entityId)
+						.. ", collisions " .. tostring(result.collisions) .. ", critical " .. tostring(result.critical))
+					local back = panel.draftAfterGuard(d, e.changed)
+					record({ entity = entityId, kind = now.kind, current = e.current, draft = back, last = result })
+					draftState:set(back)
+					lastState:set(result)
+					return
+				end
+				local proposal = api.engine.util.proposal.createProposalReplaceConstruction(entityId, newParams)
 				if not proposal then error("no proposal") end
 				local context = api.type.Context.new()
 				context.player = api.engine.util.getPlayer()

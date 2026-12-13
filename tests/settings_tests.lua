@@ -309,7 +309,7 @@ local MEDIAN_FILE = "road_tunnel_ramp/median.con"
 -- callback.
 local function loadPanel(w)
 	panel.resetRecord()
-	local h = { sent = {}, books = {}, proposals = {}, logs = {}, saved = {} }
+	local h = { sent = {}, books = {}, proposals = {}, logs = {}, saved = {}, evals = {} }
 	local states, hook = {}, 0
 	local function useState(init)
 		hook = hook + 1
@@ -396,6 +396,18 @@ local function loadPanel(w)
 		debugPrint = function(m) h.logs[#h.logs + 1] = m end,
 		api = api,
 	}, { __index = _G })
+	-- w.evaluate(sp): the engine's makeProposalData (absent: a build
+	-- without it, as the stubs above had before the pre-check)
+	if w.evaluate then
+		api.engine.util.proposal.makeProposalData = function(sp, ctx)
+			h.evals[#h.evals + 1] = sp
+			return w.evaluate(sp)
+		end
+		api.type.SimpleProposal = {
+			new = function() return {} end,
+			ConstructionEntity = { new = function() return {} end },
+		}
+	end
 	local chunk = assert(loadfile(root .. "/content/gui/rtr_settings.script.lua"))
 	setfenv(chunk, env)
 	-- the panel module's gameStore reads the global api: the env's
@@ -639,4 +651,157 @@ test("panel script: not enough money and a refused choice turn the button off wi
 	tree = h2.render()
 	eq(button(tree).meta.enabled, false); eq(warning(tree), "rtr_settings_refused_side_streets")
 	h2.restore()
+end)
+
+------------------------------------------------------------------------
+-- The pre-check of a confirm (2026-12-13; the user: 「理由を出して「これは
+-- できないので置き直して」と案内で逃げてもいいので」). The shapes of the
+-- engine's answers are the rta150r e2e's (tools/sp_eval_tpl.lua).
+------------------------------------------------------------------------
+local function pdOf(critical, partners)
+	local list = {}
+	for i = 1, partners or 0 do list[i] = { entity = 11235 } end
+	return { errorState = { critical = critical, messages = {} }, collisionInfo = { collisionEntities = list }, costs = 0 }
+end
+
+test("pre-check: the engine's answer read into collisions and critical; unreadable is nil and why", function()
+	local c = panel.readCheck(pdOf(false, 24))
+	eq(c.collisions, 24); eq(c.critical, false)
+	c = panel.readCheck(pdOf(true, 0))
+	eq(c.collisions, 0); eq(c.critical, true)
+	c = panel.readCheck({})
+	eq(c.collisions, 0, "no collision info: none"); eq(c.critical, false, "no error state: not critical")
+	c = panel.readCheck({ errorState = {}, collisionInfo = {} })
+	eq(c.collisions, 0, "empty"); eq(c.critical, false)
+	local r, err = panel.readCheck(nil)
+	eq(r, nil); eq(err, "no proposal data")
+	-- userdata that throws on a field
+	local bad = setmetatable({}, { __index = function() error("no such field") end })
+	r, err = panel.readCheck(bad)
+	eq(r, nil); assert(err:find("no such field", 1, true), err)
+end)
+
+test("pre-check: verdict send / collision / unbuildable / unknown", function()
+	eq(panel.verdict(nil), "unknown", "nil")
+	eq(panel.verdict("x"), "unknown", "not a table")
+	eq(panel.verdict({}), "send", "empty: nothing against it")
+	eq(panel.verdict(panel.readCheck(pdOf(false, 0))), "send", "3->5")
+	eq(panel.verdict(panel.readCheck(pdOf(false, 24))), "collision", "3->1: the seam node")
+	eq(panel.verdict(panel.readCheck(pdOf(true, 0))), "unbuildable", "3->7: critical, no partner")
+	eq(panel.verdict({ collisions = 3, critical = true }), "collision", "both: the width is named")
+	eq(panel.verdict(panel.readCheck(nil)), "unknown", "evaluation error")
+	eq(panel.blocks("collision"), true); eq(panel.blocks("unbuildable"), true)
+	eq(panel.blocks("send"), false); eq(panel.blocks("unknown"), false); eq(panel.blocks(nil), false)
+	eq(panel.GUARD_TEXT.collision, "rtr_settings_refused_width")
+	eq(panel.GUARD_TEXT.unbuildable, "rtr_settings_refused_unbuildable")
+end)
+
+test("pre-check: the draft after a stop drops the street, keeps the rest; no street change clears it", function()
+	local d = panel.draftAfterGuard({ rtr_street = 1, rtr_tram = 2 }, { rtr_street = 1, rtr_tram = 2 })
+	eq(d.rtr_street, nil); eq(d.rtr_tram, 2)
+	eq(next(panel.draftAfterGuard({ rtr_tram = 2 }, { rtr_tram = 2 })), nil, "no street: all")
+	eq(next(panel.draftAfterGuard(nil, nil)), nil, "nil")
+	eq(next(panel.draftAfterGuard(nil, { rtr_street = 1 })), nil, "nil draft")
+	eq(panel.comboText({ rtr_street = 3, rtr_tram = 1 }, { rtr_tram = 2, rtr_street = 1 }), "rtr_street 3->1, rtr_tram 1->2", "panel order")
+	eq(panel.comboText(nil, nil), "")
+end)
+
+test("pre-check: the read port keeps the verdict, the partners, critical and the error", function()
+	local r = panel.plainRecord({ entity = 1, kind = "ramp", last = { ok = false, guard = "collision", collisions = 24, critical = false, guardError = "e" } })
+	eq(r.last.guard, "collision"); eq(r.last.collisions, 24); eq(r.last.critical, false); eq(r.last.guardError, "e")
+	r = panel.plainRecord({ last = { guard = "other", critical = "yes" } })
+	eq(r.last.guard, nil, "not a verdict"); eq(r.last.critical, nil, "not a boolean")
+end)
+
+-- One placed town-small ramp (rtr_street 3); pick street `to` and confirm.
+local function guardCase(evaluate, to, extra)
+	local p = defaultParams({ rtr_placed = 1, rtr_street = 3 })
+	local h = loadPanel({ params = p, year = 1980, balance = 1e9, evaluate = evaluate })
+	find(h.render(), "ComboBox")[1].onValueChange(to)
+	if extra then extra(h) end
+	button(h.render()).onClick()
+	return h
+end
+
+for _, case in ipairs({
+	{ name = "collision (3->1)", pd = pdOf(false, 24), to = 1, guard = "collision", line = "rtr_settings_refused_width" },
+	{ name = "critical (3->7)", pd = pdOf(true, 0), to = 7, guard = "unbuildable", line = "rtr_settings_refused_unbuildable" },
+}) do
+	test("panel script: a replace the engine would refuse, " .. case.name .. ", is not sent; the street goes back and the card says why", function()
+		local h = guardCase(function() return case.pd end, case.to)
+		eq(#h.evals, 1, "evaluated once")
+		local sp = h.evals[1]
+		eq(sp.constructionsToRemove[1], 100, "the ramp removed")
+		eq(sp.constructionsToAdd[1].fileName, RAMP_FILE)
+		eq(sp.constructionsToAdd[1].params.rtr_street, case.to, "with the street picked")
+		eq(sp.constructionsToAdd[1].params.rtr_placed, 1, "the mark kept")
+		eq(#h.sent, 0, "nothing sent"); eq(#h.proposals, 0, "no replace made"); eq(#h.books, 0, "nothing charged")
+		local tree = h.render()
+		eq(find(tree, "ComboBox")[1].value, 3, "the built street again")
+		eq(warning(tree), case.line, "the line")
+		eq(button(tree).meta.enabled, false, "nothing to confirm")
+		local rec = h.saved[panel.SAVE_KEY]
+		eq(rec.last.ok, false); eq(rec.last.guard, case.guard); eq(rec.last.booked, 0)
+		eq(rec.last.changed.rtr_street, case.to, "what was refused")
+		eq(rec.last.reason, case.line)
+		eq(next(rec.draft), nil, "the draft back")
+		eq(#h.logs, 1, "one line")
+		assert(h.logs[1]:find("refused before sending: " .. case.guard .. ", rtr_street 3->" .. case.to .. ", entity 100", 1, true), h.logs[1])
+		-- the next pick drops the line
+		toggles(tree)[1].onValueChange(2)
+		tree = h.render()
+		eq(warning(tree), nil, "gone with the next pick")
+		eq(button(tree).meta.enabled, true)
+		h.restore()
+	end)
+end
+
+test("panel script: a refused street with a tram pick keeps the tram pick", function()
+	local h = guardCase(function() return pdOf(false, 12) end, 1, function(h)
+		toggles(h.render())[1].onValueChange(2)
+	end)
+	eq(#h.sent, 0)
+	local tree = h.render()
+	eq(find(tree, "ComboBox")[1].value, 3, "the street back")
+	eq(h.saved[panel.SAVE_KEY].draft.rtr_tram, 2, "the tram pick stays")
+	eq(warning(tree), "rtr_settings_refused_width", "the line stays with a change left")
+	h.restore()
+end)
+
+test("panel script: a replace the engine accepts is sent as before, with the verdict in the read port", function()
+	local h = guardCase(function() return pdOf(false, 0) end, 5)
+	eq(#h.evals, 1); eq(#h.sent, 1, "sent"); eq(h.proposals[1].params.rtr_street, 5)
+	eq(#h.logs, 0, "no line")
+	h.finish(1, true, { resultProposalData = { costs = 0 }, resultEntities = { 101 }, proposal = {} })
+	local last = h.saved[panel.SAVE_KEY].last
+	eq(last.ok, true); eq(last.guard, "send"); eq(last.collisions, 0); eq(last.critical, false)
+	h.restore()
+end)
+
+test("panel script: an evaluation that fails or is missing sends as before", function()
+	-- it throws
+	local h = guardCase(function() error("engine says no") end, 1)
+	eq(#h.sent, 1, "sent")
+	eq(#h.logs, 0, "no line")
+	h.finish(1, false, { resultProposalData = { errorState = { messages = { "Collision" } } } })
+	local last = h.saved[panel.SAVE_KEY].last
+	eq(last.guard, "unknown"); assert(last.guardError:find("engine says no", 1, true), last.guardError)
+	eq(warning(h.render()), "Collision", "the engine's own reason as before")
+	h.restore()
+	-- it gives nothing
+	local h2 = guardCase(function() return nil end, 1)
+	eq(#h2.sent, 1); eq(h2.saved[panel.SAVE_KEY].last, nil, "no answer yet")
+	h2.finish(1, true, {})
+	eq(h2.saved[panel.SAVE_KEY].last.guard, "unknown"); eq(h2.saved[panel.SAVE_KEY].last.guardError, "not available")
+	h2.restore()
+	-- an answer whose fields throw (userdata of another build)
+	local h3 = guardCase(function() return setmetatable({}, { __index = function() error("no field") end }) end, 1)
+	eq(#h3.sent, 1, "sent")
+	h3.restore()
+	-- no makeProposalData at all (the stubs without evaluate): sent, no evaluation
+	local h4 = guardCase(nil, 1)
+	eq(#h4.sent, 1); eq(#h4.evals, 0)
+	h4.finish(1, true, {})
+	eq(h4.saved[panel.SAVE_KEY].last.guard, "unknown")
+	h4.restore()
 end)

@@ -213,12 +213,89 @@ function M.evaluate(kind, p, year, draft, balance)
 end
 
 ------------------------------------------------------------------------
+-- The engine's verdict before a confirm is sent (the user, 2026-12-13:
+-- 「まぁ一度設置したランプの太さ変更はQoLに近いので、最悪できないパターンが
+-- あっても許容します。理由を出して「これはできないので置き直して」と案内で
+-- 逃げてもいいので。」). Some street changes of a placed ramp are refused by
+-- the game (rta150r e2e, 2026-12-13: a collision with the seam node, or a
+-- critical error with no collision partner), and the refusal was hard to
+-- read. The script evaluates the replace with makeProposalData without
+-- sending it (the same answers as the real sends in that e2e) and, when it
+-- would be refused, sends nothing and shows one of these lines instead.
+------------------------------------------------------------------------
+
+-- The verdicts that stop the confirm, and their lines.
+M.GUARD_TEXT = {
+	collision = "rtr_settings_refused_width",
+	unbuildable = "rtr_settings_refused_unbuildable",
+}
+
+-- What the verdict needs from a ProposalData (userdata in the game):
+-- { collisions = n, critical = bool }, or nil and the error when it cannot
+-- be read (then the confirm is sent as before).
+function M.readCheck(pd)
+	if pd == nil then return nil, "no proposal data" end
+	local ok, r = pcall(function()
+		local out = { collisions = 0, critical = false }
+		local es = pd.errorState
+		if es ~= nil then out.critical = es.critical == true end
+		local info = pd.collisionInfo
+		local list = info ~= nil and info.collisionEntities or nil
+		if list ~= nil then out.collisions = #list end
+		return out
+	end)
+	if ok then return r end
+	return nil, tostring(r)
+end
+
+-- "send", "collision", "unbuildable" or "unknown" (no check: sent as
+-- before, so a game without the evaluation keeps the old behaviour). A
+-- collision is named first: in the e2e the critical refusals had no
+-- partner, and a collision says what to change (the width).
+function M.verdict(check)
+	if type(check) ~= "table" then return "unknown" end
+	if (tonumber(check.collisions) or 0) > 0 then return "collision" end
+	if check.critical == true then return "unbuildable" end
+	return "send"
+end
+
+function M.blocks(verdict)
+	return M.GUARD_TEXT[verdict] ~= nil
+end
+
+-- The draft after a stopped confirm: the street picked goes back to the
+-- built one (the panel shows what is built again), the other picks stay.
+-- With no street change the whole draft goes, as nothing else is known to
+-- be the cause.
+function M.draftAfterGuard(draft, changed)
+	if type(changed) == "table" and changed.rtr_street ~= nil then
+		local out = M.copyParams(draft)
+		out.rtr_street = nil
+		return out
+	end
+	return {}
+end
+
+-- "rtr_street 3->1, rtr_tram 1->2": the changed keys in panel order, for
+-- the log line.
+function M.comboText(current, changed)
+	local out = {}
+	current = type(current) == "table" and current or {}
+	if type(changed) ~= "table" then return "" end
+	for _, k in ipairs(M.KEYS) do
+		if changed[k] ~= nil then out[#out + 1] = k .. " " .. tostring(current[k]) .. "->" .. tostring(changed[k]) end
+	end
+	return table.concat(out, ", ")
+end
+
+------------------------------------------------------------------------
 -- Read port (the shape of ground_auto.lua's): the panel writes the GUI
 -- save data when its target, draft or last confirm changes; the guiUpdate
 -- script (content/rtr_menu_memory.script.lua) mirrors it.
 ------------------------------------------------------------------------
 
-local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year" }
+local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year", "collisions" }
+local GUARDS = { send = true, collision = true, unbuildable = true, unknown = true }
 
 local function plainNumbers(t)
 	local out = {}
@@ -245,6 +322,9 @@ function M.plainRecord(r)
 		l.ok = r.last.ok == true
 		if type(r.last.reason) == "string" then l.reason = r.last.reason:sub(1, 300) end
 		l.changed = plainNumbers(r.last.changed)
+		if GUARDS[r.last.guard] then l.guard = r.last.guard end
+		if type(r.last.critical) == "boolean" then l.critical = r.last.critical end
+		if type(r.last.guardError) == "string" then l.guardError = r.last.guardError:sub(1, 300) end
 		out.last = l
 	end
 	return out

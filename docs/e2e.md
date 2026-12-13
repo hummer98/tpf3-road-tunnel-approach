@@ -450,11 +450,13 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 | `last.booked` | MOD が記帳した額（二重に取らないよう、ゲームが取った分を引いた残り） |
 | `last.entity` / `last.newEntity` | 確定した建設物と、建て直し後の `resultEntities[1]` |
 | `last.year` / `last.changed` | 確定の年と、変えた鍵 |
+| `last.guard` / `last.collisions` / `last.critical` / `last.guardError` | 送る前の評価（`makeProposalData`）の判定: `send` 送った、`collision` 衝突の相手あり（`collisions` 件）で送らなかった、`unbuildable` `errorState.critical` で送らなかった、`unknown` 評価できず今までどおり送った（理由が `guardError`。口の無い版・例外） |
 | `error` | セーブデータが読めなかったとき、その文 |
 
 ログ（`[road_tunnel_ramp] settings: …`、それぞれ 1 回だけ）: `read port could not start`（guiUpdate 側）、
 `reading the construction failed`、`booking the charge failed`、`the rebuild could not be sent`、
 `after the rebuild`、`writing the save data failed`、`the panel's plugin recipe was not registered`。
+送る前の評価で断ったときは `settings: refused before sending: <collision|unbuildable>, rtr_street 3->1, entity <id>, collisions <n>, critical <bool>` を、建設物と組み合わせごとに 1 回。
 
 ### e2e の項目（ゲームでは未確認【推測】）
 
@@ -467,6 +469,7 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 7. コンクリートのトンネルで、坑口が天蓋の下に収まり、地下トンネルの先に自分のトンネルをつなげる（高さは岩と同じ 10.55 m で計算している）。
 8. 建て直しで entity id が変わったとき、開いたままのカードが動くか（閉じる・空になる・新しい id を読む）。`mirror.entity` と `last.newEntity` を記録する。
 9. お金が足りないと「資金不足」の行が出てボタンが押せない。お金が無限（urbangames_no_costs）では記帳しない。
+10. 送る前の評価で断る（rta150r の表の組み合わせ。印のランプ）: 町・小の 3→1（衝突）・3→7（建設不可）、町・大の 7→3（建設不可）で、確定しても何も送られない（ランプの entity id と残高が変わらない）、道路種類の欄が元に戻る、カードに案内の行が出る（`frame`）、`last.guard` が `collision` / `unbuildable`、ログに `refused before sending` の行。通る組み合わせ（3→5、6→7）は今までどおり建て直し、`last.guard = send`。
 
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 

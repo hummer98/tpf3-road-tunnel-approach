@@ -58,7 +58,11 @@ The first public release is 1.0.0 (`revision` 10000).
   the button: a rebuild fee of 10% of the ramp's price, the share the game
   charges to bulldoze it (these settings do not change the ramp's price). A refused rebuild shows the game's reason,
   charges nothing and keeps the ramp and the picked values; a centre
-  street that would reach the side streets cannot be confirmed.
+  street that would reach the side streets cannot be confirmed. A street
+  change the game would refuse (one that does not fit the width of the
+  connected street, or a combination the game does not accept) is not
+  sent: the street goes back to the built one and the panel says to remove
+  the approach and build it again.
 - **Tunnel type**: Rock tunnel (initial setting, as before) or Concrete
   tunnel, from 1970 as in the base game, in the settings panel only (the
   build menu cannot hide a choice before its year). Only the tunnel's look
