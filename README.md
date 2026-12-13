@@ -87,23 +87,25 @@ Start a new game with this mod.
 
 ## Settings (in the build menu)
 
+In the order of the build menu. Max grade, Underground depth, Parallel streets and Traffic direction are in the bar at the bottom left of the screen, the rest in the settings window.
+
 | Setting | Values | Default |
 |---|---|---|
-| Street type | One-Lane Highway (one-way, 9 m), Small Country Road (14 m), Small Street (16 m), Two-Lane Highway (one-way, 18 m), Medium Country Road (22 m), Medium Street (24 m), Large Street (32 m), Two lanes, motor vehicles only (no sidewalk, 8 m) | Small Street |
-| Max grade | 10% (very gentle), 15% (gentle), 20% (normal), 28% (steep), Shortest (very steep): in the bottom bar, stepped with O / P. The target for the steepest grade of the descent; with Ramp length on Auto it sets the length | 20% |
-| Ramp length | 40–100 m in 2 m steps, or Auto (the last option): in the settings window only. A chosen length is used as is (the grade line then shows how steep it is); Auto picks the shortest length whose steepest grade stays at or under the Max grade for the depth (the grade line under the build cursor shows it, for example "(Auto: 136m)"), never shorter than the game accepts for the street type and depth, and at most 400 m | Auto |
-| Approach length | 6–50 m in 2 m steps: flat street before the descent, from the snap point | 20 m |
-| Tunnel stub length | 10–100 m in 10 m steps: the underground tunnel past the foot of the descent, where your own tunnel connects. In the construction menu only; ramps placed with 1.3 or earlier keep 30 m | 30 m |
-| Underground depth | 13–25 m in 1 m steps (13 m keeps earth above the tunnel roof): in the bottom bar | 16 m |
+| Max grade | 10% (very gentle), 15% (gentle), 20% (normal), 28% (steep), Shortest (very steep), stepped with O / P. The target for the steepest grade of the descent; with Ramp length on Auto it sets the length | 20% |
+| Underground depth | 13–25 m in 1 m steps (13 m keeps earth above the tunnel roof) | 16 m |
 | Parallel streets | Single, Double, Triple (2 m between carriageways) | Single |
-| Retaining wall | 1.5m / 3.4m, each side from the street edge to the outer edge of the wall top. 1.5m: right against the street edge, a 1.0 m wall and a 0.5 m top band, with a parapet 1.1 m over the ground (the street's own sidewalk or shoulder is the margin beside its lanes). 3.4m: a wider wall, 0.4 m clear, a 1.2 m wall and a coping reaching 1.8 m past it. Along the descent the wall is thicker by the sidewalk taken off (for example 3.5 m instead of 1.0 m beside a Small Street), its outer edge where it was. The portal cover is as wide as the walls | 1.5m |
-| Portal cover length | 12–24 m in 1 m steps: the whole length of the portal cover, which always starts 6 m in front of the portal; 18 m reaches 12 m past the portal; even the shortest covers the top of the game's tunnel portal | 18 m (see the mod setting below) |
 | Traffic direction | Into tunnel / Out of tunnel: one-way highways only; picks which way traffic flows on the street that snaps | Into tunnel |
-| Traffic side | Right-hand / Left-hand: set it to your game's driving side; only matters for parallel one-way highways | Right-hand |
+| Street type | One-Lane Highway (one-way, 9 m), Small Country Road (14 m), Small Street (16 m), Two-Lane Highway (one-way, 18 m), Medium Country Road (22 m), Medium Street (24 m), Large Street (32 m), Two lanes, motor vehicles only (no sidewalk, 8 m) | Small Street |
 | Tram track | None / Both / Right / Left: a tram track on the flat approach, the descent and the tunnel stub, on the same lane all the way. Both: the outer lane of each direction, as the base game's tram streets have it (on a one-way highway: its outer lane). Right / Left: only the lane on that side, facing the tunnel (on a one-way highway, facing the way its traffic runs); which lane that is follows Traffic side. On a street with sidewalks the game lays the flat approach's track in both directions' outer lanes, so right after the build the mod lays the approach again with the track on the chosen side only (it is an ordinary street once built). If the game refuses that, the approach keeps both, and the other side's track can be taken off with the street tool | None |
 | Catenary | Yes / No: the overhead wire over the tram track; without it only trams that need no wire can run. No effect without a track | Yes |
 | Ground slope along | −20% to +20% in 1% steps, or Auto (the last option): rise of the ground toward the tunnel (negative = it falls toward the tunnel). Auto takes the slope of the ground where the ramp is placed, in 0.1% steps (0% where it cannot be read) | Auto |
 | Ground slope across | −20% to +20% in 1% steps, or Auto (the last option): rise of the ground to the right when facing the tunnel (negative = the left side is higher). Auto as above | Auto |
+| Ramp length | 40–100 m in 2 m steps, or Auto (the last option). A chosen length is used as is (the grade line then shows how steep it is); Auto picks the shortest length whose steepest grade stays at or under the Max grade for the depth (the grade line under the build cursor shows it, for example "(Auto: 136m)"), never shorter than the game accepts for the street type and depth, and at most 400 m | Auto |
+| Approach length | 6–50 m in 2 m steps: flat street before the descent, from the snap point | 20 m |
+| Tunnel stub length | 10–100 m in 10 m steps: the underground tunnel past the foot of the descent, where your own tunnel connects. In the construction menu only; ramps placed with 1.3 or earlier keep 30 m | 30 m |
+| Portal cover length | 12–24 m in 1 m steps: the whole length of the portal cover, which always starts 6 m in front of the portal; 18 m reaches 12 m past the portal; even the shortest covers the top of the game's tunnel portal | 18 m (see the mod setting below) |
+| Retaining wall | 1.5m / 3.4m, each side from the street edge to the outer edge of the wall top. 1.5m: right against the street edge, a 1.0 m wall and a 0.5 m top band, with a parapet 1.1 m over the ground (the street's own sidewalk or shoulder is the margin beside its lanes). 3.4m: a wider wall, 0.4 m clear, a 1.2 m wall and a coping reaching 1.8 m past it. Along the descent the wall is thicker by the sidewalk taken off (for example 3.5 m instead of 1.0 m beside a Small Street), its outer edge where it was. The portal cover is as wide as the walls | 1.5m |
+| Traffic side | Right-hand / Left-hand: set it to your game's driving side; only matters for parallel one-way highways | Right-hand |
 
 Street type, Tram track, Catenary and the tunnel type can be changed
 after placement, in the **Approach settings** panel of the placed ramp's
@@ -301,24 +303,26 @@ coping's outer edge + half the side street):
 | Country Road (14 m) | 11.75 m | 13.65 m | 14.25 m | 16.15 m |
 | Small Street (16 m) | 12.75 m | 14.65 m | 15.25 m | 17.15 m |
 
+In the order of the build menu. Max grade, Underground depth and Traffic direction are in the bar at the bottom left of the screen, the rest in the settings window.
+
 | Setting | Values | Initial setting |
 |---|---|---|
-| Entry street | 2 (Small Street, 16 m) / 4 (Medium Street, 24 m) / 6 (Large Street, 32 m) | 4 |
-| Centre street | One-lane highway (one-way, 9 m), Country Road (small, 14 m), Small Street (16 m), two lanes for motor vehicles only (8 m) | Motor vehicles only |
-| Retaining wall | 1.5m / 3.4m, as on the full-width ramp | 1.5m |
-| Portal cover length | 12–24 m in 1 m steps, as on the full-width ramp (from 6 m in front of the portal); the side streets end with it | 18 m |
-| Max grade | 10% (very gentle) to Shortest (very steep), in the bottom bar, as on the full-width ramp | 20% |
-| Ramp length | 40–100 m in 2 m steps, or Auto, in the settings window, as on the full-width ramp (for the centre street) | Auto |
-| Approach length | 30–50 m in 2 m steps, from the snap point to the descent's start | 30 m |
-| Side street extension | 0–50 m in 1 m steps: how far the side streets run on beside the approach, in front of the descent's start; never past the snap point | 3 m |
-| Tunnel stub length | 10–100 m in 10 m steps, as on the full-width ramp | 30 m |
+| Max grade | 10% (very gentle) to Shortest (very steep), as on the full-width ramp | 20% |
 | Underground depth | 13–25 m in 1 m steps | 16 m |
 | Traffic direction | Into tunnel / Out of tunnel; the highway centre only | Into tunnel |
-| Traffic side | Right-hand / Left-hand: set it to your game's driving side; it sets which way each side street runs, so the sidewalk is on the outside | Right-hand |
+| Entry street | 2 (Small Street, 16 m) / 4 (Medium Street, 24 m) / 6 (Large Street, 32 m) | 4 |
+| Centre street | One-lane highway (one-way, 9 m), Country Road (small, 14 m), Small Street (16 m), two lanes for motor vehicles only (8 m) | Motor vehicles only |
 | Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp. The side streets get none from this setting; lay it on them after placement with the Tram Track Tool | None |
 | Catenary | Yes / No, as on the full-width ramp | Yes |
 | Ground slope along | −20% to +20% in 1% steps, or Auto | Auto |
 | Ground slope across | −20% to +20% in 1% steps, or Auto | Auto |
+| Ramp length | 40–100 m in 2 m steps, or Auto, as on the full-width ramp (for the centre street) | Auto |
+| Approach length | 30–50 m in 2 m steps, from the snap point to the descent's start | 30 m |
+| Side street extension | 0–50 m in 1 m steps: how far the side streets run on beside the approach, in front of the descent's start; never past the snap point | 3 m |
+| Tunnel stub length | 10–100 m in 10 m steps, as on the full-width ramp | 30 m |
+| Portal cover length | 12–24 m in 1 m steps, as on the full-width ramp (from 6 m in front of the portal); the side streets end with it | 18 m |
+| Retaining wall | 1.5m / 3.4m, as on the full-width ramp | 1.5m |
+| Traffic side | Right-hand / Left-hand: set it to your game's driving side; it sets which way each side street runs, so the sidewalk is on the outside | Right-hand |
 
 Tram track, Catenary, Centre street and the tunnel type can be changed after placement in the settings panel,
 as on the full-width ramp. The Centre street can be changed to any street
@@ -490,23 +494,25 @@ revision is what lets `stage.py` accept the update. The tests fail when
 
 ### 設定（建設メニュー）
 
+建設メニューの順に並べています。最大勾配・地下深度・並列車道数・進行方向は画面の左下のバーに、ほかは設定ウィンドウにあります。
+
 | 設定 | 値 | 初期設定 |
 |---|---|---|
-| 道路種類 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線高速道路（一方通行・18 m）、田舎道（中）（22 m）、街道（中）（24 m）、街道（大）（32 m）、2車線 車専用（歩道なし・8 m） | 街道（小） |
-| 最大勾配 | 10%（非常にゆるい）・15%（ゆるい）・20%（ふつう）・28%（急）・最短（非常に急）。下のバーにあり、O／P で切り替えます。下り坂のいちばん急な所の勾配の目標で、ランプの長さが自動のとき、長さがこれで決まります | 20% |
-| ランプの長さ | 40〜100 m、2 m 刻み、自動（いちばん最後の選択肢）。設定ウィンドウだけにあります。長さを選ぶとそのまま使われます（勾配の行に、その長さでの急さが出ます）。自動では、深さに対して、いちばん急な所が最大勾配以下になる最短の長さになります（配置カーソルの下の勾配の行に「（自動: 136m）」のように出ます）。道路種類と深さに対してゲームが受け付ける長さより短くはならず、最長 400 m です | 自動 |
-| 手前の道路の長さ | 6〜50 m、2 m 刻み。下り始めるまでの平らな道路（接続点から） | 20 m |
-| 地下トンネル長 | 10〜100 m、10 m 刻み。降下の終わりから先の地下トンネル。ここに自分のトンネルを接続します。建設メニューだけで設定します。1.3 以前に設置したランプは 30 m のまま | 30 m |
-| 地下深度 | 13〜25 m、1 m 刻み（13 m あればトンネルの天井の上に土が残ります）。下のバーにあります | 16 m |
+| 最大勾配 | 10%（非常にゆるい）・15%（ゆるい）・20%（ふつう）・28%（急）・最短（非常に急）。O／P で切り替えます。下り坂のいちばん急な所の勾配の目標で、ランプの長さが自動のとき、長さがこれで決まります | 20% |
+| 地下深度 | 13〜25 m、1 m 刻み（13 m あればトンネルの天井の上に土が残ります） | 16 m |
 | 並列車道数 | 1本・2本・3本（車道の間は 2 m） | 1本 |
-| 擁壁の幅 | 1.5m／3.4m。片側の、道路の縁から擁壁の上の外の縁まで。1.5m：道路の縁にじかに接して厚さ 1.0 m の壁と幅 0.5 m の上の帯、壁の上に地面から 1.1 m の壁高欄（車線の脇の余白は、道路の型の歩道か路肩）。3.4m：幅の広い擁壁で、0.4 m あけて厚さ 1.2 m の壁と、その外へ 1.8 m 張り出す笠石。下り坂の区間では、外した歩道の分だけ壁が厚くなり（たとえば「街道（小）」の脇では 1.0 m でなく 3.5 m）、外の縁は変わりません。ポータル天蓋の幅も擁壁に合わせます | 1.5m |
-| ポータル天蓋の長さ | 12〜24 m、1 m 刻み。ポータル天蓋の全体の長さで、天蓋はいつも坑口の 6 m 手前から始まります。18 m で坑口から 12 m 先まで。いちばん短くしても、ゲームのトンネルの坑口の上の面は天蓋で隠れます | 18 m（下の MOD の設定で変えられます） |
 | 進行方向 | トンネルへ下る／トンネルから上る。一方通行の高速道路だけ。接続する車道の交通の向きを選びます | トンネルへ下る |
-| 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。一方通行の高速道路を並べたときだけ効きます | 右側通行 |
+| 道路種類 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線高速道路（一方通行・18 m）、田舎道（中）（22 m）、街道（中）（24 m）、街道（大）（32 m）、2車線 車専用（歩道なし・8 m） | 街道（小） |
 | トラム線路 | なし／両方／右／左。手前の平らな道路・下り坂・底のトンネルに、同じ車線でトラムの線路を通します。両方：各方向の外側の車線（バニラのトラム線路付きの道路と同じ。一方通行の高速道路では外側の車線）。右・左：トンネルを向いて、その側の車線だけ（一方通行の高速道路では、車の進む向きに見て）。どの車線になるかは「通行区分」で決まります。歩道のある道路では、ゲームが手前の平らな道路の両方向の外側の車線に線路を付けるので、建設の直後に MOD が手前の道路を敷き直し、選んだ側の車線だけに線路を残します（手前の道路は建設後ふつうの道路です）。ゲームが敷き直しを断ったときは両方向に付いたままになり、要らない側の線路は道路のツールで外せます | なし |
 | 架線 | あり／なし。トラムの線路の上の架線。なしでは、架線の要らないトラムだけが走れます。線路がないときは効きません | あり |
 | 地面の縦断勾配 | −20〜+20%、1% 刻み、自動（いちばん最後の選択肢）。トンネルへ向かって上る地面が＋（下る地面は−）。自動では、ランプを設置する位置の地面の勾配を 0.1% 刻みで使います（読めない所では 0%） | 自動 |
 | 地面の横断勾配 | −20〜+20%、1% 刻み、自動（いちばん最後の選択肢）。トンネルを向いて右側が高いと＋（左側が高いと−）。自動は縦断と同じ | 自動 |
+| ランプの長さ | 40〜100 m、2 m 刻み、自動（いちばん最後の選択肢）。長さを選ぶとそのまま使われます（勾配の行に、その長さでの急さが出ます）。自動では、深さに対して、いちばん急な所が最大勾配以下になる最短の長さになります（配置カーソルの下の勾配の行に「（自動: 136m）」のように出ます）。道路種類と深さに対してゲームが受け付ける長さより短くはならず、最長 400 m です | 自動 |
+| 手前の道路の長さ | 6〜50 m、2 m 刻み。下り始めるまでの平らな道路（接続点から） | 20 m |
+| 地下トンネル長 | 10〜100 m、10 m 刻み。降下の終わりから先の地下トンネル。ここに自分のトンネルを接続します。建設メニューだけで設定します。1.3 以前に設置したランプは 30 m のまま | 30 m |
+| ポータル天蓋の長さ | 12〜24 m、1 m 刻み。ポータル天蓋の全体の長さで、天蓋はいつも坑口の 6 m 手前から始まります。18 m で坑口から 12 m 先まで。いちばん短くしても、ゲームのトンネルの坑口の上の面は天蓋で隠れます | 18 m（下の MOD の設定で変えられます） |
+| 擁壁の幅 | 1.5m／3.4m。片側の、道路の縁から擁壁の上の外の縁まで。1.5m：道路の縁にじかに接して厚さ 1.0 m の壁と幅 0.5 m の上の帯、壁の上に地面から 1.1 m の壁高欄（車線の脇の余白は、道路の型の歩道か路肩）。3.4m：幅の広い擁壁で、0.4 m あけて厚さ 1.2 m の壁と、その外へ 1.8 m 張り出す笠石。下り坂の区間では、外した歩道の分だけ壁が厚くなり（たとえば「街道（小）」の脇では 1.0 m でなく 3.5 m）、外の縁は変わりません。ポータル天蓋の幅も擁壁に合わせます | 1.5m |
+| 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。一方通行の高速道路を並べたときだけ効きます | 右側通行 |
 
 道路種類・トラム線路・架線・トンネルの種類は、設置した後でも変えられます。設置したランプ（またはその下の地下トンネル）をクリックし、ウィンドウの **進入路の設定** で選びます。選んだだけでは何も変わらず、**確定** でランプを建て直します。ボタンに出る費用は、建て直しの手数料（ランプの値段の 10%。ゲームが撤去にかける費用と同じ）です。これらの設定でランプの値段は変わりません。ゲームが建て直しを断ったときは、理由を出し、費用はかからず、ランプと選んだ値はそのまま残ります。トンネルの種類は岩のトンネル（初期設定）とコンクリートのトンネルで、コンクリートは 1970 年から選べます（バニラと同じ年）。年で選択肢を隠せないため、建設メニューにはありません。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります。
 
@@ -558,24 +564,26 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 | 田舎道（小）（14 m） | 11.75 m | 13.65 m | 14.25 m | 16.15 m |
 | 街道（小）（16 m） | 12.75 m | 14.65 m | 15.25 m | 17.15 m |
 
+建設メニューの順に並べています。最大勾配・地下深度・進行方向は画面の左下のバーに、ほかは設定ウィンドウにあります。
+
 | 設定 | 値 | 初期設定 |
 |---|---|---|
-| 入口の道 | 2（「街道（小）」16 m）／4（「街道（中）」24 m）／6（「街道（大）」32 m） | 4 |
-| 中央の道 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線 車専用（歩道なし・8 m） | 車専用 |
-| 擁壁の幅 | 1.5m／3.4m（全幅のランプと同じ） | 1.5m |
-| ポータル天蓋の長さ | 12〜24 m、1 m 刻み（全幅のランプと同じ。坑口の 6 m 手前から）。側道も天蓋の端で終わります | 18 m |
-| 最大勾配 | 10%（非常にゆるい）〜最短（非常に急）。下のバーにあります（全幅のランプと同じ） | 20% |
-| ランプの長さ | 40〜100 m、2 m 刻み、自動。設定ウィンドウにあります（全幅のランプと同じ。中央の道路に対して） | 自動 |
-| 手前の道路の長さ | 30〜50 m、2 m 刻み。接続点から下り坂の始まりまで | 30 m |
-| 側道の延長 | 0〜50 m、1 m 刻み。側道を下り坂の始まりより手前に、手前の道路の脇へ延ばす長さ。接続点は越えません | 3 m |
-| 地下トンネル長 | 10〜100 m、10 m 刻み。全幅のランプと同じ | 30 m |
+| 最大勾配 | 10%（非常にゆるい）〜最短（非常に急）（全幅のランプと同じ） | 20% |
 | 地下深度 | 13〜25 m、1 m 刻み | 16 m |
 | 進行方向 | トンネルへ下る／トンネルから上る。中央が高速道路のときだけ | トンネルへ下る |
-| 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。各側道の向きが決まり、歩道が外側になります | 右側通行 |
+| 入口の道 | 2（「街道（小）」16 m）／4（「街道（中）」24 m）／6（「街道（大）」32 m） | 4 |
+| 中央の道 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線 車専用（歩道なし・8 m） | 車専用 |
 | トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道にはこの設定では付きません。設置した後で、トラム線路ツールで敷きます | なし |
 | 架線 | あり／なし（全幅のランプと同じ） | あり |
 | 地面の縦断勾配 | −20〜+20%、1% 刻み、自動 | 自動 |
 | 地面の横断勾配 | −20〜+20%、1% 刻み、自動 | 自動 |
+| ランプの長さ | 40〜100 m、2 m 刻み、自動（全幅のランプと同じ。中央の道路に対して） | 自動 |
+| 手前の道路の長さ | 30〜50 m、2 m 刻み。接続点から下り坂の始まりまで | 30 m |
+| 側道の延長 | 0〜50 m、1 m 刻み。側道を下り坂の始まりより手前に、手前の道路の脇へ延ばす長さ。接続点は越えません | 3 m |
+| 地下トンネル長 | 10〜100 m、10 m 刻み。全幅のランプと同じ | 30 m |
+| ポータル天蓋の長さ | 12〜24 m、1 m 刻み（全幅のランプと同じ。坑口の 6 m 手前から）。側道も天蓋の端で終わります | 18 m |
+| 擁壁の幅 | 1.5m／3.4m（全幅のランプと同じ） | 1.5m |
+| 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。各側道の向きが決まり、歩道が外側になります | 右側通行 |
 
 トラム線路・架線・中央の道・トンネルの種類は、全幅のランプと同じく、設置した後に設定のパネルで変えられます。中央の道は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。狭めたときは、擁壁の脇に空いた地面を笠石の脇から側道の高さまでならし、擁壁・笠石・壁高欄は、手前の道路との継ぎ目から 3 m 奥で始まります。側道にぶつかる道を選んだときは、パネルが理由を出し、確定できません。側道と中央の手前の平らな道路は建設後ふつうの道路なので、変わりません。傾斜地では、手前の道路の脇の擁壁も設置したときの位置のままです。手前の道路の線路の扱いは、全幅のランプと同じです（上を見てください）。
 

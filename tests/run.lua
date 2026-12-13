@@ -2732,11 +2732,14 @@ local bodyCases = {
 	{ rtr_car_only_variant = 3, rtr_ground_along = 3 },
 }
 
-test("median: con offers entry, centre, wall, grade target, length, approach, stub, depth, direction, side, tram, catenary and the slopes, nothing else", function()
+test("median: con offers grade target, depth, direction in the bottom bar, then entry, centre, tram, catenary, slopes, length, approach, side extension, stub, cover, wall, side, nothing else", function()
 	local keys = {}
 	for _, prm in ipairs(medianSpec.params) do keys[#keys + 1] = prm.key end
-	eq(table.concat(keys, " "), "rtr_median_entry rtr_street rtr_wall rtr_cover_length constructOpt56 rtr_ramp_length rtr_approach rtr_median_side_extend rtr_runout constructOpt78 "
-		.. "rtr_direction rtr_side rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across", "menu keys")
+	-- bottom bar first, then the settings window (which is which: the menu
+	-- layout test below)
+	eq(table.concat(keys, " "), "constructOpt56 constructOpt78 rtr_direction "
+		.. "rtr_median_entry rtr_street rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across "
+		.. "rtr_ramp_length rtr_approach rtr_median_side_extend rtr_runout rtr_cover_length rtr_wall rtr_side", "menu keys")
 	local function pick(prm) return prm.numbers[prm.defaultIndex] end
 	eq(table.concat(medianParam.rtr_median_entry.numbers, ","), "2,4,6", "entries")
 	eq(pick(medianParam.rtr_median_entry), 4, "entry 4 initially")
@@ -5803,14 +5806,14 @@ do
 		assert(g.lidB - g.portalX >= 2 - 1e-9, "at least 2m past the portal")
 	end)
 
-	test("cover length: both menus offer rtr_cover_length LID_MIN-24m in 1m steps after the wall, 18m initially", function()
+	test("cover length: both menus offer rtr_cover_length LID_MIN-24m in 1m steps just before the wall, 18m initially", function()
 		for _, spec in ipairs({ rampSpec, medianSpec }) do
 			local keys, prm = {}, nil
 			for i, q in ipairs(spec.params) do
 				keys[#keys + 1] = q.key
 				if q.key == "rtr_cover_length" then
 					prm = q
-					eq(spec.params[i - 1].key, "rtr_wall", "right after the wall")
+					eq(spec.params[i + 1].key, "rtr_wall", "right before the wall")
 				end
 			end
 			assert(prm, "rtr_cover_length in " .. table.concat(keys, " "))
@@ -8198,8 +8201,8 @@ test("keys: length and depth sit in the bottom bar and step over their own numbe
 				-- the same list the slider shows, not a copy that could drift
 				eq(prm.stepValueScript.params.numbers, prm.numbers, rel .. " " .. prm.key .. " step numbers")
 			else
-				-- the rest stay in the settings window
-				eq(prm.location, nil, rel .. " " .. prm.key .. " location")
+				-- no construction key steps the others, wherever they sit
+				-- (the menu layout test below checks which window)
 				eq(prm.stepValueScript, nil, rel .. " " .. prm.key .. " stepValueScript")
 			end
 		end
@@ -8207,6 +8210,150 @@ test("keys: length and depth sit in the bottom bar and step over their own numbe
 	-- the reference points at a function the file exports
 	local fn = STEP_REF:match("@(.+)$")
 	eq(type(stepScript[fn]), "function", "exported " .. fn)
+end)
+
+-- The menu's layout (the user, 2026-12-13: the split tried in
+-- ui-toolbar-trial, put on 1.5.0 for both ramps): the bottom bar holds
+-- what is tried over and over while placing (grade target, depth, parallel
+-- streets, traffic direction), the settings window the street and its
+-- track first, then the fine adjustments, the median's side street
+-- extension among them, right after the approach it runs beside.
+local MENU_LAYOUT = {
+	["ramp.con.lua"] = {
+		toolbar = "constructOpt56 constructOpt78 rtr_count rtr_direction",
+		window = "rtr_street rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across "
+			.. "rtr_ramp_length rtr_approach rtr_runout rtr_cover_length rtr_wall rtr_side",
+	},
+	["median.con.lua"] = {
+		toolbar = "constructOpt56 constructOpt78 rtr_direction",
+		window = "rtr_median_entry rtr_street rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across "
+			.. "rtr_ramp_length rtr_approach rtr_median_side_extend rtr_runout rtr_cover_length rtr_wall rtr_side",
+	},
+}
+
+-- Drops the keys only one con has (the ramp's parallel streets, the
+-- median's entry and side extension), so the two lists can be compared.
+local function sharedKeys(list)
+	local out = {}
+	for k in list:gmatch("%S+") do
+		if k ~= "rtr_count" and k ~= "rtr_median_entry" and k ~= "rtr_median_side_extend" then out[#out + 1] = k end
+	end
+	return table.concat(out, " ")
+end
+
+test("menu layout: each con's bottom bar and settings window hold their keys in order; only the direction is Vertical", function()
+	for rel, want in pairs(MENU_LAYOUT) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		local toolbar, window, all = {}, {}, {}
+		for _, prm in ipairs(spec.params) do
+			assert(prm.location == nil or prm.location == "Toolbar", rel .. " " .. prm.key .. " location " .. tostring(prm.location))
+			local list = prm.location == "Toolbar" and toolbar or window
+			list[#list + 1] = prm.key
+			all[#all + 1] = prm.key
+			-- Vertical: the long direction name above its buttons in the
+			-- 314 px bottom bar; the rest keep the game's own layout
+			eq(prm.displayMode, prm.key == "rtr_direction" and "Vertical" or nil, rel .. " " .. prm.key .. " displayMode")
+		end
+		eq(table.concat(toolbar, " "), want.toolbar, rel .. " bottom bar")
+		eq(table.concat(window, " "), want.window, rel .. " settings window")
+		-- the bottom bar's params come first in the file too, so the file
+		-- reads in the order the player meets them
+		eq(table.concat(all, " "), want.toolbar .. " " .. want.window, rel .. " file order")
+	end
+end)
+
+test("menu layout (MENU_LAYOUT table; checked against the cons below): the two ramps split the keys they share the same way, in the same order", function()
+	local ramp, med = MENU_LAYOUT["ramp.con.lua"], MENU_LAYOUT["median.con.lua"]
+	eq(sharedKeys(med.toolbar), sharedKeys(ramp.toolbar), "bottom bar")
+	eq(sharedKeys(med.window), sharedKeys(ramp.window), "settings window")
+	-- the median's side street extension: in the settings window, right
+	-- after the approach it runs beside
+	local ext = med.window:match("rtr_approach (%S+)")
+	eq(ext, medianGeo.SIDE_EXTEND_KEY, "side extension after the approach")
+	assert(not med.toolbar:find(medianGeo.SIDE_EXTEND_KEY, 1, true), "side extension not in the bottom bar")
+end)
+
+test("menu layout (MENU_LAYOUT table; checked against the cons below): the placed ramp's panel keys head the settings window, as in the panel, and stay fixed after placing", function()
+	local panel = require "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua"
+	for rel, want in pairs(MENU_LAYOUT) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		local byKey = {}
+		for _, prm in ipairs(spec.params) do byKey[prm.key] = prm end
+		-- the panel's keys that are con params (the tunnel is not one: the
+		-- panel builds it, settings_panel.lua), in the panel's order
+		local keys = {}
+		for _, k in ipairs(panel.KEYS) do
+			if byKey[k] then
+				keys[#keys + 1] = k
+				eq(byKey[k].location, nil, rel .. " " .. k .. " in the settings window")
+				-- the panel changes them, not the game's own window
+				eq(byKey[k].postConstructionModifiable, nil, rel .. " " .. k .. " modifiable")
+			end
+		end
+		assert(#keys >= 3, rel .. " panel keys " .. #keys)
+		local head = want.window:gsub("^rtr_median_entry ", "")
+		eq(head:sub(1, #table.concat(keys, " ")), table.concat(keys, " "), rel .. " settings window starts with the panel's keys")
+	end
+end)
+
+test("menu layout: every param keeps 1.5.0's options, initial setting and modifiability, so saves read as before", function()
+	-- per key: option count, defaultIndex, first and last number,
+	-- postConstructionModifiable, as 1.5.0 (188126e) had them; a save holds
+	-- values by key, so only these, not the order, decide how it reads.
+	-- The cover's range follows ramp_geometry.lua (LID_*; test_cover_range.py
+	-- moves LID_MIN), so it is read from there, as the cover test does.
+	local lidPrint = { rampGeo.LID_MAX - rampGeo.LID_MIN + 1, rampGeo.LID_DEFAULT - rampGeo.LID_MIN + 1, rampGeo.LID_MIN, rampGeo.LID_MAX, false }
+	local shared = {
+		rtr_street = { 8, 3, 1, 8, false },
+		constructOpt56 = { 5, 3, 1, 5, false },
+		rtr_ramp_length = { 32, 32, 40, 0, false },
+		rtr_runout = { 10, 3, 10, 100, false },
+		constructOpt78 = { 13, 4, 13, 25, false },
+		rtr_wall = { 2, 1, 1, 2, false },
+		rtr_cover_length = lidPrint,
+		rtr_direction = { 2, 1, 1, 2, false },
+		rtr_side = { 2, 1, 1, 2, false },
+		rtr_tram = { 4, 1, 1, 4, false },
+		rtr_tram_wire = { 2, 1, 1, 2, false },
+		rtr_ground_along = { 42, 42, -20, 1000, false },
+		rtr_ground_across = { 42, 42, -20, 1000, false },
+	}
+	local function with(extra)
+		local t = {}
+		for k, v in pairs(shared) do t[k] = v end
+		for k, v in pairs(extra) do t[k] = v end
+		return t
+	end
+	local before = {
+		["ramp.con.lua"] = with({
+			rtr_approach = { 23, 8, 6, 50, false },
+			rtr_count = { 3, 1, 1, 3, false },
+		}),
+		["median.con.lua"] = with({
+			rtr_median_entry = { 3, 2, 2, 6, false },
+			rtr_street = { 4, 4, 1, 8, false },
+			rtr_approach = { 11, 1, 30, 50, false },
+			rtr_median_side_extend = { 51, 4, 0, 50, false },
+		}),
+	}
+	for rel, want in pairs(before) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		local seen = 0
+		for _, prm in ipairs(spec.params) do
+			local w = want[prm.key]
+			assert(w, rel .. " new key " .. prm.key)
+			seen = seen + 1
+			eq(#prm.numbers, w[1], rel .. " " .. prm.key .. " options")
+			eq(prm.defaultIndex, w[2], rel .. " " .. prm.key .. " initial index")
+			eq(prm.numbers[1], w[3], rel .. " " .. prm.key .. " first number")
+			eq(prm.numbers[#prm.numbers], w[4], rel .. " " .. prm.key .. " last number")
+			eq(prm.postConstructionModifiable == true, w[5], rel .. " " .. prm.key .. " modifiable after placing")
+			eq(#prm.values, #prm.numbers, rel .. " " .. prm.key .. " a label per number")
+		end
+		local n = 0
+		for _ in pairs(want) do n = n + 1 end
+		eq(seen, n, rel .. " no key dropped")
+	end
 end)
 
 test("keys: the step goes one option either way and stops at the ends (no wrap)", function()
@@ -8892,8 +9039,8 @@ local function fakeWindow(defs, opts)
 end
 local LENGTHS = { 20, 30, 40, 50, 60, 80, 100, 120, 999 }
 -- kind: the construction the windows show, by its marker key ("ramp":
--- rtr_count, "median": rtr_median_entry, "both": the two, for the tests
--- that switch kinds on one pair of windows).
+-- rtr_count, "median": rtr_median_entry, "both": the two, as halfway
+-- through a switch, when neither kind is shown).
 local function rampWindows(kind)
 	kind = kind or "ramp"
 	local defs = {
@@ -8921,6 +9068,72 @@ local function reporter()
 	local lines = {}
 	return function(key, msg) lines[#lines + 1] = key .. ": " .. tostring(msg) end, lines
 end
+
+test("menu memory: with the cons' own layout the marker and saved values are found in the bottom bar too", function()
+	-- windows built from the cons, split by location as the game splits them
+	-- (40460 construction.tl getNewParamIndices): rtr_count, the ramp's
+	-- marker, now sits in the bottom bar
+	for rel, kind in pairs({ ["ramp.con.lua"] = "ramp", ["median.con.lua"] = "median" }) do
+		local spec = loadData("/content/road_tunnel_ramp/" .. rel)
+		local sideDefs, bottomDefs = {}, {}
+		for _, prm in ipairs(spec.params) do
+			local defs = prm.location == "Toolbar" and bottomDefs or sideDefs
+			local n = 0
+			for _ in pairs(defs) do n = n + 1 end
+			defs[prm.key] = { index = n, numbers = prm.numbers, value = prm.numbers[prm.defaultIndex] }
+		end
+		local side, bottom = fakeWindow(sideDefs), fakeWindow(bottomDefs)
+		assert(memory.showsKind({ side, bottom }, kind), rel .. " marker found")
+		memory.reset()
+		local saved = { constructOpt56 = 5, rtr_direction = 2, constructOpt78 = 20, rtr_wall = 2 }
+		if kind == "ramp" then saved.rtr_count = 3 else saved.rtr_median_side_extend = 12 end
+		local st = memStore({ token = "t-" .. kind, v = memory.VERSION, [kind] = saved })
+		eq(memory.onAction(kind, { side, bottom }, st), "restored", rel)
+		eq(bottom.defs.constructOpt56.value, 5, rel .. " grade target put back in the bottom bar")
+		eq(bottom.defs.rtr_direction.value, 2, rel .. " direction put back in the bottom bar")
+		eq(bottom.defs.constructOpt78.value, 20, rel .. " depth put back")
+		eq(side.defs.rtr_wall.value, 2, rel .. " wall put back in the settings window")
+		if kind == "ramp" then
+			eq(bottom.defs.rtr_count.value, 3, rel .. " count put back in the bottom bar")
+		else
+			eq(side.defs.rtr_median_side_extend.value, 12, rel .. " side extension put back in the settings window")
+		end
+		-- each changeParam went to the window that holds the key, at its index there
+		for _, w in ipairs({ side, bottom }) do
+			for _, c in ipairs(w.calls) do
+				local hit = false
+				for _, d in pairs(w.defs) do if d.index == c[1] then hit = true end end
+				assert(hit, rel .. " window index " .. tostring(c[1]))
+			end
+		end
+	end
+	memory.reset()
+end)
+
+test("menu memory: halfway through a switch (one window rebuilt, both markers there) neither kind is read or written", function()
+	-- median -> ramp: the bottom bar already has the ramp's rtr_count, the
+	-- settings window still the median's keys
+	local side = fakeWindow({
+		rtr_median_entry = { index = 0, numbers = { 2, 4, 6 }, value = 4 },
+		rtr_street = { index = 1, numbers = { 1, 2, 3, 4, 5, 6, 7, 8 }, value = 7 },
+	})
+	local bottom = fakeWindow({
+		constructOpt56 = { index = 0, numbers = { 1, 2, 3, 4, 5 }, value = 3 },
+		rtr_count = { index = 1, numbers = { 1, 2, 3 }, value = 1 },
+	})
+	assert(not memory.showsKind({ side, bottom }, "ramp"), "ramp not yet")
+	assert(not memory.showsKind({ side, bottom }, "median"), "median no longer")
+	memory.reset()
+	local st = memStore({ token = "t-switch", v = memory.VERSION, ramp = { rtr_street = 2 } })
+	eq(memory.onAction("ramp", { side, bottom }, st), "waiting", "waits")
+	eq(st.sets, 0, "nothing recorded")
+	eq(side.defs.rtr_street.value, 7, "the median's street left alone")
+	eq(#side.calls + #bottom.calls, 0, "nothing changed")
+	-- once the settings window is rebuilt too, the ramp is shown
+	side.defs.rtr_median_entry = nil
+	assert(memory.showsKind({ side, bottom }, "ramp"), "ramp after the rebuild")
+	memory.reset()
+end)
 
 test("menu memory: snap goes to the nearest number, the first on a tie; junk gives nil", function()
 	eq(memory.snap({ 13, 14, 15 }, 14.4), 14)
@@ -9232,7 +9445,7 @@ test("menu memory: the GUI hook passes getActionParams' 5th and 8th arguments as
 	setfenv(chunk, env)
 	chunk()
 	env.data().prepare({})
-	local side, bottom = rampWindows("both")
+	local side, bottom = rampWindows("median")
 	-- as construction.tl hands them: refParams:get() (a wrap with getApi)
 	-- and the ref refBottomParams (get():getApi())
 	local sideWrap = { getApi = function() return side end }
@@ -9253,7 +9466,10 @@ test("menu memory: the GUI hook passes getActionParams' 5th and 8th arguments as
 	side.defs.rtr_runout.value = 10
 	cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
 	eq(saved["road_tunnel_ramp.menu"].median.rtr_runout, 90, "other constructions do not touch the memory")
-	-- the ramp: recorded on its own key
+	-- the ramp: the windows now show it (its marker in, the median's out),
+	-- and it is recorded on its own key
+	side.defs.rtr_median_entry = nil
+	side.defs.rtr_count = { index = 3, numbers = { 1, 2, 3 }, value = 1 }
 	holder.action = action("road_tunnel_ramp/ramp.con")
 	cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
 	eq(saved["road_tunnel_ramp.menu"].ramp.rtr_runout, 10)
