@@ -37,9 +37,14 @@ local STREETS = {
 
 -- The fee on top of the price difference: the share of the old price the
 -- game itself charges to bulldoze the construction (ramp_geometry.lua
--- M.build, bulldozeCost = cost * 0.1). A rebuild tears the body down and
--- lays it again, so it costs what tearing it down does, and a change that
--- makes the ramp no dearer (a tram track, the tunnel) is not free.
+-- M.build, bulldozeCost = cost * 0.1). Only the fallback's (M.price): the
+-- button shows what the game itself takes for the replace when the game
+-- can work it out (rta150v e2e, 2026-12-13: the button said $8,300, the
+-- game took 12,234 for 3->5 and 14,364 for 6->7; the user: 「A: ボタンに、
+-- ゲームが取る額を出す」). The formula is left for a build that cannot
+-- estimate: the panel books what the game did not take of it (M.toBook),
+-- so the player pays the larger of the two; where the game still charges
+-- the replace (40460 does), that can be above the button.
 M.FEE_SHARE = 0.1
 -- When the old price cannot be worked out (params the model cannot read).
 M.FEE_FALLBACK = 5000
@@ -162,9 +167,13 @@ function M.charge(oldCost, newCost, changed)
 	return diff + fee, diff, fee
 end
 
--- What the panel books after a rebuild went through: the charge less what
--- the engine took for the rebuild itself, never below 0, so the player
--- pays the charge once whether or not the engine prices the replacement.
+-- What the panel books after a rebuild went through: the charge (the
+-- price the button showed, M.price) less what the engine took for the
+-- rebuild itself, never below 0, so the player pays the button's amount
+-- once. With the engine's estimate this is normally 0 (the engine took
+-- it); it tops up when the send took less (the refundables the real send
+-- carries and the estimate does not), and it is the whole formula's
+-- charge on a build that neither estimates nor prices the replace.
 -- engineTook: the larger of the proposal's costs and the balance's fall
 -- (nil ones count as 0). Infinite money (balanceBefore nil): nothing.
 function M.toBook(expected, engineTook, balanceBefore)
@@ -174,10 +183,64 @@ function M.toBook(expected, engineTook, balanceBefore)
 	return math.max(0, e - took)
 end
 
+-- What the button shows and the confirm charges: the game's own estimate
+-- of the replace (check: readCheck's table with costs) when it will be
+-- built, else the formula's total. Returns total and where it came from:
+-- "none" (no change), "engine" or "formula". The engine's 0 is a price
+-- (a tram or tunnel change is free in the game, rta150r e2e); a refused
+-- replace's costs are not (the collision cases gave a figure for a build
+-- that never happens), so they fall back.
+function M.price(changed, check, formulaTotal)
+	if type(changed) ~= "table" or next(changed) == nil then return 0, "none" end
+	if type(check) == "table" and M.verdict(check) == "send" then
+		local c = int(check.costs)
+		if c ~= nil and c >= 0 then return c, "engine" end
+	end
+	return int(formulaTotal) or 0, "formula"
+end
+
+-- A signature of a params table's plain values (sorted keys), for the
+-- estimate's cache: the same params give the same estimate.
+function M.paramsKey(p)
+	if type(p) ~= "table" then return "" end
+	local keys = {}
+	for k, v in pairs(p) do
+		local t = type(v)
+		if type(k) == "string" and (t == "number" or t == "string" or t == "boolean") then keys[#keys + 1] = k end
+	end
+	table.sort(keys)
+	local parts = {}
+	for i, k in ipairs(keys) do parts[i] = k .. "=" .. tostring(p[k]) end
+	return table.concat(parts, ",")
+end
+
+-- The estimates the panel already asked for: one per construction, the
+-- last draft's. The window renders many times a frame-step and an
+-- estimate builds a whole proposal, so the same draft is asked once; a nil
+-- answer is kept too, so a build without the evaluation does not try on
+-- every render. The confirm asks again (the world may have changed) and
+-- puts its answer here.
+function M.newEstimateCache()
+	local byEntity = {}
+	local c = {}
+	function c.lookup(entity, key)
+		local e = byEntity[entity]
+		if e ~= nil and e.key == key then return true, e.value end
+		return false, nil
+	end
+	function c.store(entity, key, value)
+		byEntity[entity] = { key = key, value = value }
+	end
+	return c
+end
+
 -- The whole panel state for a construction: what the panel shows and the
 -- button needs. p: its params; draft: the panel's choices (nil or {}:
--- none); balance: nil is infinite money.
-function M.evaluate(kind, p, year, draft, balance)
+-- none); balance: nil is infinite money. estimate: optional
+-- function(changed, newParams) giving readCheck's table (with costs) or
+-- nil; asked only for a change the model allows, and an error in it is
+-- the same as nil (the formula's price then).
+function M.evaluate(kind, p, year, draft, balance, estimate)
 	local current = M.currentOf(kind, p)
 	local changed = M.changed(current, draft)
 	local newParams = M.paramsFor(p, changed)
@@ -195,6 +258,14 @@ function M.evaluate(kind, p, year, draft, balance)
 		end
 		if not ok then refused = "tunnel_year" end
 	end
+	local formulaTotal = total
+	local check
+	if estimate ~= nil and next(changed) ~= nil and refused == nil then
+		local ok, c = pcall(estimate, changed, newParams)
+		if ok then check = c end
+	end
+	local source
+	total, source = M.price(changed, check, formulaTotal)
 	local money = balance == nil or total <= (tonumber(balance) or 0)
 	return {
 		kind = kind,
@@ -204,6 +275,9 @@ function M.evaluate(kind, p, year, draft, balance)
 		oldCost = oldCost,
 		newCost = newCost,
 		total = total,
+		source = source,
+		formulaTotal = formulaTotal,
+		check = check,
 		diff = diff,
 		fee = fee,
 		refused = refused,
@@ -230,10 +304,10 @@ M.GUARD_TEXT = {
 	unbuildable = "rtr_settings_refused_unbuildable",
 }
 
--- What the verdict needs from a ProposalData (userdata in the game):
--- { collisions = n, critical = bool, messages = n or nil }, or nil and the
--- error when it cannot
--- be read (then the confirm is sent as before).
+-- What the verdict and the price need from a ProposalData (userdata in
+-- the game): { collisions = n, critical = bool, messages = n or nil,
+-- costs = n or nil }, or nil and the error when it cannot be read (then
+-- the confirm is sent as before).
 function M.readCheck(pd)
 	if pd == nil then return nil, "no proposal data" end
 	local ok, r = pcall(function()
@@ -249,6 +323,10 @@ function M.readCheck(pd)
 		local info = pd.collisionInfo
 		local list = info ~= nil and info.collisionEntities or nil
 		if list ~= nil then out.collisions = #list end
+		-- Read on its own as well: without a price the verdict still holds
+		-- (the button then shows the formula's).
+		local okC, c = pcall(function() return pd.costs end)
+		if okC then out.costs = int(c) end
 		return out
 	end)
 	if ok then return r end
@@ -353,16 +431,23 @@ function M.testRequest(p)
 	if type(p) ~= "table" then return nil, "no param: give { entity = <id>, rtr_street = <n>, ... }" end
 	local entity = int(p.entity)
 	if entity == nil or entity < 0 then return nil, "no entity id" end
+	-- shown: the price a clicked button would have shown, so the e2e can go
+	-- the stop of a price that moved (the event has no button of its own).
+	local shown = nil
+	if p.shown ~= nil then
+		shown = int(p.shown)
+		if shown == nil or shown < 0 then return nil, "not a price: shown" end
+	end
 	local picks = {}
 	for k, v in pairs(p) do
-		if k ~= "entity" then
+		if k ~= "entity" and k ~= "shown" then
 			if not IS_KEY[k] then return nil, "unknown key " .. tostring(k) end
 			local n = int(v)
 			if n == nil then return nil, "not a number: " .. tostring(k) end
 			picks[k] = n
 		end
 	end
-	return { entity = entity, picks = picks }
+	return { entity = entity, picks = picks, shown = shown }
 end
 
 -- Whether the panel offers number for key (M.fields): the event picks only
@@ -385,8 +470,9 @@ end
 -- script (content/rtr_menu_memory.script.lua) mirrors it.
 ------------------------------------------------------------------------
 
-local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year", "collisions", "messages" }
+local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "shown", "formulaTotal", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year", "collisions", "messages" }
 local GUARDS = { send = true, collision = true, unbuildable = true, unknown = true }
+local SOURCES = { none = true, engine = true, formula = true }
 
 local function plainNumbers(t)
 	local out = {}
@@ -407,6 +493,10 @@ function M.plainRecord(r)
 	out.current = plainNumbers(r.current)
 	out.draft = plainNumbers(r.draft)
 	out.writes = int(r.writes)
+	-- What the button shows now and where it came from (the e2e compares
+	-- it with the balance's fall after the confirm).
+	out.price = int(r.price)
+	if SOURCES[r.source] then out.source = r.source end
 	if type(r.last) == "table" then
 		local l = {}
 		for _, k in ipairs(LAST_NUMBERS) do l[k] = int(r.last[k]) end
@@ -414,6 +504,7 @@ function M.plainRecord(r)
 		if type(r.last.reason) == "string" then l.reason = r.last.reason:sub(1, 300) end
 		l.changed = plainNumbers(r.last.changed)
 		if GUARDS[r.last.guard] then l.guard = r.last.guard end
+		if SOURCES[r.last.source] then l.source = r.last.source end
 		if type(r.last.critical) == "boolean" then l.critical = r.last.critical end
 		if type(r.last.guardError) == "string" then l.guardError = r.last.guardError:sub(1, 300) end
 		out.last = l

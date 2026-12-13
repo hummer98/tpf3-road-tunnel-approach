@@ -111,9 +111,9 @@ Street type, Tram track, Catenary and the tunnel type can be changed
 after placement, in the **Approach settings** panel of the placed ramp's
 window (click the ramp, or the tunnel stub under it). Picking a value
 changes nothing yet; **Confirm** rebuilds the ramp with the picked values
-and shows its price on the button: a rebuild fee of 10% of the ramp's
-price (what the game charges to bulldoze it; these settings do not change
-the ramp's price). If the game refuses the rebuild,
+and shows its price on the button: what the game charges for the
+rebuild, charged once (a tram, catenary or tunnel change can cost
+nothing). If the game refuses the rebuild,
 the panel shows why, charges nothing and keeps the ramp and the picked
 values. The tunnel type is Rock tunnel (initial setting) or Concrete
 tunnel, offered from 1970 (the base game's year for it); it is not in the
@@ -514,7 +514,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 擁壁の幅 | 1.5m／3.4m。片側の、道路の縁から擁壁の上の外の縁まで。1.5m：道路の縁にじかに接して厚さ 1.0 m の壁と幅 0.5 m の上の帯、壁の上に地面から 1.1 m の壁高欄（車線の脇の余白は、道路の型の歩道か路肩）。3.4m：幅の広い擁壁で、0.4 m あけて厚さ 1.2 m の壁と、その外へ 1.8 m 張り出す笠石。下り坂の区間では、外した歩道の分だけ壁が厚くなり（たとえば「街道（小）」の脇では 1.0 m でなく 3.5 m）、外の縁は変わりません。ポータル天蓋の幅も擁壁に合わせます | 1.5m |
 | 通行区分 | 右側通行／左側通行。ゲームの通行区分に合わせます。一方通行の高速道路を並べたときだけ効きます | 右側通行 |
 
-道路種類・トラム線路・架線・トンネルの種類は、設置した後でも変えられます。設置したランプ（またはその下の地下トンネル）をクリックし、ウィンドウの **進入路の設定** で選びます。選んだだけでは何も変わらず、**確定** でランプを建て直します。ボタンに出る費用は、建て直しの手数料（ランプの値段の 10%。ゲームが撤去にかける費用と同じ）です。これらの設定でランプの値段は変わりません。ゲームが建て直しを断ったときは、理由を出し、費用はかからず、ランプと選んだ値はそのまま残ります。トンネルの種類は岩のトンネル（初期設定）とコンクリートのトンネルで、コンクリートは 1970 年から選べます（バニラと同じ年）。年で選択肢を隠せないため、建設メニューにはありません。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります。
+道路種類・トラム線路・架線・トンネルの種類は、設置した後でも変えられます。設置したランプ（またはその下の地下トンネル）をクリックし、ウィンドウの **進入路の設定** で選びます。選んだだけでは何も変わらず、**確定** でランプを建て直します。ボタンに出る費用は、ゲームが建て直しにかける費用で、その額を 1 回だけ払います（トラム線路・架線・トンネルの変更は費用がかからないことがあります）。ゲームが建て直しを断ったときは、理由を出し、費用はかからず、ランプと選んだ値はそのまま残ります。トンネルの種類は岩のトンネル（初期設定）とコンクリートのトンネルで、コンクリートは 1970 年から選べます（バニラと同じ年）。年で選択肢を隠せないため、建設メニューにはありません。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類はそのまま残ります。設置した直後に、MOD が一度だけランプを自動で建て直して「設置済み」の印を付けます。この印で、後の建て直しから手前の道路を外します。道路の種類は道路のツールで、トラムの線路はトラム線路ツールで変えてください。並べて敷いたランプでは、幅が変わると車道の位置が動くので、前に敷いた手前の道路とつながらなくなります。
 
 - トラム線路の設定を変えても、手前の道路の線路は変わりません。「なし」から線路ありにしたときは、手前の道路にトラム線路ツールで線路を敷いてください。線路ありから「なし」にしたときは、手前の道路の線路が残るので、要らなければ外してください。右か左を選び、手前の道路に両側の線路が残っているときだけ、設置の直後と同じく、MOD が反対側の線路を外します。トラム線路ツールは両側に線路を敷くので、右か左にするときは、線路を敷いてから、設定のパネルで右か左を確定してください（すでに選んであるときは、別の値を確定してから、もう一度右か左を確定します。パネルは変更があるときだけ建て直します）。
 

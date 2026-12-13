@@ -144,11 +144,58 @@ local function precheck(entityId, con, newParams)
 		local sp = SP.new()
 		sp.constructionsToAdd = { ce }
 		sp.constructionsToRemove = { entityId }
-		return util.makeProposalData(sp, api.type.Context.new())
+		-- The context the real send carries (the player, the refundables
+		-- of a just built approach), so the estimate is the send's price.
+		local context = api.type.Context.new()
+		context.player = api.engine.util.getPlayer()
+		local refundables = api.gui.construction.getRefundableEntities()
+		if refundables ~= nil then context.refundableEntities = refundables end
+		return util.makeProposalData(sp, context)
 	end)
 	if not ok then return nil, tostring(pd) end
 	if pd == nil then return nil, "not available" end
 	return panel.readCheck(pd)
+end
+
+-- The game's estimates of the drafts (settings_panel.lua M.newEstimateCache).
+local estimates = panel.newEstimateCache()
+
+-- panel.evaluate's estimate for entityId: the pre-check above, whose costs
+-- are what the game takes for the replace (rta150r/rta150v e2e,
+-- 2026-12-13: equal to the balance's fall on every real send). Asked only
+-- in a pick or a confirm (onValueChange, onClick, the test event): the
+-- recipe's body runs off the main thread, where an engine call can bring
+-- the game down past any pcall (tf3_kb gui.md, getApplicationTime's
+-- SIGSEGV), so the render only reads what they left (cachedEstimate).
+-- Leaves why it could not in out.err.
+local function estimateKey(year, newParams)
+	return tostring(year) .. "|" .. panel.paramsKey(newParams)
+end
+
+local function cachedEstimate(entityId, year)
+	return function(changed, newParams)
+		local hit, v = estimates.lookup(entityId, estimateKey(year, newParams))
+		if hit then return v end
+		return nil
+	end
+end
+
+local function estimator(entityId, year, out)
+	return function(changed, newParams)
+		local key = estimateKey(year, newParams)
+		local check, err
+		local okCon, con = pcall(api.engine.getComponent, entityId, api.type.ComponentType.CONSTRUCTION)
+		if okCon and con then
+			-- The built params with only the changed keys overwritten, as
+			-- the replace itself is sent.
+			check, err = precheck(entityId, con, panel.paramsFor(con.params, changed))
+		else
+			err = okCon and "no construction" or tostring(con)
+		end
+		estimates.store(entityId, key, check)
+		if out then out.err = err end
+		return check
+	end
 end
 
 local function row(label, control)
@@ -212,22 +259,45 @@ local function recipe(a, b)
 	-- The confirm of draft d: the button's onClick and the test event both
 	-- run this, so the test goes the button's whole way (the pre-check, the
 	-- street set back, the line, the read port, the log, the real send).
-	-- Returns what it did, for the test event's log line.
-	local function confirm(d)
+	-- Returns what it did, for the test event's log line. shown: the price
+	-- the clicked button showed (nil from the test event, which has none).
+	local function confirm(d, shown)
 		if pendingState:old() or inFlight[entityId] then return "busy: a rebuild is in flight" end
 		-- Read again at the click: the step state may be a frame old,
 		-- and the replace must start from the params built now.
 		local now = readTarget(entityId)
 		if not now then return "not an approach now" end
 		d = d or {}
-		local e = panel.evaluate(now.kind, now.params, now.year, d, now.balance)
+		-- One fresh estimate: its price is what is charged and its verdict
+		-- stops a replace the game would refuse.
+		local asked = {}
+		local e = panel.evaluate(now.kind, now.params, now.year, d, now.balance, estimator(entityId, now.year, asked))
 		if not e.canConfirm then
+			-- A fresh price above the balance is in the cache now; the set
+			-- renders it (the button off, the money line) though nothing else changed.
+			if next(e.changed) ~= nil and not e.refused then draftState:set(d) end
 			return "nothing to confirm (" .. tostring(e.refused or (next(e.changed) == nil and "no change") or "not enough money") .. ")"
+		end
+		-- The button must say what is paid: a price that moved since the
+		-- render (the world changed, the year turned, the render had no
+		-- estimate yet) is shown first, and the next click sends it. The
+		-- fresh estimate is in the cache for the render to show.
+		if shown ~= nil and e.total ~= shown and not panel.blocks(panel.verdict(e.check)) then
+			local stop = {
+				entity = entityId, ok = false, booked = 0, expected = e.total, source = e.source,
+				formulaTotal = e.formulaTotal, shown = shown, year = now.year, changed = e.changed,
+				reason = text("rtr_settings_price_changed"),
+			}
+			record({ entity = entityId, kind = now.kind, current = e.current, draft = d, last = stop, price = e.total, source = e.source })
+			lastState:set(stop)
+			draftState:set(d)
+			return "stopped before sending: price changed " .. tostring(shown) .. " -> " .. tostring(e.total)
 		end
 		local before = balanceNow()
 		local status = "sent"
 		local result = {
-			entity = entityId, expected = e.total, oldCost = e.oldCost, newCost = e.newCost,
+			entity = entityId, expected = e.total, source = e.source, formulaTotal = e.formulaTotal,
+			oldCost = e.oldCost, newCost = e.newCost,
 			diff = e.diff, fee = e.fee, year = now.year, changed = e.changed,
 		}
 		local ok, err = pcall(function()
@@ -237,7 +307,8 @@ local function recipe(a, b)
 			local newParams = panel.paramsFor(con.params, e.changed)
 			-- A replace the game would refuse is not sent: the street
 			-- goes back to the built one and the card says to rebuild.
-			local check, checkErr = precheck(entityId, con, newParams)
+			local check, checkErr = e.check, asked.err
+			if check == nil and checkErr == nil then checkErr = "not available" end
 			result.guard = panel.verdict(check)
 			if check then
 				result.collisions = check.collisions
@@ -255,7 +326,10 @@ local function recipe(a, b)
 					.. ", " .. combo .. ", entity " .. tostring(entityId)
 					.. ", collisions " .. tostring(result.collisions) .. ", critical " .. tostring(result.critical))
 				local back = panel.draftAfterGuard(d, e.changed)
-				record({ entity = entityId, kind = now.kind, current = e.current, draft = back, last = result })
+				-- The draft left behind is priced here, on the click: the
+				-- render does not ask the engine.
+				local eb = panel.evaluate(now.kind, now.params, now.year, back, now.balance, estimator(entityId, now.year))
+				record({ entity = entityId, kind = now.kind, current = e.current, draft = back, last = result, price = eb.total, source = eb.source })
 				draftState:set(back)
 				lastState:set(result)
 				status = "stopped before sending: " .. result.guard
@@ -296,7 +370,8 @@ local function recipe(a, b)
 						result.reason = m ~= "" and m or text("rtr_settings_refused_engine")
 					end
 					-- The read port first: it does not depend on the window.
-					record({ entity = entityId, kind = now.kind, current = e.current, draft = success and {} or d, last = result })
+					record({ entity = entityId, kind = now.kind, current = e.current, draft = success and {} or d, last = result,
+						price = success and 0 or e.total, source = success and "none" or e.source })
 					if success then draftState:set({}) end
 					lastState:set(result)
 					pendingState:set(false)
@@ -311,7 +386,7 @@ local function recipe(a, b)
 			result.booked = 0
 			result.reason = text("rtr_settings_refused_engine") .. " (" .. tostring(err) .. ")"
 			lastState:set(result)
-			record({ entity = entityId, kind = now.kind, current = e.current, draft = d, last = result })
+			record({ entity = entityId, kind = now.kind, current = e.current, draft = d, last = result, price = e.total, source = e.source })
 			report("send", "settings: the rebuild could not be sent: " .. tostring(err))
 			status = "not sent: " .. tostring(err)
 		end
@@ -350,7 +425,7 @@ local function recipe(a, b)
 		end
 		draftState:set(d)
 		if clears then lastState:set(nil) end
-		testLog("entity " .. tostring(entityId) .. ", " .. panel.comboText(current, panel.changed(current, d)) .. ": " .. confirm(d))
+		testLog("entity " .. tostring(entityId) .. ", " .. panel.comboText(current, panel.changed(current, d)) .. ": " .. confirm(d, req.shown))
 	end
 	if react.onEvent ~= nil then
 		-- A param from outside must not throw into the GUI's event handling.
@@ -366,9 +441,9 @@ local function recipe(a, b)
 	end
 
 	local draft = draftState:old() or {}
-	local ev = panel.evaluate(t.kind, t.params, t.year, draft, t.balance)
+	local ev = panel.evaluate(t.kind, t.params, t.year, draft, t.balance, cachedEstimate(t.entity, t.year))
 	local last = lastState:old()
-	record({ entity = t.entity, kind = t.kind, current = ev.current, draft = draft, last = last })
+	record({ entity = t.entity, kind = t.kind, current = ev.current, draft = draft, last = last, price = ev.total, source = ev.source })
 
 	local function pick(key, number)
 		local before = draftState:old() or {}
@@ -380,7 +455,9 @@ local function recipe(a, b)
 		-- not the built value the combo box may report after the stop).
 		local l = lastState:old()
 		if panel.pickClearsLast(l, before, d, key) then lastState:set(nil); l = nil end
-		record({ entity = t.entity, kind = t.kind, current = ev.current, draft = d, last = l })
+		-- The engine is asked here, on the pick, for the render to show.
+		local ep = panel.evaluate(t.kind, t.params, t.year, d, t.balance, estimator(t.entity, t.year))
+		record({ entity = t.entity, kind = t.kind, current = ev.current, draft = d, last = l, price = ep.total, source = ep.source })
 	end
 
 	local rows = {}
@@ -420,7 +497,7 @@ local function recipe(a, b)
 				},
 			},
 		},
-		onClick = function() confirm(draftState:old() or {}) end,
+		onClick = function() confirm(draftState:old() or {}, ev.total) end,
 	}
 
 	local card = content_card.ContentCard{

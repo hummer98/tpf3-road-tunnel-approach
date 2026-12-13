@@ -97,8 +97,9 @@
 		"rtr_settings_refused_side_streets": "This centre street would reach the side streets. Choose a narrower one.",
 		"rtr_settings_refused_tunnel_year": "This tunnel is not available yet.",
 		"rtr_settings_refused_engine": "The approach could not be rebuilt.",
-		"rtr_settings_refused_width": "This type cannot be applied: it does not match the width of the connected street. Remove the approach and build it again.",
-		"rtr_settings_refused_unbuildable": "This type cannot be applied: the game does not accept this combination. Remove the approach and build it again."
+		"rtr_settings_price_changed": "The price has changed. Check it and confirm again.",
+		"rtr_settings_refused_width": "The width does not match the street.\nRemove and rebuild the approach.",
+		"rtr_settings_refused_unbuildable": "This combination cannot be applied.\nRemove and rebuild the approach."
 	},
 	"ja": {
 		"rtr_name": "道路地下進入路",
@@ -198,8 +199,9 @@
 		"rtr_settings_refused_side_streets": "この中央の道は側道に重なります。幅の狭い道を選んでください。",
 		"rtr_settings_refused_tunnel_year": "このトンネルはまだ使えません。",
 		"rtr_settings_refused_engine": "進入路を建て替えられませんでした。",
-		"rtr_settings_refused_width": "この種類には変更できません。接続している道と幅が合いません。撤去して再設置してください。",
-		"rtr_settings_refused_unbuildable": "この種類には変更できません。ゲームが受け付けない組み合わせです。撤去して再設置してください。"
+		"rtr_settings_price_changed": "金額が変わりました。確認して、もう一度確定してください。",
+		"rtr_settings_refused_width": "道の幅が合わず、変更できません。\n撤去して、建て直してください。",
+		"rtr_settings_refused_unbuildable": "この組み合わせには変更できません。\n撤去して、建て直してください。"
 	},
 	"de": {
 		"rtr_name": "Strassentunnel-Zufahrt",
@@ -299,8 +301,9 @@
 		"rtr_settings_refused_side_streets": "Diese Strasse in der Mitte würde die Seitenstrassen erreichen. Wählen Sie eine schmalere.",
 		"rtr_settings_refused_tunnel_year": "Dieser Tunnel ist noch nicht verfügbar.",
 		"rtr_settings_refused_engine": "Die Zufahrt konnte nicht neu gebaut werden.",
-		"rtr_settings_refused_width": "Diese Art kann nicht übernommen werden: Sie passt nicht zur Breite der angeschlossenen Strasse. Reissen Sie die Zufahrt ab und bauen Sie sie neu.",
-		"rtr_settings_refused_unbuildable": "Diese Art kann nicht übernommen werden: Das Spiel nimmt diese Kombination nicht an. Reissen Sie die Zufahrt ab und bauen Sie sie neu."
+		"rtr_settings_price_changed": "Der Preis hat sich geändert. Bitte prüfen und erneut bestätigen.",
+		"rtr_settings_refused_width": "Die Breite passt nicht zur Strasse.\nZufahrt abreissen und neu bauen.",
+		"rtr_settings_refused_unbuildable": "Diese Kombination ist nicht möglich.\nZufahrt abreissen und neu bauen."
 	},
 	"es": {
 		"rtr_name": "Acceso a túnel de carretera",
@@ -400,8 +403,9 @@
 		"rtr_settings_refused_side_streets": "Esta calle central alcanzaría las calles laterales. Elija una más estrecha.",
 		"rtr_settings_refused_tunnel_year": "Este túnel aún no está disponible.",
 		"rtr_settings_refused_engine": "No se pudo reconstruir el acceso.",
-		"rtr_settings_refused_width": "No se puede cambiar a este tipo: no coincide con el ancho de la calle conectada. Derribe el acceso y vuelva a construirlo.",
-		"rtr_settings_refused_unbuildable": "No se puede cambiar a este tipo: el juego no acepta esta combinación. Derribe el acceso y vuelva a construirlo."
+		"rtr_settings_price_changed": "El precio ha cambiado. Revíselo y confirme de nuevo.",
+		"rtr_settings_refused_width": "El ancho no coincide con la calle.\nDerribe el acceso y reconstrúyalo.",
+		"rtr_settings_refused_unbuildable": "No se puede aplicar esta combinación.\nDerribe el acceso y reconstrúyalo."
 	},
 	"fr": {
 		"rtr_name": "Accès de tunnel routier",
@@ -501,8 +505,9 @@
 		"rtr_settings_refused_side_streets": "Cette rue centrale toucherait les rues latérales. Choisissez-en une plus étroite.",
 		"rtr_settings_refused_tunnel_year": "Ce tunnel n'est pas encore disponible.",
 		"rtr_settings_refused_engine": "L'accès n'a pas pu être reconstruit.",
-		"rtr_settings_refused_width": "Impossible de passer à ce type : il ne correspond pas à la largeur de la rue raccordée. Démolissez l'accès et reconstruisez-le.",
-		"rtr_settings_refused_unbuildable": "Impossible de passer à ce type : le jeu n'accepte pas cette combinaison. Démolissez l'accès et reconstruisez-le."
+		"rtr_settings_price_changed": "Le prix a changé. Vérifiez-le et confirmez à nouveau.",
+		"rtr_settings_refused_width": "La largeur ne correspond pas à la rue.\nDémolissez l'accès et reconstruisez-le.",
+		"rtr_settings_refused_unbuildable": "Cette combinaison est impossible.\nDémolissez l'accès et reconstruisez-le."
 	},
 	"it": {
 		"rtr_name": "Accesso a tunnel stradale",
@@ -602,8 +607,9 @@
 		"rtr_settings_refused_side_streets": "Questa strada centrale raggiungerebbe le strade laterali. Scegline una più stretta.",
 		"rtr_settings_refused_tunnel_year": "Questo tunnel non è ancora disponibile.",
 		"rtr_settings_refused_engine": "Non è stato possibile ricostruire l'accesso.",
-		"rtr_settings_refused_width": "Impossibile passare a questo tipo: non corrisponde alla larghezza della strada collegata. Demolisci l'accesso e ricostruiscilo.",
-		"rtr_settings_refused_unbuildable": "Impossibile passare a questo tipo: il gioco non accetta questa combinazione. Demolisci l'accesso e ricostruiscilo."
+		"rtr_settings_price_changed": "Il prezzo è cambiato. Controllalo e conferma di nuovo.",
+		"rtr_settings_refused_width": "La larghezza non corrisponde alla strada.\nDemolisci l'accesso e ricostruiscilo.",
+		"rtr_settings_refused_unbuildable": "Questa combinazione non è possibile.\nDemolisci l'accesso e ricostruiscilo."
 	},
 	"ko": {
 		"rtr_name": "도로 터널 진입로",
@@ -703,8 +709,9 @@
 		"rtr_settings_refused_side_streets": "이 중앙 도로는 측도와 겹칩니다. 더 좁은 도로를 선택하세요.",
 		"rtr_settings_refused_tunnel_year": "이 터널은 아직 사용할 수 없습니다.",
 		"rtr_settings_refused_engine": "진입로를 다시 지을 수 없었습니다.",
-		"rtr_settings_refused_width": "이 종류로 변경할 수 없습니다. 연결된 도로와 폭이 맞지 않습니다. 진입로를 철거하고 다시 설치하세요.",
-		"rtr_settings_refused_unbuildable": "이 종류로 변경할 수 없습니다. 게임이 받아들이지 않는 조합입니다. 진입로를 철거하고 다시 설치하세요."
+		"rtr_settings_price_changed": "금액이 바뀌었습니다. 확인한 뒤 다시 확정하세요.",
+		"rtr_settings_refused_width": "도로 폭이 맞지 않아 변경할 수 없습니다.\n철거한 뒤 다시 건설하세요.",
+		"rtr_settings_refused_unbuildable": "이 조합으로는 변경할 수 없습니다.\n철거한 뒤 다시 건설하세요."
 	},
 	"nl": {
 		"rtr_name": "Toerit naar wegtunnel",
@@ -804,8 +811,9 @@
 		"rtr_settings_refused_side_streets": "Deze middenstraat zou de zijstraten raken. Kies een smallere.",
 		"rtr_settings_refused_tunnel_year": "Deze tunnel is nog niet beschikbaar.",
 		"rtr_settings_refused_engine": "De toerit kon niet opnieuw worden gebouwd.",
-		"rtr_settings_refused_width": "Kan niet naar dit type wijzigen: het past niet bij de breedte van de aangesloten straat. Sloop de toerit en bouw hem opnieuw.",
-		"rtr_settings_refused_unbuildable": "Kan niet naar dit type wijzigen: het spel accepteert deze combinatie niet. Sloop de toerit en bouw hem opnieuw."
+		"rtr_settings_price_changed": "De prijs is gewijzigd. Controleer hem en bevestig opnieuw.",
+		"rtr_settings_refused_width": "De breedte past niet bij de straat.\nSloop de toerit en bouw hem opnieuw.",
+		"rtr_settings_refused_unbuildable": "Deze combinatie is niet mogelijk.\nSloop de toerit en bouw hem opnieuw."
 	},
 	"pl": {
 		"rtr_name": "Zjazd do tunelu drogowego",
@@ -905,8 +913,9 @@
 		"rtr_settings_refused_side_streets": "Ta ulica środkowa sięgnęłaby ulic bocznych. Wybierz węższą.",
 		"rtr_settings_refused_tunnel_year": "Ten tunel nie jest jeszcze dostępny.",
 		"rtr_settings_refused_engine": "Nie udało się przebudować zjazdu.",
-		"rtr_settings_refused_width": "Nie można zmienić na ten typ: nie pasuje do szerokości podłączonej drogi. Zburz zjazd i zbuduj go ponownie.",
-		"rtr_settings_refused_unbuildable": "Nie można zmienić na ten typ: gra nie przyjmuje tej kombinacji. Zburz zjazd i zbuduj go ponownie."
+		"rtr_settings_price_changed": "Cena się zmieniła. Sprawdź ją i potwierdź ponownie.",
+		"rtr_settings_refused_width": "Szerokość nie pasuje do drogi.\nZburz zjazd i zbuduj go ponownie.",
+		"rtr_settings_refused_unbuildable": "Tej kombinacji nie można zastosować.\nZburz zjazd i zbuduj go ponownie."
 	},
 	"pt_BR": {
 		"rtr_name": "Acesso a Túnel Viário",
@@ -1006,8 +1015,9 @@
 		"rtr_settings_refused_side_streets": "Esta rua central alcançaria as ruas laterais. Escolha uma mais estreita.",
 		"rtr_settings_refused_tunnel_year": "Este túnel ainda não está disponível.",
 		"rtr_settings_refused_engine": "Não foi possível reconstruir o acesso.",
-		"rtr_settings_refused_width": "Não é possível mudar para este tipo: não combina com a largura da rua conectada. Demola o acesso e construa-o novamente.",
-		"rtr_settings_refused_unbuildable": "Não é possível mudar para este tipo: o jogo não aceita esta combinação. Demola o acesso e construa-o novamente."
+		"rtr_settings_price_changed": "O preço mudou. Confira e confirme novamente.",
+		"rtr_settings_refused_width": "A largura não combina com a rua.\nDemola o acesso e construa-o de novo.",
+		"rtr_settings_refused_unbuildable": "Esta combinação não é possível.\nDemola o acesso e construa-o de novo."
 	},
 	"ru": {
 		"rtr_name": "Въезд в автомобильный туннель",
@@ -1107,8 +1117,9 @@
 		"rtr_settings_refused_side_streets": "Эта улица в середине заденет боковые улицы. Выберите более узкую.",
 		"rtr_settings_refused_tunnel_year": "Этот туннель пока недоступен.",
 		"rtr_settings_refused_engine": "Не удалось перестроить въезд.",
-		"rtr_settings_refused_width": "Нельзя сменить на этот тип: он не совпадает по ширине с подключённой дорогой. Снесите въезд и постройте его заново.",
-		"rtr_settings_refused_unbuildable": "Нельзя сменить на этот тип: игра не принимает это сочетание. Снесите въезд и постройте его заново."
+		"rtr_settings_price_changed": "Цена изменилась. Проверьте её и подтвердите снова.",
+		"rtr_settings_refused_width": "Ширина не совпадает с дорогой.\nСнесите въезд и постройте заново.",
+		"rtr_settings_refused_unbuildable": "Это сочетание недоступно.\nСнесите въезд и постройте заново."
 	},
 	"zh_CN": {
 		"rtr_name": "道路隧道引道",
@@ -1208,8 +1219,9 @@
 		"rtr_settings_refused_side_streets": "该中央道路会碰到侧道。请选择更窄的道路。",
 		"rtr_settings_refused_tunnel_year": "该隧道尚不可用。",
 		"rtr_settings_refused_engine": "无法重建引道。",
-		"rtr_settings_refused_width": "无法更改为此类型：与相连道路的宽度不符。请拆除引道后重新建造。",
-		"rtr_settings_refused_unbuildable": "无法更改为此类型：游戏不接受此组合。请拆除引道后重新建造。"
+		"rtr_settings_price_changed": "金额已变化。请确认后再次确定。",
+		"rtr_settings_refused_width": "宽度与道路不符，无法更改。\n请拆除后重新建造。",
+		"rtr_settings_refused_unbuildable": "无法更改为此组合。\n请拆除后重新建造。"
 	},
 	"zh_TW": {
 		"rtr_name": "道路隧道引道",
@@ -1309,7 +1321,8 @@
 		"rtr_settings_refused_side_streets": "該中央道路會碰到側道。請選擇更窄的道路。",
 		"rtr_settings_refused_tunnel_year": "該隧道尚不可用。",
 		"rtr_settings_refused_engine": "無法重建引道。",
-		"rtr_settings_refused_width": "無法變更為此類型：與相連道路的寬度不符。請拆除引道後重新建造。",
-		"rtr_settings_refused_unbuildable": "無法變更為此類型：遊戲不接受此組合。請拆除引道後重新建造。"
+		"rtr_settings_price_changed": "金額已變更。請確認後再次確定。",
+		"rtr_settings_refused_width": "寬度與道路不符，無法變更。\n請拆除後重新建造。",
+		"rtr_settings_refused_unbuildable": "無法變更為此組合。\n請拆除後重新建造。"
 	}
 }

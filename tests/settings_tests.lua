@@ -309,7 +309,7 @@ local MEDIAN_FILE = "road_tunnel_ramp/median.con"
 -- callback.
 local function loadPanel(w)
 	panel.resetRecord()
-	local h = { sent = {}, books = {}, proposals = {}, logs = {}, saved = {}, evals = {}, events = {} }
+	local h = { sent = {}, books = {}, proposals = {}, logs = {}, saved = {}, evals = {}, events = {}, contexts = {} }
 	local states, hook = {}, 0
 	local function useState(init)
 		hook = hook + 1
@@ -317,7 +317,7 @@ local function loadPanel(w)
 		if states[i] == nil then states[i] = { v = init } end
 		local s = states[i]
 		-- As react: a set shows in old() from the next render on, not at once.
-		return { old = function() return s.v end, set = function(_, v) s.nextV, s.dirty = v, true end }
+		return { old = function() return s.v end, set = function(_, v) h.sets = (h.sets or 0) + 1; s.nextV, s.dirty = v, true end }
 	end
 	local builtin = setmetatable({
 		type = { Orientation = { Horizontal = 1, Vertical = 2 }, ImageViewScaling = { AutoFit = 1 } },
@@ -371,7 +371,7 @@ local function loadPanel(w)
 		},
 		gui = {
 			construction = {
-				getRefundableEntities = function() return nil end,
+				getRefundableEntities = function() return w.refundables end,
 				updateRefundableEntities2 = function() h.refundUpdated = true end,
 			},
 			game = {
@@ -403,6 +403,7 @@ local function loadPanel(w)
 	if w.evaluate then
 		api.engine.util.proposal.makeProposalData = function(sp, ctx)
 			h.evals[#h.evals + 1] = sp
+			h.contexts[#h.evals] = ctx
 			return w.evaluate(sp)
 		end
 		api.type.SimpleProposal = {
@@ -754,8 +755,9 @@ for _, case in ipairs({
 }) do
 	test("panel script: a replace the engine would refuse, " .. case.name .. ", is not sent; the street goes back and the card says why", function()
 		local h = guardCase(function() return case.pd end, case.to)
-		eq(#h.evals, 1, "evaluated once")
-		local sp = h.evals[1]
+		-- the render's estimate of the draft, then the confirm's fresh one
+		eq(#h.evals, 2, "the render's and the confirm's")
+		local sp = h.evals[2]
 		eq(sp.constructionsToRemove[1], 100, "the ramp removed")
 		eq(sp.constructionsToAdd[1].fileName, RAMP_FILE)
 		eq(sp.constructionsToAdd[1].params.rtr_street, case.to, "with the street picked")
@@ -817,7 +819,7 @@ end)
 
 test("panel script: a replace the engine accepts is sent as before, with the verdict in the read port", function()
 	local h = guardCase(function() return pdOf(false, 0) end, 5)
-	eq(#h.evals, 1); eq(#h.sent, 1, "sent"); eq(h.proposals[1].params.rtr_street, 5)
+	eq(#h.evals, 2, "the render's and the confirm's"); eq(#h.sent, 1, "sent"); eq(h.proposals[1].params.rtr_street, 5)
 	eq(#h.logs, 0, "no line")
 	h.finish(1, true, { resultProposalData = { costs = 0 }, resultEntities = { 101 }, proposal = {} })
 	local last = h.saved[panel.SAVE_KEY].last
@@ -908,9 +910,9 @@ test("panel script: a median replace the engine would refuse is stopped the same
 	local h = loadPanel({ file = MEDIAN_FILE, params = p, year = 1980, balance = 1e9, evaluate = function() return pdOf(false, 8) end })
 	find(h.render(), "ComboBox")[1].onValueChange(asked)
 	button(h.render()).onClick()
-	eq(#h.evals, 1); eq(h.evals[1].constructionsToAdd[1].fileName, MEDIAN_FILE, "the median evaluated")
-	eq(h.evals[1].constructionsToAdd[1].params.rtr_street, asked)
-	eq(h.evals[1].constructionsToAdd[1].params.rtr_placed_street, laid, "the laid centre kept")
+	eq(#h.evals, 2, "the render's and the confirm's"); eq(h.evals[2].constructionsToAdd[1].fileName, MEDIAN_FILE, "the median evaluated")
+	eq(h.evals[2].constructionsToAdd[1].params.rtr_street, asked)
+	eq(h.evals[2].constructionsToAdd[1].params.rtr_placed_street, laid, "the laid centre kept")
 	eq(#h.sent, 0, "nothing sent"); eq(#h.books, 0)
 	local tree = h.render()
 	eq(find(tree, "ComboBox")[1].value, laid, "the built street again")
@@ -948,6 +950,11 @@ end)
 
 test("panel testRequest: the entity and the panel's keys as numbers; anything else is refused with why", function()
 	eq(panel.TEST_EVENT, "road_tunnel_ramp.settings_confirm")
+	local rs = panel.testRequest({ entity = 100, shown = "12234" })
+	eq(rs.shown, 12234); eq(next(rs.picks), nil, "shown is not a pick")
+	eq(panel.testRequest({ entity = 100 }).shown, nil)
+	eq(select(2, panel.testRequest({ entity = 100, shown = "x" })), "not a price: shown")
+	eq(select(2, panel.testRequest({ entity = 100, shown = -1 })), "not a price: shown")
 	local r = panel.testRequest({ entity = 100, rtr_street = 1, rtr_tram = "2" })
 	eq(r.entity, 100); eq(r.picks.rtr_street, 1); eq(r.picks.rtr_tram, 2)
 	r = panel.testRequest({ entity = 100 })
@@ -1007,7 +1014,10 @@ test("test event: a stopped street goes the button's way (pre-check, street back
 	local h = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9, evaluate = function() return pdOf(false, 24) end })
 	h.render()
 	h.fire({ entity = 100, rtr_street = 1, rtr_tram = 2 })
-	eq(#h.evals, 1, "evaluated"); eq(h.evals[1].constructionsToAdd[1].params.rtr_street, 1)
+	-- the confirm's, then the draft left behind (the tram pick) priced on the click
+	eq(#h.evals, 2, "evaluated"); eq(h.evals[1].constructionsToAdd[1].params.rtr_street, 1)
+	eq(h.evals[2].constructionsToAdd[1].params.rtr_street, 3, "the left draft: the street back")
+	eq(h.evals[2].constructionsToAdd[1].params.rtr_tram, 2)
 	eq(h.evals[1].constructionsToAdd[1].params.rtr_tram, 2)
 	eq(#h.sent, 0); eq(#h.books, 0)
 	local tree = h.render()
@@ -1019,11 +1029,12 @@ test("test event: a stopped street goes the button's way (pre-check, street back
 	assert(h.logs[1]:find("refused before sending: collision, rtr_street 3->1, rtr_tram 1->2, entity 100", 1, true), h.logs[1])
 	assert(h.logs[2]:find("test confirm: entity 100, rtr_street 3->1, rtr_tram 1->2: stopped before sending: collision", 1, true), h.logs[2])
 	-- the event's tram back to the built value clears the line as a click does
+	local evals = #h.evals
 	h.fire({ entity = 100, rtr_tram = 1 })
 	tree = h.render()
 	eq(warning(tree), nil, "the line gone")
 	assert(h.logs[3]:find("nothing to confirm (no change)", 1, true), h.logs[3])
-	eq(#h.evals, 1, "nothing evaluated again")
+	eq(#h.evals, evals, "nothing evaluated again")
 	h.restore()
 end)
 
@@ -1059,4 +1070,294 @@ test("test event: a replace the engine accepts is sent and booked as the button 
 	assert(h2.logs[#h2.logs]:find("busy", 1, true), h2.logs[#h2.logs])
 	h2.finish(1, true, {})
 	h2.restore()
+end)
+
+------------------------------------------------------------------------
+-- The button's price is the game's own estimate (2026-12-13; rta150v e2e:
+-- the button said $8,300, the game took 12,234 for 3->5 and 14,364 for
+-- 6->7; the user: 「A: ボタンに、ゲームが取る額を出す」). The figures are
+-- the rta150r e2e's makeProposalData costs.
+------------------------------------------------------------------------
+
+-- eq of two returns against the expected pair
+local function eq2(got, want, msg)
+	eq(got[1], want[1], msg); eq(got[2], want[2], msg)
+end
+
+local function sendCheck(costs) return { collisions = 0, critical = false, messages = 0, costs = costs } end
+
+test("panel price: the engine's costs of a replace it builds; else the formula's; nothing without a change", function()
+	local c = { rtr_street = 5 }
+	eq2({ panel.price(c, sendCheck(12234), 8300) }, { 12234, "engine" })
+	eq2({ panel.price(c, sendCheck(0), 8300) }, { 0, "engine" }, "the game's 0 is a price (a tram change)")
+	eq2({ panel.price(c, sendCheck(nil), 8300) }, { 8300, "formula" }, "no costs")
+	eq2({ panel.price(c, sendCheck(-5), 8300) }, { 8300, "formula" }, "below 0")
+	eq2({ panel.price(c, sendCheck(0 / 0), 8300) }, { 8300, "formula" }, "NaN")
+	eq2({ panel.price(c, sendCheck(math.huge), 8300) }, { 8300, "formula" }, "infinite")
+	eq2({ panel.price(c, nil, 8300) }, { 8300, "formula" }, "no estimate")
+	eq2({ panel.price(c, "x", 8300) }, { 8300, "formula" }, "not a table")
+	eq2({ panel.price(c, { collisions = 24, critical = false, costs = 12689 }, 8300) }, { 8300, "formula" }, "a refused replace's costs are not its price")
+	eq2({ panel.price(c, { collisions = 0, critical = true, costs = 1 }, 8300) }, { 8300, "formula" }, "critical")
+	eq2({ panel.price({}, sendCheck(12234), 8300) }, { 0, "none" })
+	eq2({ panel.price(nil, sendCheck(12234), 8300) }, { 0, "none" })
+	eq2({ panel.price(c, nil, nil) }, { 0, "formula" })
+	eq2({ panel.price(c, sendCheck(12234.4), 8300) }, { 12234, "engine" }, "whole money")
+end)
+
+test("panel readCheck: the costs read on their own; unreadable costs leave the verdict", function()
+	local r = panel.readCheck({ errorState = { critical = false, messages = {} }, collisionInfo = { collisionEntities = {} }, costs = 14364 })
+	eq(r.costs, 14364); eq(panel.verdict(r), "send")
+	local pd = setmetatable({ errorState = { critical = false, messages = {} }, collisionInfo = { collisionEntities = {} } },
+		{ __index = function(_, k) if k == "costs" then error("no costs here") end end })
+	r = panel.readCheck(pd)
+	assert(r, "still read"); eq(r.costs, nil); eq(panel.verdict(r), "send")
+end)
+
+test("panel evaluate with an estimate: its price, its money; asked only for an allowed change; an error is the formula", function()
+	local p = defaultParams({ rtr_placed = 1, rtr_street = 3 })
+	local plain = panel.evaluate("ramp", p, 1980, { rtr_street = 5 }, 1e9)
+	eq(plain.source, "formula"); eq(plain.total, plain.formulaTotal); eq(plain.total, plain.fee, "the fee only")
+	local asked = 0
+	local function est(changed, q)
+		asked = asked + 1
+		eq(changed.rtr_street, 5); eq(q.rtr_street, 5); eq(q.rtr_placed, 1)
+		return sendCheck(12234)
+	end
+	local e = panel.evaluate("ramp", p, 1980, { rtr_street = 5 }, 1e9, est)
+	eq(asked, 1); eq(e.total, 12234); eq(e.source, "engine"); eq(e.formulaTotal, plain.total)
+	eq(e.fee, plain.fee, "the formula's parts kept for the read port"); eq(e.check.costs, 12234)
+	eq(e.canConfirm, true)
+	-- money: the engine's price, not the formula's
+	assert(plain.total < 12000, "the formula is below the balance")
+	e = panel.evaluate("ramp", p, 1980, { rtr_street = 5 }, 12000, est)
+	eq(e.money, false); eq(e.canConfirm, false)
+	eq(panel.evaluate("ramp", p, 1980, { rtr_street = 5 }, 12000).money, true, "the formula alone would have let it")
+	-- no change, a refused one: not asked
+	asked = 0
+	e = panel.evaluate("ramp", p, 1980, {}, 1e9, est)
+	eq(asked, 0); eq(e.total, 0); eq(e.source, "none")
+	e = panel.evaluate("ramp", p, 1969, { rtr_tunnel = 2 }, 1e9, function() asked = asked + 1 end)
+	eq(e.refused, "tunnel_year"); eq(asked, 0)
+	-- an estimate that throws or gives nothing: the formula
+	e = panel.evaluate("ramp", p, 1980, { rtr_street = 5 }, 1e9, function() error("boom") end)
+	eq(e.source, "formula"); eq(e.total, plain.total); eq(e.check, nil)
+	e = panel.evaluate("ramp", p, 1980, { rtr_street = 5 }, 1e9, function() return nil end)
+	eq(e.source, "formula"); eq(e.total, plain.total)
+	-- the game's 0: free, and confirmable with no money
+	e = panel.evaluate("ramp", p, 1980, { rtr_tram = 2 }, 0, function() return sendCheck(0) end)
+	eq(e.total, 0); eq(e.source, "engine"); eq(e.canConfirm, true)
+end)
+
+test("panel estimate cache: one per construction, by key; a nil answer is kept", function()
+	local c = panel.newEstimateCache()
+	eq2({ c.lookup(100, "a") }, { false, nil })
+	c.store(100, "a", nil)
+	eq2({ c.lookup(100, "a") }, { true, nil }, "nil kept: not asked again")
+	c.store(100, "b", sendCheck(5))
+	eq(c.lookup(100, "a"), false, "the last draft only")
+	local hit, v = c.lookup(100, "b"); eq(hit, true); eq(v.costs, 5)
+	eq(c.lookup(101, "b"), false, "another construction")
+	eq(panel.paramsKey({ b = 2, a = 1, t = {}, f = function() end, [1] = 3, s = "x", y = true }), "a=1,b=2,s=x,y=true")
+	eq(panel.paramsKey({ a = 1, b = 2 }), panel.paramsKey({ b = 2, a = 1 }))
+	eq(panel.paramsKey(nil), "")
+end)
+
+test("panel record: the button's price and its source; anything else dropped", function()
+	local r = panel.plainRecord({ price = 12234.2, source = "engine", last = { source = "formula", formulaTotal = 8300, expected = 8300 } })
+	eq(r.price, 12234); eq(r.source, "engine"); eq(r.last.source, "formula"); eq(r.last.formulaTotal, 8300)
+	r = panel.plainRecord({ price = "x", source = "guess", last = { source = 3 } })
+	eq(r.price, nil); eq(r.source, nil); eq(r.last.source, nil)
+end)
+
+local function costPd(costs)
+	local pd = pdOf(false, 0, {})
+	pd.costs = costs
+	return pd
+end
+
+-- A placed town-small ramp (street 3) picked to `to`, with the engine's
+-- estimate `costs` (a function of the call's number when a function).
+local function pricedPanel(costs, to, balance)
+	local n = 0
+	local h = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = balance or 1e9,
+		evaluate = function()
+			n = n + 1
+			return costPd(type(costs) == "function" and costs(n) or costs)
+		end })
+	find(h.render(), "ComboBox")[1].onValueChange(to)
+	return h
+end
+
+test("panel script: the button shows the game's estimate, asked once for the draft; the confirm charges it once", function()
+	local h = pricedPanel(12234, 5)
+	local tree = h.render()
+	eq(priceText(tree), "$12234", "the game's price, 3->5")
+	eq(#h.evals, 1, "asked for the draft")
+	h.render(); tree = h.render()
+	eq(#h.evals, 1, "the same draft: not asked again")
+	eq(priceText(tree), "$12234")
+	local rec = h.saved[panel.SAVE_KEY]
+	eq(rec.price, 12234); eq(rec.source, "engine")
+	button(tree).onClick()
+	eq(#h.evals, 2, "the confirm asks again"); eq(#h.sent, 1)
+	-- the engine takes what it estimated (rta150v: costs = the balance's fall)
+	h.finish(1, true, { resultProposalData = { costs = 12234 }, resultEntities = { 101 }, proposal = {} }, 1e9 - 12234)
+	eq(#h.books, 0, "nothing booked on top")
+	local last = h.saved[panel.SAVE_KEY].last
+	eq(last.expected, 12234); eq(last.source, "engine"); eq(last.booked, 0)
+	eq(last.engineCost, 12234); eq(last.engineDelta, 12234, "the balance fell by the button's amount")
+	h.restore()
+end)
+
+test("panel script: when the send takes less than the estimate, the rest is booked, so the button's amount is paid", function()
+	local h = pricedPanel(14364, 7)
+	button(h.render()).onClick()
+	h.finish(1, true, { resultProposalData = { costs = 14000 }, resultEntities = { 101 }, proposal = {} }, 1e9 - 14000)
+	eq(h.books[1], -364, "the rest: 14000 taken + 364 = the button's 14364")
+	eq(h.saved[panel.SAVE_KEY].last.expected, 14364)
+	h.restore()
+end)
+
+test("panel script: the game's 0 is shown and charged as 0 (a tram change)", function()
+	local h = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9, evaluate = function() return costPd(0) end })
+	toggles(h.render())[1].onValueChange(2)
+	local tree = h.render()
+	eq(priceText(tree), "$0"); eq(button(tree).meta.enabled, true)
+	button(tree).onClick()
+	h.finish(1, true, { resultProposalData = { costs = 0 }, resultEntities = { 101 }, proposal = {} }, 1e9)
+	eq(#h.books, 0); eq(h.saved[panel.SAVE_KEY].last.booked, 0)
+	h.restore()
+end)
+
+test("panel script: without the game's estimate the button shows the formula's, which the panel books itself", function()
+	local p = defaultParams({ rtr_placed = 1, rtr_street = 3 })
+	local f = panel.evaluate("ramp", p, 1980, { rtr_street = 5 }, 1e9)
+	for _, ev in ipairs({ false, function() return nil end, function() error("x") end, function() return costPd(nil) end }) do
+		local h = loadPanel({ params = p, year = 1980, balance = 1e9, evaluate = ev or nil })
+		find(h.render(), "ComboBox")[1].onValueChange(5)
+		local tree = h.render()
+		eq(priceText(tree), "$" .. f.total); eq(h.saved[panel.SAVE_KEY].source, "formula")
+		button(tree).onClick()
+		h.finish(1, true, { resultProposalData = { costs = 0 } }, 1e9)
+		eq(h.books[1], -f.total, "the whole formula's charge")
+		eq(h.saved[panel.SAVE_KEY].last.source, "formula")
+		h.restore()
+	end
+	-- nil answers are kept: a build that cannot estimate is not asked every render
+	local h = loadPanel({ params = p, year = 1980, balance = 1e9, evaluate = function() return nil end })
+	find(h.render(), "ComboBox")[1].onValueChange(5)
+	h.render(); h.render(); h.render()
+	eq(#h.evals, 1)
+	h.restore()
+end)
+
+test("panel script: a confirm whose fresh price is not the button's stops and shows it; the next click sends it", function()
+	-- the world changed after the pick's estimate
+	local h = pricedPanel(function(n) return n == 1 and 1000 or 2000 end, 5)
+	local tree = h.render()
+	eq(priceText(tree), "$1000")
+	button(tree).onClick()
+	eq(#h.sent, 0, "not sent at a price the button did not show"); eq(#h.books, 0)
+	local last = h.saved[panel.SAVE_KEY].last
+	eq(last.ok, false); eq(last.shown, 1000); eq(last.expected, 2000); eq(last.booked, 0)
+	eq(h.saved[panel.SAVE_KEY].price, 2000, "the read port has the new price")
+	tree = h.render()
+	eq(priceText(tree), "$2000", "the button shows the confirm's estimate")
+	eq(warning(tree), "rtr_settings_price_changed")
+	eq(find(tree, "ComboBox")[1].value, 5, "the draft stays")
+	eq(button(tree).meta.enabled, true)
+	button(tree).onClick()
+	eq(#h.sent, 1, "sent at the shown price")
+	h.finish(1, true, { resultProposalData = { costs = 2000 } }, 1e9 - 2000)
+	eq(h.saved[panel.SAVE_KEY].last.expected, 2000); eq(#h.books, 0)
+	h.restore()
+	-- the fresh one is above the balance: not sent, the button off
+	local h2 = pricedPanel(function(n) return n == 1 and 1000 or 20000 end, 5, 15000)
+	tree = h2.render()
+	eq(button(tree).meta.enabled, true)
+	button(tree).onClick()
+	eq(#h2.sent, 0, "not enough money now")
+	assert((h2.sets or 0) > 0, "a state set, so the game renders the new price")
+	tree = h2.render()
+	eq(priceText(tree), "$20000", "the cache has the confirm's")
+	eq(button(tree).meta.enabled, false); eq(warning(tree), "Not Enough Money")
+	h2.restore()
+	-- the test event has no button: its fresh price is sent as it is
+	local h3 = pricedPanel(function(n) return n == 1 and 1000 or 2000 end, 5)
+	h3.render()
+	h3.fire({ entity = 100 })
+	eq(#h3.sent, 1, "the event sends")
+	h3.finish(1, true, { resultProposalData = { costs = 2000 } }, 1e9 - 2000)
+	eq(h3.saved[panel.SAVE_KEY].last.expected, 2000); eq(#h3.books, 0)
+	h3.restore()
+	-- with shown, the event goes the button's stop (the e2e of a moved price)
+	local h4 = pricedPanel(function(n) return n == 1 and 1000 or 2000 end, 5)
+	h4.render()
+	h4.fire({ entity = 100, shown = 1000 })
+	eq(#h4.sent, 0, "stopped"); eq(h4.saved[panel.SAVE_KEY].last.shown, 1000)
+	assert(h4.logs[#h4.logs]:find("price changed 1000 -> 2000", 1, true), h4.logs[#h4.logs])
+	h4.fire({ entity = 100, shown = 2000 })
+	eq(#h4.sent, 1, "the shown price: sent")
+	h4.restore()
+end)
+
+test("panel script: the render never asks the engine; an unpriced draft shows the formula until a pick or a click asks", function()
+	local p = defaultParams({ rtr_placed = 1, rtr_street = 3 })
+	local f = panel.evaluate("ramp", p, 1980, { rtr_street = 5 }, 1e9)
+	local w = { params = p, year = 1980, balance = 1e9, evaluate = function() return costPd(12234) end }
+	local h = loadPanel(w)
+	h.render(); h.render()
+	eq(#h.evals, 0, "no draft: nothing asked")
+	find(h.render(), "ComboBox")[1].onValueChange(5)
+	eq(#h.evals, 1, "the pick asks")
+	eq(h.saved[panel.SAVE_KEY].price, 12234, "the pick's record has the price"); eq(h.saved[panel.SAVE_KEY].source, "engine")
+	for _ = 1, 5 do h.render() end
+	eq(#h.evals, 1, "renders do not ask")
+	-- a new year: the cached estimate is not this draft's any more
+	w.year = 1981
+	local tree = h.render()
+	eq(#h.evals, 1, "the render still does not ask")
+	eq(priceText(tree), "$" .. f.total); eq(h.saved[panel.SAVE_KEY].source, "formula")
+	button(tree).onClick()
+	eq(#h.evals, 2, "the click asks"); eq(#h.sent, 0, "the button showed the formula's: stopped")
+	tree = h.render()
+	eq(priceText(tree), "$12234"); eq(#h.evals, 2)
+	button(tree).onClick()
+	eq(#h.sent, 1)
+	h.restore()
+end)
+
+test("panel script: the estimate carries the send's context (the player, the refundables)", function()
+	local h = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9,
+		refundables = { 777 }, evaluate = function() return costPd(9000) end })
+	find(h.render(), "ComboBox")[1].onValueChange(5)
+	eq(h.contexts[1].player, 5); eq(h.contexts[1].refundableEntities[1], 777)
+	button(h.render()).onClick()
+	eq(h.contexts[2].refundableEntities[1], 777, "the confirm's too")
+	eq(h.sent[1].cmd.ctx.refundableEntities[1], 777, "as the send's")
+	h.restore()
+	-- none to refund: no field
+	local h2 = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9, evaluate = function() return costPd(9000) end })
+	find(h2.render(), "ComboBox")[1].onValueChange(5)
+	eq(h2.contexts[1].refundableEntities, nil); eq(h2.contexts[1].player, 5)
+	h2.restore()
+end)
+
+test("panel script: not enough money for the game's price, though enough for the formula's", function()
+	local h = pricedPanel(12234, 5, 10000)
+	local tree = h.render()
+	eq(button(tree).meta.enabled, false); eq(warning(tree), "Not Enough Money")
+	h.restore()
+end)
+
+test("panel script: a refused estimate shows the formula's price; the confirm stops it as before", function()
+	local h = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9,
+		evaluate = function() local pd = pdOf(false, 24); pd.costs = 12689; return pd end })
+	find(h.render(), "ComboBox")[1].onValueChange(1)
+	local tree = h.render()
+	local f = panel.evaluate("ramp", defaultParams({ rtr_placed = 1, rtr_street = 3 }), 1980, { rtr_street = 1 }, 1e9)
+	eq(priceText(tree), "$" .. f.total, "not the refused build's 12689")
+	button(tree).onClick()
+	eq(#h.sent, 0); eq(warning(h.render()), "rtr_settings_refused_width")
+	h.restore()
 end)
