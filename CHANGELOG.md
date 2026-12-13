@@ -78,6 +78,12 @@ The first public release is 1.0.0 (`revision` 10000).
   initially; a chosen length is built as it is). The depth stays in the
   bottom bar. The length's tooltip explains Auto by the Max grade (all
   languages).
+- **The bottom bar now holds the settings tried while placing**, the same
+  on both ramps: Max grade, Underground depth, Parallel streets (full-width
+  ramp only) and Traffic direction. The settings window starts with the
+  street and its tram track, as in the placed ramp's settings panel, then
+  the fine adjustments (the Median's Side street extension right after the
+  Approach length). No setting, value or initial setting changed.
 - **O / P now step the Max grade, not the length**: P makes the ramp
   steeper (so shorter with Auto), where in 1.4 it made it longer.
 - **Slope curvature removed**: new ramps always have the Normal shape;
