@@ -431,16 +431,23 @@ function M.testRequest(p)
 	if type(p) ~= "table" then return nil, "no param: give { entity = <id>, rtr_street = <n>, ... }" end
 	local entity = int(p.entity)
 	if entity == nil or entity < 0 then return nil, "no entity id" end
+	-- shown: the price a clicked button would have shown, so the e2e can go
+	-- the stop of a price that moved (the event has no button of its own).
+	local shown = nil
+	if p.shown ~= nil then
+		shown = int(p.shown)
+		if shown == nil or shown < 0 then return nil, "not a price: shown" end
+	end
 	local picks = {}
 	for k, v in pairs(p) do
-		if k ~= "entity" then
+		if k ~= "entity" and k ~= "shown" then
 			if not IS_KEY[k] then return nil, "unknown key " .. tostring(k) end
 			local n = int(v)
 			if n == nil then return nil, "not a number: " .. tostring(k) end
 			picks[k] = n
 		end
 	end
-	return { entity = entity, picks = picks }
+	return { entity = entity, picks = picks, shown = shown }
 end
 
 -- Whether the panel offers number for key (M.fields): the event picks only

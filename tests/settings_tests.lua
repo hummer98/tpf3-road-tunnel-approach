@@ -317,7 +317,7 @@ local function loadPanel(w)
 		if states[i] == nil then states[i] = { v = init } end
 		local s = states[i]
 		-- As react: a set shows in old() from the next render on, not at once.
-		return { old = function() return s.v end, set = function(_, v) s.nextV, s.dirty = v, true end }
+		return { old = function() return s.v end, set = function(_, v) h.sets = (h.sets or 0) + 1; s.nextV, s.dirty = v, true end }
 	end
 	local builtin = setmetatable({
 		type = { Orientation = { Horizontal = 1, Vertical = 2 }, ImageViewScaling = { AutoFit = 1 } },
@@ -950,6 +950,11 @@ end)
 
 test("panel testRequest: the entity and the panel's keys as numbers; anything else is refused with why", function()
 	eq(panel.TEST_EVENT, "road_tunnel_ramp.settings_confirm")
+	local rs = panel.testRequest({ entity = 100, shown = "12234" })
+	eq(rs.shown, 12234); eq(next(rs.picks), nil, "shown is not a pick")
+	eq(panel.testRequest({ entity = 100 }).shown, nil)
+	eq(select(2, panel.testRequest({ entity = 100, shown = "x" })), "not a price: shown")
+	eq(select(2, panel.testRequest({ entity = 100, shown = -1 })), "not a price: shown")
 	local r = panel.testRequest({ entity = 100, rtr_street = 1, rtr_tram = "2" })
 	eq(r.entity, 100); eq(r.picks.rtr_street, 1); eq(r.picks.rtr_tram, 2)
 	r = panel.testRequest({ entity = 100 })
@@ -1272,6 +1277,7 @@ test("panel script: a confirm whose fresh price is not the button's stops and sh
 	eq(button(tree).meta.enabled, true)
 	button(tree).onClick()
 	eq(#h2.sent, 0, "not enough money now")
+	assert((h2.sets or 0) > 0, "a state set, so the game renders the new price")
 	tree = h2.render()
 	eq(priceText(tree), "$20000", "the cache has the confirm's")
 	eq(button(tree).meta.enabled, false); eq(warning(tree), "Not Enough Money")
@@ -1284,6 +1290,15 @@ test("panel script: a confirm whose fresh price is not the button's stops and sh
 	h3.finish(1, true, { resultProposalData = { costs = 2000 } }, 1e9 - 2000)
 	eq(h3.saved[panel.SAVE_KEY].last.expected, 2000); eq(#h3.books, 0)
 	h3.restore()
+	-- with shown, the event goes the button's stop (the e2e of a moved price)
+	local h4 = pricedPanel(function(n) return n == 1 and 1000 or 2000 end, 5)
+	h4.render()
+	h4.fire({ entity = 100, shown = 1000 })
+	eq(#h4.sent, 0, "stopped"); eq(h4.saved[panel.SAVE_KEY].last.shown, 1000)
+	assert(h4.logs[#h4.logs]:find("price changed 1000 -> 2000", 1, true), h4.logs[#h4.logs])
+	h4.fire({ entity = 100, shown = 2000 })
+	eq(#h4.sent, 1, "the shown price: sent")
+	h4.restore()
 end)
 
 test("panel script: the render never asks the engine; an unpriced draft shows the formula until a pick or a click asks", function()

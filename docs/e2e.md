@@ -481,7 +481,7 @@ tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":<id>,"rtr_stre
 tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":<id>,"rtr_street":1,"rtr_tram":2}'
 ```
 
-- param: `entity`（必須）と、`rtr_street`・`rtr_tram`・`rtr_tram_wire`・`rtr_tunnel`（どれも省略可。数）。選ぶ順はパネルの行の順。建っている値を選ぶと、その欄は変更なし（クリックと同じ）。どれも無ければ、いまの下書きのまま確定する。
+- param: `entity`（必須）と、`shown`（省略可。数。クリックしたボタンの額の代わり。確定で聞き直した額と違えば送らずに止まる。省略すると額では止めない）と、`rtr_street`・`rtr_tram`・`rtr_tram_wire`・`rtr_tunnel`（どれも省略可。数）。選ぶ順はパネルの行の順。建っている値を選ぶと、その欄は変更なし（クリックと同じ）。どれも無ければ、いまの下書きのまま確定する。
 - 断るもの（何もしない。ログに 1 行）: param が無い・表でない、`entity` が無い、知らない鍵、数でない値、パネルが出さない値（道路種類 9、1969 年までのコンクリート、median の 1・2・3・8 以外）、ランプでない建設物。
 - ウィンドウが閉じているとき: 聞くパネルが無いので、何も起きず、ログも出ない【ソース: base の `react.onEvent` はレシピの中でだけ登録できる、gui/main/react.lua 559–569、build 40460】。届いたかは `mirror.writes` と `last` が変わったかで見る。ほかの建設物のウィンドウが開いていても、`entity` が違えば何もしない（断りのログも出さない）。閉じたあと（アンマウントのあと）に登録が外れるかは未確認【推測】: 一度ウィンドウを閉じてから送り、`mirror.writes` が変わらないことを見る。建て直しの最中（`busy`）に送ると、選んだ値は下書きに残る（クリックと同じ）。
 - ログ: `settings: test confirm: entity <id>, rtr_street 3->1: <結果>`。結果は `sent`・`stopped before sending: <collision|unbuildable>`・`nothing to confirm (<no change|side_streets|tunnel_year|not enough money>)`・`busy: a rebuild is in flight`・`not sent: <理由>`。断ったときは `settings: test confirm: refused: <理由>`。これらは同じ文でも毎回出る。
@@ -502,7 +502,7 @@ tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":<id>,"rtr_stre
 11. ボタンの額 = 残高の減り（3 つ以上の組み合わせ。印の町・小のランプ 3→5、町・中 6→7、トラムの変更 1→2、地下の 4→7 など rta150r の表から）: 値を選んだあと `mirror.price` が `source = engine` で、ボタンの額（`frame`）と同じ。確定（試験用イベント）の前後で、止めた（速度 0 の）ゲームの残高を読み、減った額が `mirror.price`（= `last.expected`）と一致する。`last.booked` は 0（ゲームが少なく取ったときは、その差）。トラムの変更はボタンが 0 で、残高が変わらない。値を選んでから確定までの間、描画のたびにエンジンに聞いていないこと（落ちない・重くならない。ログに評価の行は出ないので、`frame` を何度か撮ってゲームが落ちず、`mirror.price` が変わらないことで見る）。
 12. 断る組み合わせ（3→1 など）を選んだとき、ボタンは式の額（`source = formula`）で、確定すると送らずに止まる（10 と同じ）。
 13. 断りの案内の行（`rtr_settings_refused_width` / `_unbuildable`）が、文の切れ目（`\n`）で 2 行に分かれ、語の途中で折り返さない（日本語と英語で `frame`）。TextView が `\n` で改行するかは未確認【推測】（バニラの通知の文は `\n` を持つ【ソース】）。
-14. ボタンの額と確定の額が違う場面: 値を選んだあと、年をまたぐ・隣に建物を建てるなどで額が変わってから確定すると、送らずに止まり（`last.shown` ≠ `last.expected`、案内の行）、ボタンが新しい額になり、もう一度の確定で送られて、残高の減り = 新しい額。作るのが難しければ、印のランプを建てた直後（撤去の払い戻しが効く間）と、しばらく後とで、ボタンの額が変わるか（refundables が見積もりに効くか）を読む。
+14. ボタンの額と確定の額が違う場面: 値を選んだあと、年をまたぐ・隣に建物を建てるなどで額が変わってから確定すると、送らずに止まり（試験用イベントに `shown` = 選んだときの `mirror.price` を付けて送る。`last.shown` ≠ `last.expected`、案内の行）、ボタンが新しい額になり、もう一度の確定で送られて、残高の減り = 新しい額。作るのが難しければ、印のランプを建てた直後（撤去の払い戻しが効く間）と、しばらく後とで、ボタンの額が変わるか（refundables が見積もりに効くか）を読む。
 
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 

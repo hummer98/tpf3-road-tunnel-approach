@@ -273,6 +273,9 @@ local function recipe(a, b)
 		local asked = {}
 		local e = panel.evaluate(now.kind, now.params, now.year, d, now.balance, estimator(entityId, now.year, asked))
 		if not e.canConfirm then
+			-- A fresh price above the balance is in the cache now; the set
+			-- renders it (the button off, the money line) though nothing else changed.
+			if next(e.changed) ~= nil and not e.refused then draftState:set(d) end
 			return "nothing to confirm (" .. tostring(e.refused or (next(e.changed) == nil and "no change") or "not enough money") .. ")"
 		end
 		-- The button must say what is paid: a price that moved since the
@@ -422,7 +425,7 @@ local function recipe(a, b)
 		end
 		draftState:set(d)
 		if clears then lastState:set(nil) end
-		testLog("entity " .. tostring(entityId) .. ", " .. panel.comboText(current, panel.changed(current, d)) .. ": " .. confirm(d))
+		testLog("entity " .. tostring(entityId) .. ", " .. panel.comboText(current, panel.changed(current, d)) .. ": " .. confirm(d, req.shown))
 	end
 	if react.onEvent ~= nil then
 		-- A param from outside must not throw into the GUI's event handling.
