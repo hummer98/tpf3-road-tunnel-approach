@@ -16,9 +16,16 @@ local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
 -- (the side streets' extension slider's range and initial value, as above)
 local MEDIAN = require "road_tunnel_ramp::/road_tunnel_ramp/median_geometry.lua"
 
--- The grade target and depth sit in the bottom bar (location Toolbar),
--- where the construction keys step them (ramp_geometry.lua LENGTH_KEY); the
--- step script walks their numbers one option at a time (why there).
+-- The bottom bar (location Toolbar) holds what is tried over and over while
+-- the cursor is moved: the slope's shape (grade target, depth) and the
+-- traffic direction (no parallel streets here). The settings window
+-- keeps what is set once: the street and its track first (in the order of
+-- the placed ramp's panel, settings_panel.lua KEYS), then the fine
+-- adjustments. Only the grade target and depth have construction keys
+-- (ramp_geometry.lua LENGTH_KEY); the step script walks their numbers one
+-- option at a time (why there). The scripts find every param by key, in
+-- either window (menu_memory.lua, ground_auto.lua), and a save keeps values
+-- by key, so the order is the menu's alone.
 local STEP_SCRIPT = "road_tunnel_ramp::/road_tunnel_ramp/param_step.script@stepNumbersFn"
 
 -- Evenly stepped slider options: labels "<n>m" and matching numbers.
@@ -113,6 +120,50 @@ return {
 	},
 	params = {
 		{
+			-- The steepest grade's target (grade.lua TARGET_KEY): Auto
+			-- builds the shortest length that keeps it, with the standard
+			-- slope shape (the user, 2026-12-11: 「おおざっぱな角度（急/
+			-- ふつう/ゆるい)と深さの2つのパラメータから適切な長さを自動で
+			-- 計算する」「最大勾配は5段階にしましょうか」).
+			key = geometry.LENGTH_KEY,  -- constructOpt5 / 6 step it (ramp_geometry.lua)
+			name = _("rtr_grade_target_name"),
+			tooltip = _("rtr_grade_target_tooltip"),
+			uiType = "Slider",
+			values = targetValues,
+			numbers = targetNumbers,
+			location = "Toolbar",
+			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = targetNumbers } },
+			defaultIndex = 3,  -- normal, 20% (grade.lua TARGET_DEFAULT)
+		},
+		{
+			-- Same floor as the full-width ramp: tunnelHeight + 2 = 12.55m.
+			key = geometry.DEPTH_KEY,  -- constructOpt7 / 8 step it (ramp_geometry.lua)
+			name = _("rtr_depth_name"),
+			tooltip = _("rtr_depth_tooltip"),
+			uiType = "Slider",
+			values = depthValues,
+			numbers = depthNumbers,
+			location = "Toolbar",
+			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = depthNumbers } },
+			defaultIndex = 4,  -- 16m (13, 14, ... 1-based)
+		},
+		{
+			-- Only the one-way centre (the highway) reads it, as on the
+			-- full-width ramp; own tooltip, as there are no parallel streets.
+			key = "rtr_direction",
+			name = _("rtr_direction_name"),
+			tooltip = _("rtr_median_direction_tooltip"),
+			uiType = "Button",
+			values = { _("rtr_direction_down"), _("rtr_direction_up") },
+			numbers = { 1, 2 },
+			defaultIndex = 1,
+			location = "Toolbar",
+			-- Name above the buttons (Vertical): the bottom bar is 314 px wide and
+			-- its default row puts the name beside the buttons, where this long
+			-- name would push them off (construction.css.lua, build 40460).
+			displayMode = "Vertical",
+		},
+		{
 			-- The town street the approach is placed on, by its lanes
 			-- (median_geometry.lua ENTRIES): 2 and 4 keep one lane each
 			-- way beside the centre, 6 two.
@@ -152,125 +203,6 @@ return {
 			-- 干渉しない変更なら、可能という意味ですが」「「側道と干渉しない」が
 			-- 唯一の条件だと思ってるんですが。道幅は基準の話でしかないです。
 			-- あと置き換えられるなら擁壁ごとおきかわるのではない？」
-		},
-		{
-			-- As on the full-width ramp (ramp_geometry.lua M.WALLS).
-			key = "rtr_wall",
-			name = _("rtr_wall_name"),
-			tooltip = _("rtr_wall_tooltip"),
-			uiType = "Button",
-			values = { _("rtr_wall_thin"), _("rtr_wall_thick") },
-			numbers = { 1, 2 },
-			defaultIndex = 1,
-		},
-		{
-			-- As on the full-width ramp (ramp_geometry.lua LID_*);
-			-- the side streets end with the cover.
-			key = "rtr_cover_length",
-			name = _("rtr_cover_length_name"),
-			tooltip = _("rtr_cover_length_tooltip"),
-			uiType = "Slider",
-			values = coverValues,
-			numbers = coverNumbers,
-			defaultIndex = geometry.LID_DEFAULT - geometry.LID_MIN + 1,  -- 18m (1-based)
-		},
-		{
-			-- The steepest grade's target (grade.lua TARGET_KEY): Auto
-			-- builds the shortest length that keeps it, with the standard
-			-- slope shape (the user, 2026-12-11: 「おおざっぱな角度（急/
-			-- ふつう/ゆるい)と深さの2つのパラメータから適切な長さを自動で
-			-- 計算する」「最大勾配は5段階にしましょうか」).
-			key = geometry.LENGTH_KEY,  -- constructOpt5 / 6 step it (ramp_geometry.lua)
-			name = _("rtr_grade_target_name"),
-			tooltip = _("rtr_grade_target_tooltip"),
-			uiType = "Slider",
-			values = targetValues,
-			numbers = targetNumbers,
-			location = "Toolbar",
-			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = targetNumbers } },
-			defaultIndex = 3,  -- normal, 20% (grade.lua TARGET_DEFAULT)
-		},
-		{
-			-- A chosen length is built as it is, with the standard shape,
-			-- so short + deep combos are steep (see the tooltip and the grade
-			-- line under the build cursor).
-			key = geometry.RAMP_LENGTH_KEY,
-			name = _("rtr_length_name"),
-			tooltip = _("rtr_length_tooltip"),
-			uiType = "Slider",
-			values = lengthValues,
-			numbers = lengthNumbers,
-			defaultIndex = autoIndex,  -- Auto
-		},
-		{
-			key = "rtr_approach",
-			name = _("rtr_approach_name"),
-			tooltip = _("rtr_approach_tooltip"),
-			uiType = "Slider",
-			values = approachValues,
-			numbers = approachNumbers,
-			-- From 30m (median_geometry.lua APPROACH_MIN): room in front
-			-- of the side streets' near ends (at the trench start) for a
-			-- fork the player lays from the snap point.
-			defaultIndex = 1,  -- 30m
-		},
-		{
-			-- How far the side streets reach in front of the trench start,
-			-- beside the approach (median_geometry.lua SIDE_EXTEND_*, why
-			-- there); never past the approach's own length.
-			key = MEDIAN.SIDE_EXTEND_KEY,
-			name = _("rtr_median_side_extend_name"),
-			tooltip = _("rtr_median_side_extend_tooltip"),
-			uiType = "Slider",
-			values = sideExtendValues,
-			numbers = sideExtendNumbers,
-			defaultIndex = MEDIAN.SIDE_EXTEND_DEFAULT - MEDIAN.SIDE_EXTEND_MIN + 1,  -- 3m (1-based)
-		},
-		{
-			-- The tunnel stub past the descent's foot (ramp_geometry.lua
-			-- RUNOUT_*, why there). In this window only, not the bottom bar:
-			-- it is set once, where length and depth are tried over and over.
-			key = geometry.RUNOUT_KEY,
-			name = _("rtr_runout_name"),
-			tooltip = _("rtr_runout_tooltip"),
-			uiType = "Slider",
-			values = runoutValues,
-			numbers = runoutNumbers,
-			defaultIndex = (geometry.RUNOUT_DEFAULT - geometry.RUNOUT_MIN) / 10 + 1,  -- 30m, the length before this option (1-based)
-		},
-		{
-			-- Same floor as the full-width ramp: tunnelHeight + 2 = 12.55m.
-			key = geometry.DEPTH_KEY,  -- constructOpt7 / 8 step it (ramp_geometry.lua)
-			name = _("rtr_depth_name"),
-			tooltip = _("rtr_depth_tooltip"),
-			uiType = "Slider",
-			values = depthValues,
-			numbers = depthNumbers,
-			location = "Toolbar",
-			stepValueScript = { fileName = STEP_SCRIPT, params = { numbers = depthNumbers } },
-			defaultIndex = 4,  -- 16m (13, 14, ... 1-based)
-		},
-		{
-			-- Only the one-way centre (the highway) reads it, as on the
-			-- full-width ramp; own tooltip, as there are no parallel streets.
-			key = "rtr_direction",
-			name = _("rtr_direction_name"),
-			tooltip = _("rtr_median_direction_tooltip"),
-			uiType = "Button",
-			values = { _("rtr_direction_down"), _("rtr_direction_up") },
-			numbers = { 1, 2 },
-			defaultIndex = 1,
-		},
-		{
-			-- Fixes which way each side street runs and so which of the
-			-- two side templates puts its sidewalk on the outside.
-			key = "rtr_side",
-			name = _("rtr_side_name"),
-			tooltip = _("rtr_median_side_tooltip"),
-			uiType = "Button",
-			values = { _("rtr_side_right"), _("rtr_side_left") },
-			numbers = { 1, 2 },
-			defaultIndex = 1,
 		},
 		{
 			-- Tram track on the flat approach, the descent and the tunnel stub,
@@ -326,6 +258,87 @@ return {
 			values = gradeValues,
 			numbers = gradeNumbers,
 			defaultIndex = groundAutoIndex,
+		},
+		{
+			-- A chosen length is built as it is, with the standard shape,
+			-- so short + deep combos are steep (see the tooltip and the grade
+			-- line under the build cursor).
+			key = geometry.RAMP_LENGTH_KEY,
+			name = _("rtr_length_name"),
+			tooltip = _("rtr_length_tooltip"),
+			uiType = "Slider",
+			values = lengthValues,
+			numbers = lengthNumbers,
+			defaultIndex = autoIndex,  -- Auto
+		},
+		{
+			key = "rtr_approach",
+			name = _("rtr_approach_name"),
+			tooltip = _("rtr_approach_tooltip"),
+			uiType = "Slider",
+			values = approachValues,
+			numbers = approachNumbers,
+			-- From 30m (median_geometry.lua APPROACH_MIN): room in front
+			-- of the side streets' near ends (at the trench start) for a
+			-- fork the player lays from the snap point.
+			defaultIndex = 1,  -- 30m
+		},
+		{
+			-- How far the side streets reach in front of the trench start,
+			-- beside the approach (median_geometry.lua SIDE_EXTEND_*, why
+			-- there); never past the approach's own length.
+			key = MEDIAN.SIDE_EXTEND_KEY,
+			name = _("rtr_median_side_extend_name"),
+			tooltip = _("rtr_median_side_extend_tooltip"),
+			uiType = "Slider",
+			values = sideExtendValues,
+			numbers = sideExtendNumbers,
+			defaultIndex = MEDIAN.SIDE_EXTEND_DEFAULT - MEDIAN.SIDE_EXTEND_MIN + 1,  -- 3m (1-based)
+		},
+		{
+			-- The tunnel stub past the descent's foot (ramp_geometry.lua
+			-- RUNOUT_*, why there). In this window only, not the bottom bar:
+			-- it is set once, where the grade target and depth are tried over
+			-- and over.
+			key = geometry.RUNOUT_KEY,
+			name = _("rtr_runout_name"),
+			tooltip = _("rtr_runout_tooltip"),
+			uiType = "Slider",
+			values = runoutValues,
+			numbers = runoutNumbers,
+			defaultIndex = (geometry.RUNOUT_DEFAULT - geometry.RUNOUT_MIN) / 10 + 1,  -- 30m, the length before this option (1-based)
+		},
+		{
+			-- As on the full-width ramp (ramp_geometry.lua LID_*);
+			-- the side streets end with the cover.
+			key = "rtr_cover_length",
+			name = _("rtr_cover_length_name"),
+			tooltip = _("rtr_cover_length_tooltip"),
+			uiType = "Slider",
+			values = coverValues,
+			numbers = coverNumbers,
+			defaultIndex = geometry.LID_DEFAULT - geometry.LID_MIN + 1,  -- 18m (1-based)
+		},
+		{
+			-- As on the full-width ramp (ramp_geometry.lua M.WALLS).
+			key = "rtr_wall",
+			name = _("rtr_wall_name"),
+			tooltip = _("rtr_wall_tooltip"),
+			uiType = "Button",
+			values = { _("rtr_wall_thin"), _("rtr_wall_thick") },
+			numbers = { 1, 2 },
+			defaultIndex = 1,
+		},
+		{
+			-- Fixes which way each side street runs and so which of the
+			-- two side templates puts its sidewalk on the outside.
+			key = "rtr_side",
+			name = _("rtr_side_name"),
+			tooltip = _("rtr_median_side_tooltip"),
+			uiType = "Button",
+			values = { _("rtr_side_right"), _("rtr_side_left") },
+			numbers = { 1, 2 },
+			defaultIndex = 1,
 		},
 	},
 	snapping = { rail = false, road = true, water = false },

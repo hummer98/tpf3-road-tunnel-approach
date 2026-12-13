@@ -30,7 +30,8 @@
 -- (rtr_runout, rtr_street, length and depth), so right after switching
 -- between them the windows may still hold the other one's values. Each
 -- kind is read and written only while a window has a key only its con
--- declares (M.MARKERS); until then nothing is put back or recorded.
+-- declares (M.MARKERS) and no window has the other con's; until then
+-- nothing is put back or recorded.
 --
 -- The guiUpdate script (rtr_menu_memory.script.lua) copies the save data
 -- into M.mirror here, in its own state, so a read-only tf3ctl eval can read
@@ -197,15 +198,26 @@ function M.restore(apis, saved)
 	return found, changed
 end
 
--- Whether a window shows the construction of kind (has its marker key).
-function M.showsKind(apis, kind)
-	local marker = M.MARKERS[kind]
-	if marker == nil then return false end
+local function hasKey(apis, key)
 	for _, a in ipairs(apis or {}) do
-		local ok, info = pcall(function() return a.getParamByKey(marker) end)
+		local ok, info = pcall(function() return a.getParamByKey(key) end)
 		if ok and type(info) == "table" and info.index ~= nil then return true end
 	end
 	return false
+end
+
+-- Whether the windows show the construction of kind: one has its marker
+-- key and none has another kind's. The ramp's marker sits in the bottom
+-- bar and the median's in the settings window, so while only one window
+-- has been rebuilt after a switch both markers can be there; reading then
+-- would record the other construction's values under this kind.
+function M.showsKind(apis, kind)
+	local marker = M.MARKERS[kind]
+	if marker == nil or not hasKey(apis, marker) then return false end
+	for other, key in pairs(M.MARKERS) do
+		if other ~= kind and hasKey(apis, key) then return false end
+	end
+	return true
 end
 
 -- State of this Lua state: which save the menu is on and what is done.
