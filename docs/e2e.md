@@ -415,13 +415,21 @@ e2e でできない理由: 建設の道具を持つのも、カーソルを地�
 → `makeWorldBuildProposalCmd` を 1 回送る。選んだだけでは何も送らない。
 .con の params から `postConstructionModifiable` を外したので、バニラの設定の一覧には出ない。
 
-費用（`settings_panel.lua` の `charge` / `toBook`）: `max(0, 新しい値段 − 今の値段) + 手数料`、
-手数料は今の値段の 10%（ランプの `bulldozeCost` と同じ割合。今の値段が読めないときは 5000）。
-ランプの値段（`ramp_geometry.costOf`）は長さと深さだけで決まり、パネルの 4 つの設定では変わらない
-ので、差の項はいまは 0 で、請求は手数料だけになる（式は値段が設定で変わる日のために残す。単体テスト
-「the settings do not change the price」がこの前提を見張る）。
+費用（`settings_panel.lua` の `price` / `toBook`、2026-12-13 ユーザー「A: ボタンに、ゲームが取る額を出す」）:
+ボタンの額は、ゲームの見積もり。下書きが変わったとき（変更があるときだけ）、送る前の評価と同じ
+SimpleProposal（`constructionsToRemove` = 今のランプ、`constructionsToAdd` = 変えた params）を
+`makeProposalData` に渡し、その `costs` を出す（rta150r の評価の `costs` は、rta150v の本当の送信の
+`costs`・残高の減りと 3→5 = 12,234、6→7 = 14,364 で一致した【計測】）。同じ下書き（建設物・年・params が同じ）
+では聞き直さない（描画のたびに提案を作ると重いため。答えが nil でも覚える）。確定では聞き直し、その額で
+お金を確かめ、その額を `期待額`（`last.expected`）にする。評価が `send` でない（断る組み合わせ）・`costs` が
+読めない・0 未満・評価の口が無い・例外のときは、今までの式の額（`max(0, 新しい値段 − 今の値段) + 手数料`、
+手数料は今の値段の 10%。値段が設定で変わらないので、いまは手数料だけ）を出す（`source = formula`）。
+ゲームの 0（トラム・架線・トンネルの変更。rta150r）は 0 として出し、そのまま確定できる。
 建て直しが通ったあと、`期待額 − max(提案の costs, 残高の減り)` を（0 未満にせず）
-建設・道路の行に `makeJournalBookAssetCmd` で記帳する。お金が無限（残高 nil）なら記帳しない。
+建設・道路の行に `makeJournalBookAssetCmd` で記帳する。ゲームの見積もりのときは、ふつう 0（ゲームが取った）。
+本当の送信は撤去の払い戻し（refundableEntities）を持ち、見積もりは持たないので、ゲームが少なく取ったときは
+その差を記帳し、ボタンの額 = 払った額にする。式の額のとき（ゲームが置き換えに取らない版）は全部を記帳する。
+お金が無限（残高 nil）なら記帳しない。
 断られたときは記帳せず、選んだ値（下書き）を残し、ゲームの理由の文をカードに出す。
 
 ### 読み方（読むだけ）
@@ -442,9 +450,11 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 | `current` | 建っている値（`rtr_street`・`rtr_tram`・`rtr_tram_wire`・`rtr_tunnel`。ビルドと同じ初期値と丸め） |
 | `draft` | 選んだがまだ確定していない値（建っている値と違う鍵だけ。空なら変更なし） |
 | `writes` | 書いた回数（GUI の状態ができてから） |
+| `price` / `source` | いまボタンに出している額と、その出どころ（`engine` ゲームの見積もり、`formula` 式の額、`none` 変更なし） |
 | `last.ok` | 最後の確定が通ったか |
 | `last.reason` | 通らなかった理由（ゲームの文。送れなかったときはパネルの文と例外の文） |
-| `last.expected` / `last.diff` / `last.fee` | ボタンに出した額と、その内訳（値段の差・手数料） |
+| `last.expected` / `last.source` | 確定で取ると決めた額（確定のときに聞き直した見積もり）と、その出どころ（`engine` / `formula`） |
+| `last.formulaTotal` / `last.diff` / `last.fee` | 式の額と、その内訳（値段の差・手数料）。`source = engine` のときは使っていない |
 | `last.oldCost` / `last.newCost` | MOD が計算した前後の値段 |
 | `last.engineCost` / `last.engineDelta` | 提案の `costs` と、確定の前後の残高の差（ゲームが建て直しに取った額を見るため） |
 | `last.booked` | MOD が記帳した額（二重に取らないよう、ゲームが取った分を引いた残り） |
@@ -477,7 +487,7 @@ tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":<id>,"rtr_stre
 
 1. ランプのウィンドウ（ランプ本体と、その下の地下トンネルをクリックしたとき）に「進入路の設定」のカードが出る。バニラの設定の一覧に道路種類・トラム線路・架線が出ない。ウィンドウの下の **設定**（Configure）ボタンはバニラの `empty_construction.tl` が条件なしで出し、`postConstructionModifiable` の params だけを並べるタブ 9 を開くので、いまは空のタブになるはず【ソース】。何が出るかを `frame` で残す（空なら、ボタンの扱いをユーザーと決める）。
 2. 値を選ぶだけでは建て直さない: `mirror.draft` に値が入り、ランプの見た目と残高が変わらない。
-3. 確定で 1 回だけ建て直す。`last.ok = true`、`last.engineCost`・`last.engineDelta` でゲームが置き換えに費用を取るかを読み、`last.booked` と残高の減りが合わせて `last.expected` になる（二重に取らない）。`engineDelta` はクリックから応答までの残高の差なので、その間のほかの収支も入る。止めた（速度 0 の）ゲームで測る。
+3. 確定で 1 回だけ建て直す。`last.ok = true`、`last.engineCost`・`last.engineDelta` でゲームが置き換えに費用を取るかを読み、`last.booked` と残高の減りが合わせて `last.expected` になる（二重に取らない。ゲームの見積もりのときは `last.booked` がふつう 0）。`engineDelta` はクリックから応答までの残高の差なので、その間のほかの収支も入る。止めた（速度 0 の）ゲームで測る。
 4. 断られる場面（ほかの建設物とぶつかる、など）で、カードに理由が出る、`last.ok = false`・`last.booked = 0`、ランプが元のまま、`draft` が残る。
 5. 中央のランプで側道にぶつかる中央の道を選ぶと、ボタンが押せず、理由の行が出る。
 6. 1969 年までのゲームでトンネルの行が岩だけ、1970 年からコンクリートが出る。
@@ -485,6 +495,10 @@ tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":<id>,"rtr_stre
 8. 建て直しで entity id が変わったとき、開いたままのカードが動くか（閉じる・空になる・新しい id を読む）。`mirror.entity` と `last.newEntity` を記録する。
 9. お金が足りないと「資金不足」の行が出てボタンが押せない。お金が無限（urbangames_no_costs）では記帳しない。
 10. 送る前の評価で断る（rta150r の表の組み合わせ。印のランプ）: 町・小の 3→1（衝突）・3→7（建設不可）、町・大の 7→3（建設不可）で、確定しても何も送られない（ランプの entity id と残高が変わらない）、道路種類の欄が元に戻る、カードに案内の行が出る（`frame`）、`last.guard` が `collision` / `unbuildable`、ログに `refused before sending` の行。通る組み合わせ（3→5、6→7）は今までどおり建て直し、`last.guard = send`。断ったあと、案内の行が次のフレームでも残っていること（欄が元の値に戻った通知で消えない。2 回 `frame`）。木・建物の近くのランプで通る組み合わせが止められないこと（critical でなく、`last.messages` が 0 なら送る）。median（中央のランプ）でも同じに止まること。断ったあと、ほかの欄（トラムなど）を手で建っている値に戻すと案内の行が消えること。確定はクリックの代わりに下の試験用イベントで送る（ボタンと同じ関数を通る）。イベントで送った置き換えのあと、`last.ok`・`last.booked` が入り、次の送信が `busy` で断られないこと（外から届いたイベントの中で、命令の callback が返るかは未確認【推測】。返らなければ inFlight が残る）。
+
+11. ボタンの額 = 残高の減り（3 つ以上の組み合わせ。印の町・小のランプ 3→5、町・中 6→7、トラムの変更 1→2、地下の 4→7 など rta150r の表から）: 値を選んだあと `mirror.price` が `source = engine` で、ボタンの額（`frame`）と同じ。確定（試験用イベント）の前後で、止めた（速度 0 の）ゲームの残高を読み、減った額が `mirror.price`（= `last.expected`）と一致する。`last.booked` は 0（ゲームが少なく取ったときは、その差）。トラムの変更はボタンが 0 で、残高が変わらない。同じ下書きのまま `frame` を何度撮っても、評価のログ・重さが増えないこと（見積もりは下書きごとに 1 回）。
+12. 断る組み合わせ（3→1 など）を選んだとき、ボタンは式の額（`source = formula`）で、確定すると送らずに止まる（10 と同じ）。
+13. 断りの案内の行（`rtr_settings_refused_width` / `_unbuildable`）が、文の切れ目（`\n`）で 2 行に分かれ、語の途中で折り返さない（日本語と英語で `frame`）。TextView が `\n` で改行するかは未確認【推測】（バニラの通知の文は `\n` を持つ【ソース】）。
 
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 

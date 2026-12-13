@@ -151,6 +151,36 @@ local function precheck(entityId, con, newParams)
 	return panel.readCheck(pd)
 end
 
+-- The game's estimates of the drafts (settings_panel.lua M.newEstimateCache).
+local estimates = panel.newEstimateCache()
+
+-- panel.evaluate's estimate for entityId: the pre-check above, whose costs
+-- are what the game takes for the replace (rta150r/rta150v e2e,
+-- 2026-12-13: equal to the balance's fall on every real send). The render
+-- takes the cached one for the same params; fresh (the confirm) asks
+-- again and leaves why it could not in out.err.
+local function estimator(entityId, year, fresh, out)
+	return function(changed, newParams)
+		local key = tostring(year) .. "|" .. panel.paramsKey(newParams)
+		if not fresh then
+			local hit, v = estimates.lookup(entityId, key)
+			if hit then return v end
+		end
+		local check, err
+		local okCon, con = pcall(api.engine.getComponent, entityId, api.type.ComponentType.CONSTRUCTION)
+		if okCon and con then
+			-- The built params with only the changed keys overwritten, as
+			-- the replace itself is sent.
+			check, err = precheck(entityId, con, panel.paramsFor(con.params, changed))
+		else
+			err = okCon and "no construction" or tostring(con)
+		end
+		estimates.store(entityId, key, check)
+		if out then out.err = err end
+		return check
+	end
+end
+
 local function row(label, control)
 	return builtin.BoxLayout{
 		orientation = builtin.type.Orientation.Horizontal,
@@ -220,14 +250,18 @@ local function recipe(a, b)
 		local now = readTarget(entityId)
 		if not now then return "not an approach now" end
 		d = d or {}
-		local e = panel.evaluate(now.kind, now.params, now.year, d, now.balance)
+		-- One fresh estimate: its price is what is charged and its verdict
+		-- stops a replace the game would refuse.
+		local asked = {}
+		local e = panel.evaluate(now.kind, now.params, now.year, d, now.balance, estimator(entityId, now.year, true, asked))
 		if not e.canConfirm then
 			return "nothing to confirm (" .. tostring(e.refused or (next(e.changed) == nil and "no change") or "not enough money") .. ")"
 		end
 		local before = balanceNow()
 		local status = "sent"
 		local result = {
-			entity = entityId, expected = e.total, oldCost = e.oldCost, newCost = e.newCost,
+			entity = entityId, expected = e.total, source = e.source, formulaTotal = e.formulaTotal,
+			oldCost = e.oldCost, newCost = e.newCost,
 			diff = e.diff, fee = e.fee, year = now.year, changed = e.changed,
 		}
 		local ok, err = pcall(function()
@@ -237,7 +271,8 @@ local function recipe(a, b)
 			local newParams = panel.paramsFor(con.params, e.changed)
 			-- A replace the game would refuse is not sent: the street
 			-- goes back to the built one and the card says to rebuild.
-			local check, checkErr = precheck(entityId, con, newParams)
+			local check, checkErr = e.check, asked.err
+			if check == nil and checkErr == nil then checkErr = "not available" end
 			result.guard = panel.verdict(check)
 			if check then
 				result.collisions = check.collisions
@@ -366,9 +401,9 @@ local function recipe(a, b)
 	end
 
 	local draft = draftState:old() or {}
-	local ev = panel.evaluate(t.kind, t.params, t.year, draft, t.balance)
+	local ev = panel.evaluate(t.kind, t.params, t.year, draft, t.balance, estimator(t.entity, t.year, false))
 	local last = lastState:old()
-	record({ entity = t.entity, kind = t.kind, current = ev.current, draft = draft, last = last })
+	record({ entity = t.entity, kind = t.kind, current = ev.current, draft = draft, last = last, price = ev.total, source = ev.source })
 
 	local function pick(key, number)
 		local before = draftState:old() or {}
