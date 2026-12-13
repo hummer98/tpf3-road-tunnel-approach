@@ -319,8 +319,8 @@ function M.applyPick(draft, current, key, number)
 end
 
 -- Whether a pick hides the line of a confirm stopped before sending
--- (last): only a pick that leaves the key picked, or takes a picked key back
--- to the built value. The combo box may report the built value the stop
+-- (last): only a pick that changes the draft for key (a new value, or a
+-- picked key taken back to the built value; the same value again does not). The combo box may report the built value the stop
 -- itself set back (the key was already out of the draft): that one keeps the
 -- line, or it would go at once. Taking the other picks back by hand (the
 -- tram after a refused street) does hide it: the panel then shows what is
@@ -329,7 +329,7 @@ function M.pickClearsLast(last, before, after, key)
 	if type(last) ~= "table" or not M.blocks(last.guard) then return false end
 	before = type(before) == "table" and before or {}
 	after = type(after) == "table" and after or {}
-	return after[key] ~= nil or before[key] ~= nil
+	return after[key] ~= before[key]
 end
 
 ------------------------------------------------------------------------

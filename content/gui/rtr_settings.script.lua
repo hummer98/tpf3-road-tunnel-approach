@@ -325,6 +325,10 @@ local function recipe(a, b)
 		pcall(debugPrint or print, "[road_tunnel_ramp] settings: test confirm: " .. tostring(msg))
 	end
 	local function onTest(p)
+		-- Another entity's panel keeps quiet, so a refusal is one line, not
+		-- one per open window (only an unreadable entity is told by all).
+		local id = type(p) == "table" and tonumber(p.entity) or nil
+		if id ~= nil and id ~= entityId then return end
 		local req, why = panel.testRequest(p)
 		if not req then return testLog("refused: " .. why) end
 		if req.entity ~= entityId then return end
@@ -348,7 +352,13 @@ local function recipe(a, b)
 		if clears then lastState:set(nil) end
 		testLog("entity " .. tostring(entityId) .. ", " .. panel.comboText(current, panel.changed(current, d)) .. ": " .. confirm(d))
 	end
-	if react.onEvent ~= nil then react.onEvent(panel.TEST_EVENT, function(_, p) onTest(p) end) end
+	if react.onEvent ~= nil then
+		-- A param from outside must not throw into the GUI's event handling.
+		react.onEvent(panel.TEST_EVENT, function(_, p)
+			local ok, err = pcall(onTest, p)
+			if not ok then testLog("failed: " .. tostring(err)) end
+		end)
+	end
 
 	local t = targetState:old()
 	if not t then

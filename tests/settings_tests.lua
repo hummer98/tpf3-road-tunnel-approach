@@ -868,6 +868,8 @@ test("panel pickClearsLast / applyPick: a pick of the built value is no change; 
 	eq(panel.pickClearsLast(stop, {}, {}, "rtr_street"), false, "the combo box reporting the built value set back")
 	eq(panel.pickClearsLast(stop, {}, { rtr_tram = 2 }, "rtr_tram"), true, "a new pick")
 	eq(panel.pickClearsLast(stop, { rtr_tram = 2 }, {}, "rtr_tram"), true, "a pick taken back by hand")
+	eq(panel.pickClearsLast(stop, { rtr_tram = 2 }, { rtr_tram = 2 }, "rtr_tram"), false, "the same value again")
+	eq(panel.pickClearsLast(stop, { rtr_tram = 2 }, { rtr_tram = 3 }, "rtr_tram"), true, "another value")
 	eq(panel.pickClearsLast({ ok = false, guard = "send", reason = "x" }, {}, { rtr_tram = 2 }, "rtr_tram"), false, "not a stop")
 	eq(panel.pickClearsLast(nil, nil, nil, "rtr_tram"), false, "nil")
 	eq(panel.pickClearsLast(stop, nil, nil, "rtr_tram"), false, "nil drafts")
@@ -989,6 +991,16 @@ test("test event: nothing without an open panel; another entity's panel and a ba
 	eq(#h2.sent, 0); eq(#h2.logs, 1)
 	assert(h2.logs[1]:find("entity 100 is not an approach; nothing done", 1, true), h2.logs[1])
 	h2.restore()
+	-- another entity's bad param: that panel's business, not this one's
+	local h3 = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9 })
+	h3.render()
+	h3.fire({ entity = 101, rtr_wall = 1 })
+	eq(#h3.logs, 0, "no line from the other panel")
+	-- a throw inside is caught and told
+	h3.fire(setmetatable({}, { __index = function() error("boom") end }))
+	eq(#h3.sent, 0); eq(#h3.logs, 1)
+	assert(h3.logs[1]:find("test confirm: failed: ", 1, true) and h3.logs[1]:find("boom", 1, true), h3.logs[1])
+	h3.restore()
 end)
 
 test("test event: a stopped street goes the button's way (pre-check, street back, line, read port, log)", function()
