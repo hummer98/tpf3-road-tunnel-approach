@@ -458,6 +458,21 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 `after the rebuild`、`writing the save data failed`、`the panel's plugin recipe was not registered`。
 送る前の評価で断ったときは `settings: refused before sending: <collision|unbuildable>, rtr_street 3->1, entity <id>, collisions <n>, critical <bool>` を、建設物と組み合わせごとに 1 回。道路の種類を変えずに衝突で止めたとき（トラム・トンネルの種類・median）は、幅の文でなく「ゲームが受け付けない組み合わせ」の文を出す（`last.guard` は `collision` のまま）。
 
+### 試験用イベント（確定ボタンの代わり）
+
+確定ボタンは外から押せない（昼の e2e はクリックを送らず、tf3ctl にボタンの口が無い）ので、パネルの `react.onEvent` が試験用のイベントを聞く。値を選んで、確定ボタンと同じ関数（送る前の評価・道路種類の戻し・案内の行・読み出しの口・ログ・本当の送信）を通す。ふだんの遊びでは何も送らないので動かない。
+
+```
+tf3ctl window --entity <ランプの id>          # 先にウィンドウを開く（パネルが出ている間だけ聞く）
+tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":<id>,"rtr_street":1}'
+tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":<id>,"rtr_street":1,"rtr_tram":2}'
+```
+
+- param: `entity`（必須）と、`rtr_street`・`rtr_tram`・`rtr_tram_wire`・`rtr_tunnel`（どれも省略可。数）。選ぶ順はパネルの行の順。建っている値を選ぶと、その欄は変更なし（クリックと同じ）。どれも無ければ、いまの下書きのまま確定する。
+- 断るもの（何もしない。ログに 1 行）: param が無い・表でない、`entity` が無い、知らない鍵、数でない値、パネルが出さない値（道路種類 9、1969 年までのコンクリート、median の 1・2・3・8 以外）、ランプでない建設物。
+- ウィンドウが閉じているとき: 聞くパネルが無いので、何も起きず、ログも出ない【ソース: base の `react.onEvent` はレシピの中でだけ登録できる、gui/main/react.lua 559–569、build 40460】。届いたかは `mirror.writes` と `last` が変わったかで見る。ほかの建設物のウィンドウが開いていても、`entity` が違えば何もしない。
+- ログ: `settings: test confirm: entity <id>, rtr_street 3->1: <結果>`。結果は `sent`・`stopped before sending: <collision|unbuildable>`・`nothing to confirm (<no change|side_streets|tunnel_year|not enough money>)`・`busy: a rebuild is in flight`・`not sent: <理由>`。断ったときは `settings: test confirm: refused: <理由>`。これらは同じ文でも毎回出る。
+
 ### e2e の項目（ゲームでは未確認【推測】）
 
 1. ランプのウィンドウ（ランプ本体と、その下の地下トンネルをクリックしたとき）に「進入路の設定」のカードが出る。バニラの設定の一覧に道路種類・トラム線路・架線が出ない。ウィンドウの下の **設定**（Configure）ボタンはバニラの `empty_construction.tl` が条件なしで出し、`postConstructionModifiable` の params だけを並べるタブ 9 を開くので、いまは空のタブになるはず【ソース】。何が出るかを `frame` で残す（空なら、ボタンの扱いをユーザーと決める）。
@@ -469,7 +484,7 @@ python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ct
 7. コンクリートのトンネルで、坑口が天蓋の下に収まり、地下トンネルの先に自分のトンネルをつなげる（高さは岩と同じ 10.55 m で計算している）。
 8. 建て直しで entity id が変わったとき、開いたままのカードが動くか（閉じる・空になる・新しい id を読む）。`mirror.entity` と `last.newEntity` を記録する。
 9. お金が足りないと「資金不足」の行が出てボタンが押せない。お金が無限（urbangames_no_costs）では記帳しない。
-10. 送る前の評価で断る（rta150r の表の組み合わせ。印のランプ）: 町・小の 3→1（衝突）・3→7（建設不可）、町・大の 7→3（建設不可）で、確定しても何も送られない（ランプの entity id と残高が変わらない）、道路種類の欄が元に戻る、カードに案内の行が出る（`frame`）、`last.guard` が `collision` / `unbuildable`、ログに `refused before sending` の行。通る組み合わせ（3→5、6→7）は今までどおり建て直し、`last.guard = send`。断ったあと、案内の行が次のフレームでも残っていること（欄が元の値に戻った通知で消えない。2 回 `frame`）。木・建物の近くのランプで通る組み合わせが止められないこと（`last.messages` が 0 なら送る）。
+10. 送る前の評価で断る（rta150r の表の組み合わせ。印のランプ）: 町・小の 3→1（衝突）・3→7（建設不可）、町・大の 7→3（建設不可）で、確定しても何も送られない（ランプの entity id と残高が変わらない）、道路種類の欄が元に戻る、カードに案内の行が出る（`frame`）、`last.guard` が `collision` / `unbuildable`、ログに `refused before sending` の行。通る組み合わせ（3→5、6→7）は今までどおり建て直し、`last.guard = send`。断ったあと、案内の行が次のフレームでも残っていること（欄が元の値に戻った通知で消えない。2 回 `frame`）。木・建物の近くのランプで通る組み合わせが止められないこと（critical でなく、`last.messages` が 0 なら送る）。median（中央のランプ）でも同じに止まること。断ったあと、ほかの欄（トラムなど）を手で建っている値に戻すと案内の行が消えること。確定はクリックの代わりに下の試験用イベントで送る（ボタンと同じ関数を通る）。
 
 ## ゲームで分かったこと（2026-12-08 E-20261208-rtr130b、build 40456）
 

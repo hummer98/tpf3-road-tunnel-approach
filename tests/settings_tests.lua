@@ -309,7 +309,7 @@ local MEDIAN_FILE = "road_tunnel_ramp/median.con"
 -- callback.
 local function loadPanel(w)
 	panel.resetRecord()
-	local h = { sent = {}, books = {}, proposals = {}, logs = {}, saved = {}, evals = {} }
+	local h = { sent = {}, books = {}, proposals = {}, logs = {}, saved = {}, evals = {}, events = {} }
 	local states, hook = {}, 0
 	local function useState(init)
 		hook = hook + 1
@@ -325,6 +325,8 @@ local function loadPanel(w)
 	local mods = {
 		["::/gui/main/react.lua"] = {
 			useState = useState,
+			-- As the base: a handler is the render's own (the latest one wins).
+			onEvent = function(name, fn) h.events[name] = fn end,
 			RegisterPluginRecipe = function(ep, name, fn) h.ep, h.name = ep, name; return fn end,
 		},
 		["::/gui/main/builtin.lua"] = builtin,
@@ -425,6 +427,12 @@ local function loadPanel(w)
 		if entityId == nil then entityId = 100 end
 		if entityId == false then entityId = nil end
 		return recipe({ is_react_ref_info = true }, { entityId = entityId, gameCtx = {}, showCalloutOnRightSide = false })
+	end
+	-- tf3ctl event: react.fireEvent to the panels that listen; none before a render.
+	h.fire = function(param)
+		local fn = h.events[panel.TEST_EVENT]
+		if fn then fn(nil, param) end
+		return fn ~= nil
 	end
 	h.finish = function(i, success, cmdData, balanceAfter)
 		if balanceAfter ~= nil then w.balance = balanceAfter end
@@ -843,4 +851,200 @@ test("panel script: an evaluation that fails or is missing sends as before", fun
 	h4.finish(1, true, {})
 	eq(h4.saved[panel.SAVE_KEY].last.guard, "unknown")
 	h4.restore()
+end)
+
+------------------------------------------------------------------------
+-- After a stop: the line follows the draft; the median; the read port
+------------------------------------------------------------------------
+
+test("panel pickClearsLast / applyPick: a pick of the built value is no change; only a stop's line goes", function()
+	local cur = { rtr_street = 3, rtr_tram = 1 }
+	local d = panel.applyPick({ rtr_tram = 2 }, cur, "rtr_street", 1)
+	eq(d.rtr_street, 1); eq(d.rtr_tram, 2)
+	eq(panel.applyPick(d, cur, "rtr_tram", 1).rtr_tram, nil, "back to the built value: out of the draft")
+	eq(d.rtr_tram, 2, "the input untouched")
+	eq(panel.applyPick(nil, nil, "rtr_tram", 2).rtr_tram, 2, "nil draft and current")
+	local stop = { ok = false, guard = "collision" }
+	eq(panel.pickClearsLast(stop, {}, {}, "rtr_street"), false, "the combo box reporting the built value set back")
+	eq(panel.pickClearsLast(stop, {}, { rtr_tram = 2 }, "rtr_tram"), true, "a new pick")
+	eq(panel.pickClearsLast(stop, { rtr_tram = 2 }, {}, "rtr_tram"), true, "a pick taken back by hand")
+	eq(panel.pickClearsLast({ ok = false, guard = "send", reason = "x" }, {}, { rtr_tram = 2 }, "rtr_tram"), false, "not a stop")
+	eq(panel.pickClearsLast(nil, nil, nil, "rtr_tram"), false, "nil")
+	eq(panel.pickClearsLast(stop, nil, nil, "rtr_tram"), false, "nil drafts")
+end)
+
+-- The bug (2026-12-13 review): after a stop with a tram pick left, taking
+-- the tram back by hand left the line beside the built values.
+test("panel script: after a stop, taking the other picks back to the built values clears the line", function()
+	local h = guardCase(function() return pdOf(false, 12) end, 1, function(h)
+		toggles(h.render())[1].onValueChange(2)
+	end)
+	local tree = h.render()
+	eq(warning(tree), "rtr_settings_refused_width", "the line with the tram pick left")
+	toggles(tree)[1].onValueChange(1)
+	tree = h.render()
+	eq(next(h.saved[panel.SAVE_KEY].draft), nil, "the draft is the built values")
+	eq(warning(tree), nil, "the line gone")
+	eq(h.saved[panel.SAVE_KEY].last, nil, "and from the read port")
+	eq(button(tree).meta.enabled, false, "nothing to confirm")
+	h.restore()
+end)
+
+test("panel script: a median replace the engine would refuse is stopped the same way", function()
+	-- a laid centre and a street the panel itself does not refuse
+	local laid, asked
+	for _, l in ipairs({ 1, 2, 3, 8 }) do
+		for _, a in ipairs({ 1, 2, 3, 8 }) do
+			if not laid and a ~= l then
+				local p = defaultParams({ rtr_placed = 1, rtr_placed_street = l, rtr_street = l })
+				if not medianGeo.spec(medianCap, panel.paramsFor(p, { rtr_street = a })).refused then laid, asked = l, a end
+			end
+		end
+	end
+	assert(laid, "a street the panel offers")
+	local p = defaultParams({ rtr_placed = 1, rtr_placed_street = laid, rtr_street = laid })
+	local h = loadPanel({ file = MEDIAN_FILE, params = p, year = 1980, balance = 1e9, evaluate = function() return pdOf(false, 8) end })
+	find(h.render(), "ComboBox")[1].onValueChange(asked)
+	button(h.render()).onClick()
+	eq(#h.evals, 1); eq(h.evals[1].constructionsToAdd[1].fileName, MEDIAN_FILE, "the median evaluated")
+	eq(h.evals[1].constructionsToAdd[1].params.rtr_street, asked)
+	eq(h.evals[1].constructionsToAdd[1].params.rtr_placed_street, laid, "the laid centre kept")
+	eq(#h.sent, 0, "nothing sent"); eq(#h.books, 0)
+	local tree = h.render()
+	eq(find(tree, "ComboBox")[1].value, laid, "the built street again")
+	eq(warning(tree), "rtr_settings_refused_width")
+	local rec = h.saved[panel.SAVE_KEY]
+	eq(rec.kind, "median"); eq(rec.last.guard, "collision"); eq(rec.last.changed.rtr_street, asked)
+	h.restore()
+end)
+
+test("panel script: the read port keeps the message count of the pre-check", function()
+	local h = guardCase(function() return pdOf(false, 24, { "Collision", "Terrain" }) end, 1)
+	local last = h.saved[panel.SAVE_KEY].last
+	eq(last.messages, 2); eq(last.collisions, 24); eq(last.critical, false)
+	h.restore()
+	h = guardCase(function() return pdOf(false, 0) end, 5)
+	h.finish(1, true, { resultProposalData = { costs = 0 }, resultEntities = { 101 }, proposal = {} })
+	eq(h.saved[panel.SAVE_KEY].last.messages, 0, "a sent one: 0")
+	h.restore()
+	eq(panel.plainRecord({ last = { messages = "x" } }).last.messages, nil, "not a number")
+end)
+
+test("panel script: messages but no partner and not critical are sent", function()
+	eq(panel.verdict({ collisions = 0, critical = false, messages = 1 }), "send")
+	local h = guardCase(function() return pdOf(false, 0, { "Something" }) end, 5)
+	eq(#h.sent, 1, "sent"); eq(#h.logs, 0, "no line")
+	h.finish(1, true, { resultProposalData = { costs = 0 }, resultEntities = { 101 }, proposal = {} })
+	local last = h.saved[panel.SAVE_KEY].last
+	eq(last.guard, "send"); eq(last.messages, 1); eq(last.collisions, 0); eq(last.ok, true)
+	h.restore()
+end)
+
+------------------------------------------------------------------------
+-- The test confirm event
+------------------------------------------------------------------------
+
+test("panel testRequest: the entity and the panel's keys as numbers; anything else is refused with why", function()
+	eq(panel.TEST_EVENT, "road_tunnel_ramp.settings_confirm")
+	local r = panel.testRequest({ entity = 100, rtr_street = 1, rtr_tram = "2" })
+	eq(r.entity, 100); eq(r.picks.rtr_street, 1); eq(r.picks.rtr_tram, 2)
+	r = panel.testRequest({ entity = 100 })
+	eq(next(r.picks), nil, "no picks: the draft as it is")
+	local function why(p) local x, w = panel.testRequest(p); eq(x, nil); return w end
+	assert(why(nil):find("no param", 1, true))
+	assert(why("x"):find("no param", 1, true))
+	eq(why({}), "no entity id", "empty")
+	eq(why({ entity = "abc" }), "no entity id")
+	eq(why({ entity = -1 }), "no entity id")
+	eq(why({ entity = 100, rtr_wall = 2 }), "unknown key rtr_wall")
+	eq(why({ entity = 100, rtr_street = "wide" }), "not a number: rtr_street")
+	eq(panel.offered("ramp", 1980, {}, "rtr_street", 8), true)
+	eq(panel.offered("ramp", 1980, {}, "rtr_street", 9), false, "no such street")
+	eq(panel.offered("ramp", 1969, {}, "rtr_tunnel", 2), false, "no concrete before 1970")
+	eq(panel.offered("median", 1980, {}, "rtr_street", 5), false, "the median's four")
+	eq(panel.offered("other", 1980, {}, "rtr_street", 1), false)
+end)
+
+test("test event: nothing without an open panel; another entity's panel and a bad param do nothing", function()
+	local h = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9, evaluate = function() return pdOf(false, 0) end })
+	eq(h.fire({ entity = 100, rtr_street = 5 }), false, "no window, no listener")
+	eq(#h.evals, 0); eq(#h.sent, 0); eq(#h.logs, 0)
+	h.render()
+	h.fire({ entity = 101, rtr_street = 5 })
+	eq(#h.evals, 0, "another entity: nothing"); eq(#h.logs, 0, "and no line")
+	local bads = { [1] = nil, [2] = {}, [3] = { entity = 100, rtr_wall = 1 }, [4] = { entity = 100, rtr_street = 9 } }
+	for i = 1, 4 do h.fire(bads[i]) end
+	eq(#h.evals, 0); eq(#h.sent, 0)
+	eq(#h.logs, 4, "one line each")
+	assert(h.logs[1]:find("test confirm: refused: no param", 1, true), h.logs[1])
+	assert(h.logs[2]:find("refused: no entity id", 1, true), h.logs[2])
+	assert(h.logs[3]:find("refused: unknown key rtr_wall", 1, true), h.logs[3])
+	assert(h.logs[4]:find("refused: rtr_street 9 is not offered for this ramp", 1, true), h.logs[4])
+	eq(next(h.saved[panel.SAVE_KEY].draft), nil, "the draft untouched")
+	h.restore()
+	-- a construction that is not an approach: the panel is empty but listens
+	local h2 = loadPanel({ file = "other/house.con", params = {}, year = 1980, balance = 1e9 })
+	h2.render()
+	h2.fire({ entity = 100, rtr_street = 1 })
+	eq(#h2.sent, 0); eq(#h2.logs, 1)
+	assert(h2.logs[1]:find("entity 100 is not an approach; nothing done", 1, true), h2.logs[1])
+	h2.restore()
+end)
+
+test("test event: a stopped street goes the button's way (pre-check, street back, line, read port, log)", function()
+	local h = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9, evaluate = function() return pdOf(false, 24) end })
+	h.render()
+	h.fire({ entity = 100, rtr_street = 1, rtr_tram = 2 })
+	eq(#h.evals, 1, "evaluated"); eq(h.evals[1].constructionsToAdd[1].params.rtr_street, 1)
+	eq(h.evals[1].constructionsToAdd[1].params.rtr_tram, 2)
+	eq(#h.sent, 0); eq(#h.books, 0)
+	local tree = h.render()
+	eq(find(tree, "ComboBox")[1].value, 3, "the street back")
+	eq(warning(tree), "rtr_settings_refused_width")
+	local rec = h.saved[panel.SAVE_KEY]
+	eq(rec.last.guard, "collision"); eq(rec.last.messages, 1); eq(rec.draft.rtr_tram, 2, "the tram pick kept")
+	eq(#h.logs, 2, "the button's line and the event's")
+	assert(h.logs[1]:find("refused before sending: collision, rtr_street 3->1, rtr_tram 1->2, entity 100", 1, true), h.logs[1])
+	assert(h.logs[2]:find("test confirm: entity 100, rtr_street 3->1, rtr_tram 1->2: stopped before sending: collision", 1, true), h.logs[2])
+	-- the event's tram back to the built value clears the line as a click does
+	h.fire({ entity = 100, rtr_tram = 1 })
+	tree = h.render()
+	eq(warning(tree), nil, "the line gone")
+	assert(h.logs[3]:find("nothing to confirm (no change)", 1, true), h.logs[3])
+	eq(#h.evals, 1, "nothing evaluated again")
+	h.restore()
+end)
+
+test("test event: a replace the engine accepts is sent and booked as the button does", function()
+	local function run(viaEvent)
+		local h = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9, evaluate = function() return pdOf(false, 0) end })
+		if viaEvent then
+			h.render()
+			h.fire({ entity = 100, rtr_street = 5 })
+		else
+			find(h.render(), "ComboBox")[1].onValueChange(5)
+			button(h.render()).onClick()
+		end
+		eq(#h.sent, 1); eq(h.proposals[1].params.rtr_street, 5)
+		h.finish(1, true, { resultProposalData = { costs = 0 }, resultEntities = { 101 }, proposal = {} }, 1e9)
+		local last = h.saved[panel.SAVE_KEY].last
+		local out = { books = #h.books, booked = last.booked, ok = last.ok, guard = last.guard, newEntity = last.newEntity, logs = #h.logs }
+		h.restore()
+		return out, h
+	end
+	local b = run(false)
+	local e, h = run(true)
+	for _, k in ipairs({ "books", "booked", "ok", "guard", "newEntity" }) do eq(e[k], b[k], k) end
+	eq(e.logs, b.logs + 1, "the event's own line only")
+	assert(h.logs[#h.logs]:find("rtr_street 3->5: sent", 1, true), h.logs[#h.logs])
+	-- while the rebuild is in flight a second event does nothing
+	local h2 = loadPanel({ params = defaultParams({ rtr_placed = 1, rtr_street = 3 }), year = 1980, balance = 1e9, evaluate = function() return pdOf(false, 0) end })
+	h2.render()
+	h2.fire({ entity = 100, rtr_street = 5 })
+	h2.render()
+	h2.fire({ entity = 100, rtr_street = 6 })
+	eq(#h2.sent, 1, "one rebuild")
+	assert(h2.logs[#h2.logs]:find("busy", 1, true), h2.logs[#h2.logs])
+	h2.finish(1, true, {})
+	h2.restore()
 end)

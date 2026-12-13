@@ -209,6 +209,147 @@ local function recipe(a, b)
 	local lastState = react.useState(nil)
 	local pendingState = react.useState(false)
 
+	-- The confirm of draft d: the button's onClick and the test event both
+	-- run this, so the test goes the button's whole way (the pre-check, the
+	-- street set back, the line, the read port, the log, the real send).
+	-- Returns what it did, for the test event's log line.
+	local function confirm(d)
+		if pendingState:old() or inFlight[entityId] then return "busy: a rebuild is in flight" end
+		-- Read again at the click: the step state may be a frame old,
+		-- and the replace must start from the params built now.
+		local now = readTarget(entityId)
+		if not now then return "not an approach now" end
+		d = d or {}
+		local e = panel.evaluate(now.kind, now.params, now.year, d, now.balance)
+		if not e.canConfirm then
+			return "nothing to confirm (" .. tostring(e.refused or (next(e.changed) == nil and "no change") or "not enough money") .. ")"
+		end
+		local before = balanceNow()
+		local status = "sent"
+		local result = {
+			entity = entityId, expected = e.total, oldCost = e.oldCost, newCost = e.newCost,
+			diff = e.diff, fee = e.fee, year = now.year, changed = e.changed,
+		}
+		local ok, err = pcall(function()
+			local con = api.engine.getComponent(entityId, api.type.ComponentType.CONSTRUCTION)
+			-- The built params with only the changed keys overwritten,
+			-- as the base settings list does (construction.tl).
+			local newParams = panel.paramsFor(con.params, e.changed)
+			-- A replace the game would refuse is not sent: the street
+			-- goes back to the built one and the card says to rebuild.
+			local check, checkErr = precheck(entityId, con, newParams)
+			result.guard = panel.verdict(check)
+			if check then
+				result.collisions = check.collisions
+				result.messages = check.messages
+				result.critical = check.critical
+			else
+				result.guardError = checkErr
+			end
+			if panel.blocks(result.guard) then
+				result.ok = false
+				result.booked = 0
+				result.reason = text(panel.guardText(result.guard, e.changed))
+				local combo = panel.comboText(e.current, e.changed)
+				report("guard:" .. tostring(entityId) .. ":" .. combo, "settings: refused before sending: " .. result.guard
+					.. ", " .. combo .. ", entity " .. tostring(entityId)
+					.. ", collisions " .. tostring(result.collisions) .. ", critical " .. tostring(result.critical))
+				local back = panel.draftAfterGuard(d, e.changed)
+				record({ entity = entityId, kind = now.kind, current = e.current, draft = back, last = result })
+				draftState:set(back)
+				lastState:set(result)
+				status = "stopped before sending: " .. result.guard
+				return
+			end
+			local proposal = api.engine.util.proposal.createProposalReplaceConstruction(entityId, newParams)
+			if not proposal then error("no proposal") end
+			local context = api.type.Context.new()
+			context.player = api.engine.util.getPlayer()
+			local refundables = api.gui.construction.getRefundableEntities()
+			if refundables ~= nil then context.refundableEntities = refundables end
+			pendingState:set(true)
+			inFlight[entityId] = true
+			api.cmd.sendCommand(api.cmd.makeWorldBuildProposalCmd(proposal, context, false, true), function(cmdData, success, entityAndRev)
+				inFlight[entityId] = nil
+				-- The window may be gone by now (a rebuild can give the
+				-- approach a new entity): a failing state update must not
+				-- stop the booking above it.
+				local okCb, errCb = pcall(function()
+					local after = balanceNow()
+					result.engineCost = engineCostOf(cmdData)
+					result.engineDelta = (before and after) and (before - after) or nil
+					if success then
+						-- In a function: a missing field must not stop the booking.
+						pcall(function()
+							api.gui.construction.updateRefundableEntities2(entityAndRev, cmdData.resultEntities, cmdData.proposal.proposal)
+						end)
+						local took = math.max(result.engineCost or 0, result.engineDelta or 0)
+						result.booked = panel.toBook(e.total, took, before)
+						book(result.booked)
+						result.newEntity = newEntityOf(cmdData)
+						result.ok = true
+					else
+						-- Nothing was built: nothing is charged, the draft stays.
+						result.booked = 0
+						result.ok = false
+						local m = messagesOf(cmdData)
+						result.reason = m ~= "" and m or text("rtr_settings_refused_engine")
+					end
+					-- The read port first: it does not depend on the window.
+					record({ entity = entityId, kind = now.kind, current = e.current, draft = success and {} or d, last = result })
+					if success then draftState:set({}) end
+					lastState:set(result)
+					pendingState:set(false)
+				end)
+				if not okCb then report("callback", "settings: after the rebuild: " .. tostring(errCb)) end
+			end)
+		end)
+		if not ok then
+			inFlight[entityId] = nil
+			pendingState:set(false)
+			result.ok = false
+			result.booked = 0
+			result.reason = text("rtr_settings_refused_engine") .. " (" .. tostring(err) .. ")"
+			lastState:set(result)
+			record({ entity = entityId, kind = now.kind, current = e.current, draft = d, last = result })
+			report("send", "settings: the rebuild could not be sent: " .. tostring(err))
+			status = "not sent: " .. tostring(err)
+		end
+		return status
+	end
+
+	-- The test event (settings_panel.lua M.TEST_EVENT): the picks as the
+	-- rows' clicks make them, then the button's confirm. Every open empty
+	-- construction window's panel hears it; only the one of that entity acts.
+	local function testLog(msg)
+		pcall(debugPrint or print, "[road_tunnel_ramp] settings: test confirm: " .. tostring(msg))
+	end
+	local function onTest(p)
+		local req, why = panel.testRequest(p)
+		if not req then return testLog("refused: " .. why) end
+		if req.entity ~= entityId then return end
+		local now = readTarget(entityId)
+		if not now then return testLog("entity " .. tostring(entityId) .. " is not an approach; nothing done") end
+		local current = panel.currentOf(now.kind, now.params)
+		local d = draftState:old() or {}
+		local clears = false
+		for __, k in ipairs(panel.KEYS) do
+			local n = req.picks[k]
+			if n ~= nil then
+				if not panel.offered(now.kind, now.year, current, k, n) then
+					return testLog("refused: " .. k .. " " .. tostring(n) .. " is not offered for this " .. now.kind)
+				end
+				local after = panel.applyPick(d, current, k, n)
+				if panel.pickClearsLast(lastState:old(), d, after, k) then clears = true end
+				d = after
+			end
+		end
+		draftState:set(d)
+		if clears then lastState:set(nil) end
+		testLog("entity " .. tostring(entityId) .. ", " .. panel.comboText(current, panel.changed(current, d)) .. ": " .. confirm(d))
+	end
+	if react.onEvent ~= nil then react.onEvent(panel.TEST_EVENT, function(_, p) onTest(p) end) end
+
 	local t = targetState:old()
 	if not t then
 		return builtin.BoxLayout{ orientation = builtin.type.Orientation.Vertical, children = {} }
@@ -220,18 +361,16 @@ local function recipe(a, b)
 	record({ entity = t.entity, kind = t.kind, current = ev.current, draft = draft, last = last })
 
 	local function pick(key, number)
-		local d = panel.copyParams(draftState:old() or {})
-		d[key] = number
+		local before = draftState:old() or {}
 		-- A pick back to the built value is no change.
-		if ev.current[key] == number then d[key] = nil end
+		local d = panel.applyPick(before, ev.current, key, number)
 		draftState:set(d)
 		-- A confirm stopped before sending put the draft back; its line
-		-- goes with the next pick that changes something. A pick of the
-		-- built value is skipped: the combo box may report the value the
-		-- stop itself set back, which would hide the line at once.
+		-- goes with the next pick that changes the draft (panel.pickClearsLast:
+		-- not the built value the combo box may report after the stop).
 		local l = lastState:old()
-		if d[key] ~= nil and type(l) == "table" and panel.blocks(l.guard) then lastState:set(nil) end
-		record({ entity = t.entity, kind = t.kind, current = ev.current, draft = d, last = lastState:old() })
+		if panel.pickClearsLast(l, before, d, key) then lastState:set(nil); l = nil end
+		record({ entity = t.entity, kind = t.kind, current = ev.current, draft = d, last = l })
 	end
 
 	local rows = {}
@@ -271,104 +410,7 @@ local function recipe(a, b)
 				},
 			},
 		},
-		onClick = function()
-			if pendingState:old() or inFlight[entityId] then return end
-			-- Read again at the click: the step state may be a frame old,
-			-- and the replace must start from the params built now.
-			local now = readTarget(entityId)
-			if not now then return end
-			local d = draftState:old() or {}
-			local e = panel.evaluate(now.kind, now.params, now.year, d, now.balance)
-			if not e.canConfirm then return end
-			local before = balanceNow()
-			local result = {
-				entity = entityId, expected = e.total, oldCost = e.oldCost, newCost = e.newCost,
-				diff = e.diff, fee = e.fee, year = now.year, changed = e.changed,
-			}
-			local ok, err = pcall(function()
-				local con = api.engine.getComponent(entityId, api.type.ComponentType.CONSTRUCTION)
-				-- The built params with only the changed keys overwritten,
-				-- as the base settings list does (construction.tl).
-				local newParams = panel.paramsFor(con.params, e.changed)
-				-- A replace the game would refuse is not sent: the street
-				-- goes back to the built one and the card says to rebuild.
-				local check, checkErr = precheck(entityId, con, newParams)
-				result.guard = panel.verdict(check)
-				if check then
-					result.collisions = check.collisions
-					result.messages = check.messages
-					result.critical = check.critical
-				else
-					result.guardError = checkErr
-				end
-				if panel.blocks(result.guard) then
-					result.ok = false
-					result.booked = 0
-					result.reason = text(panel.guardText(result.guard, e.changed))
-					local combo = panel.comboText(e.current, e.changed)
-					report("guard:" .. tostring(entityId) .. ":" .. combo, "settings: refused before sending: " .. result.guard
-						.. ", " .. combo .. ", entity " .. tostring(entityId)
-						.. ", collisions " .. tostring(result.collisions) .. ", critical " .. tostring(result.critical))
-					local back = panel.draftAfterGuard(d, e.changed)
-					record({ entity = entityId, kind = now.kind, current = e.current, draft = back, last = result })
-					draftState:set(back)
-					lastState:set(result)
-					return
-				end
-				local proposal = api.engine.util.proposal.createProposalReplaceConstruction(entityId, newParams)
-				if not proposal then error("no proposal") end
-				local context = api.type.Context.new()
-				context.player = api.engine.util.getPlayer()
-				local refundables = api.gui.construction.getRefundableEntities()
-				if refundables ~= nil then context.refundableEntities = refundables end
-				pendingState:set(true)
-				inFlight[entityId] = true
-				api.cmd.sendCommand(api.cmd.makeWorldBuildProposalCmd(proposal, context, false, true), function(cmdData, success, entityAndRev)
-					inFlight[entityId] = nil
-					-- The window may be gone by now (a rebuild can give the
-					-- approach a new entity): a failing state update must not
-					-- stop the booking above it.
-					local okCb, errCb = pcall(function()
-						local after = balanceNow()
-						result.engineCost = engineCostOf(cmdData)
-						result.engineDelta = (before and after) and (before - after) or nil
-						if success then
-							-- In a function: a missing field must not stop the booking.
-							pcall(function()
-								api.gui.construction.updateRefundableEntities2(entityAndRev, cmdData.resultEntities, cmdData.proposal.proposal)
-							end)
-							local took = math.max(result.engineCost or 0, result.engineDelta or 0)
-							result.booked = panel.toBook(e.total, took, before)
-							book(result.booked)
-							result.newEntity = newEntityOf(cmdData)
-							result.ok = true
-						else
-							-- Nothing was built: nothing is charged, the draft stays.
-							result.booked = 0
-							result.ok = false
-							local m = messagesOf(cmdData)
-							result.reason = m ~= "" and m or text("rtr_settings_refused_engine")
-						end
-						-- The read port first: it does not depend on the window.
-						record({ entity = entityId, kind = now.kind, current = e.current, draft = success and {} or d, last = result })
-						if success then draftState:set({}) end
-						lastState:set(result)
-						pendingState:set(false)
-					end)
-					if not okCb then report("callback", "settings: after the rebuild: " .. tostring(errCb)) end
-				end)
-			end)
-			if not ok then
-				inFlight[entityId] = nil
-				pendingState:set(false)
-				result.ok = false
-				result.booked = 0
-				result.reason = text("rtr_settings_refused_engine") .. " (" .. tostring(err) .. ")"
-				lastState:set(result)
-				record({ entity = entityId, kind = now.kind, current = e.current, draft = d, last = result })
-				report("send", "settings: the rebuild could not be sent: " .. tostring(err))
-			end
-		end,
+		onClick = function() confirm(draftState:old() or {}) end,
 	}
 
 	local card = content_card.ContentCard{

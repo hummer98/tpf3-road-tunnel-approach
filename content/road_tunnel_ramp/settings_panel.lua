@@ -309,6 +309,76 @@ function M.comboText(current, changed)
 	return table.concat(out, ", ")
 end
 
+-- The draft after picking number for key: a pick of the built value is no
+-- change. The input is not touched.
+function M.applyPick(draft, current, key, number)
+	local d = M.copyParams(draft)
+	d[key] = number
+	if type(current) == "table" and current[key] == number then d[key] = nil end
+	return d
+end
+
+-- Whether a pick hides the line of a confirm stopped before sending
+-- (last): only a pick that leaves the key picked, or takes a picked key back
+-- to the built value. The combo box may report the built value the stop
+-- itself set back (the key was already out of the draft): that one keeps the
+-- line, or it would go at once. Taking the other picks back by hand (the
+-- tram after a refused street) does hide it: the panel then shows what is
+-- built and nothing was refused for it.
+function M.pickClearsLast(last, before, after, key)
+	if type(last) ~= "table" or not M.blocks(last.guard) then return false end
+	before = type(before) == "table" and before or {}
+	after = type(after) == "table" and after or {}
+	return after[key] ~= nil or before[key] ~= nil
+end
+
+------------------------------------------------------------------------
+-- The test confirm (D-20261130-15: a new feature has a test event). The
+-- confirm button cannot be pressed from outside (no clicks in a daytime
+-- e2e, no button port in tf3ctl), so this react event picks values in an
+-- open panel and runs the button's own confirm. Only the panel of that
+-- entity, open in its window, hears it; nothing else sends it, so normal
+-- play never runs it.
+--   tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":11231,"rtr_street":1}'
+------------------------------------------------------------------------
+
+M.TEST_EVENT = "road_tunnel_ramp.settings_confirm"
+
+local IS_KEY = {}
+for _, k in ipairs(M.KEYS) do IS_KEY[k] = true end
+
+-- The event's param read: { entity = id, picks = { key = number } } (picks
+-- may be empty: the draft as it is), or nil and why.
+function M.testRequest(p)
+	if type(p) ~= "table" then return nil, "no param: give { entity = <id>, rtr_street = <n>, ... }" end
+	local entity = int(p.entity)
+	if entity == nil or entity < 0 then return nil, "no entity id" end
+	local picks = {}
+	for k, v in pairs(p) do
+		if k ~= "entity" then
+			if not IS_KEY[k] then return nil, "unknown key " .. tostring(k) end
+			local n = int(v)
+			if n == nil then return nil, "not a number: " .. tostring(k) end
+			picks[k] = n
+		end
+	end
+	return { entity = entity, picks = picks }
+end
+
+-- Whether the panel offers number for key (M.fields): the event picks only
+-- what a click could.
+function M.offered(kind, year, current, key, number)
+	for _, f in ipairs(M.fields(kind, year, current)) do
+		if f.key == key then
+			for _, o in ipairs(f.options) do
+				if o.number == number then return true end
+			end
+			return false
+		end
+	end
+	return false
+end
+
 ------------------------------------------------------------------------
 -- Read port (the shape of ground_auto.lua's): the panel writes the GUI
 -- save data when its target, draft or last confirm changes; the guiUpdate
