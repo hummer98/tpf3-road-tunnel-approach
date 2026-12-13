@@ -353,7 +353,7 @@ local function loadPanel(w)
 			entityExists = function(id) return id == 100 and w.exists ~= false end,
 			getComponent = function(id, t)
 				if id ~= 100 or t ~= CONSTRUCTION then return nil end
-				return { fileName = w.file or RAMP_FILE, params = w.params }
+				return { fileName = w.file or RAMP_FILE, params = w.params, transf = "T100" }
 			end,
 			util = {
 				getYear = function() return w.year end,
@@ -658,21 +658,30 @@ end)
 -- できないので置き直して」と案内で逃げてもいいので」). The shapes of the
 -- engine's answers are the rta150r e2e's (tools/sp_eval_tpl.lua).
 ------------------------------------------------------------------------
-local function pdOf(critical, partners)
+-- messages: as the e2e, one per refusal unless given.
+local function pdOf(critical, partners, messages)
 	local list = {}
 	for i = 1, partners or 0 do list[i] = { entity = 11235 } end
-	return { errorState = { critical = critical, messages = {} }, collisionInfo = { collisionEntities = list }, costs = 0 }
+	if messages == nil then
+		messages = {}
+		if critical or (partners or 0) > 0 then messages[1] = "Collision" end
+	end
+	return { errorState = { critical = critical, messages = messages }, collisionInfo = { collisionEntities = list }, costs = 0 }
 end
 
 test("pre-check: the engine's answer read into collisions and critical; unreadable is nil and why", function()
 	local c = panel.readCheck(pdOf(false, 24))
-	eq(c.collisions, 24); eq(c.critical, false)
+	eq(c.collisions, 24); eq(c.critical, false); eq(c.messages, 1)
 	c = panel.readCheck(pdOf(true, 0))
 	eq(c.collisions, 0); eq(c.critical, true)
 	c = panel.readCheck({})
 	eq(c.collisions, 0, "no collision info: none"); eq(c.critical, false, "no error state: not critical")
+	eq(c.messages, nil, "no error state: messages unknown")
 	c = panel.readCheck({ errorState = {}, collisionInfo = {} })
-	eq(c.collisions, 0, "empty"); eq(c.critical, false)
+	eq(c.collisions, 0, "empty"); eq(c.critical, false); eq(c.messages, nil, "no list: unknown")
+	-- a messages field that throws leaves only the count unknown
+	c = panel.readCheck({ errorState = setmetatable({ critical = true }, { __index = function() error("x") end }) })
+	eq(c.critical, true); eq(c.messages, nil)
 	local r, err = panel.readCheck(nil)
 	eq(r, nil); eq(err, "no proposal data")
 	-- userdata that throws on a field
@@ -689,6 +698,14 @@ test("pre-check: verdict send / collision / unbuildable / unknown", function()
 	eq(panel.verdict(panel.readCheck(pdOf(false, 24))), "collision", "3->1: the seam node")
 	eq(panel.verdict(panel.readCheck(pdOf(true, 0))), "unbuildable", "3->7: critical, no partner")
 	eq(panel.verdict({ collisions = 3, critical = true }), "collision", "both: the width is named")
+	eq(panel.verdict(panel.readCheck(pdOf(false, 5, {}))), "send", "partners but no message: cleared by the build")
+	eq(panel.verdict({ collisions = 5, critical = true, messages = 0 }), "unbuildable", "critical without a message still stops")
+	eq(panel.verdict({ collisions = 5 }), "collision", "message count unknown: the collision stops")
+	eq(panel.guardText("collision", { rtr_street = 1 }), "rtr_settings_refused_width")
+	eq(panel.guardText("collision", { rtr_tram = 2 }), "rtr_settings_refused_unbuildable", "no street change: not the width")
+	eq(panel.guardText("collision", nil), "rtr_settings_refused_unbuildable")
+	eq(panel.guardText("unbuildable", { rtr_street = 7 }), "rtr_settings_refused_unbuildable")
+	eq(panel.guardText("send", {}), nil)
 	eq(panel.verdict(panel.readCheck(nil)), "unknown", "evaluation error")
 	eq(panel.blocks("collision"), true); eq(panel.blocks("unbuildable"), true)
 	eq(panel.blocks("send"), false); eq(panel.blocks("unknown"), false); eq(panel.blocks(nil), false)
@@ -735,6 +752,7 @@ for _, case in ipairs({
 		eq(sp.constructionsToAdd[1].fileName, RAMP_FILE)
 		eq(sp.constructionsToAdd[1].params.rtr_street, case.to, "with the street picked")
 		eq(sp.constructionsToAdd[1].params.rtr_placed, 1, "the mark kept")
+		eq(sp.constructionsToAdd[1].transf, "T100", "where it stands")
 		eq(#h.sent, 0, "nothing sent"); eq(#h.proposals, 0, "no replace made"); eq(#h.books, 0, "nothing charged")
 		local tree = h.render()
 		eq(find(tree, "ComboBox")[1].value, 3, "the built street again")
@@ -747,7 +765,11 @@ for _, case in ipairs({
 		eq(next(rec.draft), nil, "the draft back")
 		eq(#h.logs, 1, "one line")
 		assert(h.logs[1]:find("refused before sending: " .. case.guard .. ", rtr_street 3->" .. case.to .. ", entity 100", 1, true), h.logs[1])
-		-- the next pick drops the line
+		-- the combo box reporting the built value set back keeps the line
+		find(tree, "ComboBox")[1].onValueChange(3)
+		tree = h.render()
+		eq(warning(tree), case.line, "kept on a pick of the built value")
+		-- the next pick that changes something drops the line
 		toggles(tree)[1].onValueChange(2)
 		tree = h.render()
 		eq(warning(tree), nil, "gone with the next pick")
@@ -765,6 +787,23 @@ test("panel script: a refused street with a tram pick keeps the tram pick", func
 	eq(find(tree, "ComboBox")[1].value, 3, "the street back")
 	eq(h.saved[panel.SAVE_KEY].draft.rtr_tram, 2, "the tram pick stays")
 	eq(warning(tree), "rtr_settings_refused_width", "the line stays with a change left")
+	h.restore()
+end)
+
+test("panel script: a collision from a tram pick alone gets the general line, not the width", function()
+	local p = defaultParams({ rtr_placed = 1, rtr_street = 3 })
+	local h = loadPanel({ params = p, year = 1980, balance = 1e9, evaluate = function() return pdOf(false, 4) end })
+	toggles(h.render())[1].onValueChange(2)
+	button(h.render()).onClick()
+	eq(#h.sent, 0)
+	eq(warning(h.render()), "rtr_settings_refused_unbuildable")
+	eq(h.saved[panel.SAVE_KEY].last.guard, "collision", "the read port keeps what the engine said")
+	h.restore()
+end)
+
+test("panel script: partners without a message are sent (the build clears them)", function()
+	local h = guardCase(function() return pdOf(false, 6, {}) end, 5)
+	eq(#h.sent, 1); eq(#h.logs, 0)
 	h.restore()
 end)
 

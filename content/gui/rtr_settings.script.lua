@@ -226,9 +226,11 @@ local function recipe(a, b)
 		if ev.current[key] == number then d[key] = nil end
 		draftState:set(d)
 		-- A confirm stopped before sending put the draft back; its line
-		-- goes with the next pick, which may well be one that builds.
+		-- goes with the next pick that changes something. A pick of the
+		-- built value is skipped: the combo box may report the value the
+		-- stop itself set back, which would hide the line at once.
 		local l = lastState:old()
-		if type(l) == "table" and panel.blocks(l.guard) then lastState:set(nil) end
+		if d[key] ~= nil and type(l) == "table" and panel.blocks(l.guard) then lastState:set(nil) end
 		record({ entity = t.entity, kind = t.kind, current = ev.current, draft = d, last = lastState:old() })
 	end
 
@@ -294,6 +296,7 @@ local function recipe(a, b)
 				result.guard = panel.verdict(check)
 				if check then
 					result.collisions = check.collisions
+					result.messages = check.messages
 					result.critical = check.critical
 				else
 					result.guardError = checkErr
@@ -301,7 +304,7 @@ local function recipe(a, b)
 				if panel.blocks(result.guard) then
 					result.ok = false
 					result.booked = 0
-					result.reason = text(panel.GUARD_TEXT[result.guard])
+					result.reason = text(panel.guardText(result.guard, e.changed))
 					local combo = panel.comboText(e.current, e.changed)
 					report("guard:" .. tostring(entityId) .. ":" .. combo, "settings: refused before sending: " .. result.guard
 						.. ", " .. combo .. ", entity " .. tostring(entityId)

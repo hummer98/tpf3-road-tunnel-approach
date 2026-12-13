@@ -231,14 +231,21 @@ M.GUARD_TEXT = {
 }
 
 -- What the verdict needs from a ProposalData (userdata in the game):
--- { collisions = n, critical = bool }, or nil and the error when it cannot
+-- { collisions = n, critical = bool, messages = n or nil }, or nil and the
+-- error when it cannot
 -- be read (then the confirm is sent as before).
 function M.readCheck(pd)
 	if pd == nil then return nil, "no proposal data" end
 	local ok, r = pcall(function()
 		local out = { collisions = 0, critical = false }
 		local es = pd.errorState
-		if es ~= nil then out.critical = es.critical == true end
+		if es ~= nil then
+			out.critical = es.critical == true
+			-- Read on its own: a missing list leaves the count unknown
+			-- rather than making the whole check unreadable.
+			local okM, n = pcall(function() return #es.messages end)
+			if okM then out.messages = n end
+		end
 		local info = pd.collisionInfo
 		local list = info ~= nil and info.collisionEntities or nil
 		if list ~= nil then out.collisions = #list end
@@ -254,13 +261,27 @@ end
 -- partner, and a collision says what to change (the width).
 function M.verdict(check)
 	if type(check) ~= "table" then return "unknown" end
-	if (tonumber(check.collisions) or 0) > 0 then return "collision" end
+	-- A collision only blocks with an error message beside it: in the e2e
+	-- every refused replace had one and every built one had none, and an
+	-- entity the build would just clear away (a tree, a house) may be listed
+	-- too. An unknown message count keeps the collision as measured.
+	local messages = tonumber(check.messages)
+	if (tonumber(check.collisions) or 0) > 0 and (messages == nil or messages > 0) then return "collision" end
 	if check.critical == true then return "unbuildable" end
 	return "send"
 end
 
 function M.blocks(verdict)
 	return M.GUARD_TEXT[verdict] ~= nil
+end
+
+-- The string key for a stopped confirm. The width text only fits a street
+-- change; a collision from another pick gets the general one.
+function M.guardText(verdict, changed)
+	if verdict == "collision" and not (type(changed) == "table" and changed.rtr_street ~= nil) then
+		return M.GUARD_TEXT.unbuildable
+	end
+	return M.GUARD_TEXT[verdict]
 end
 
 -- The draft after a stopped confirm: the street picked goes back to the
@@ -294,7 +315,7 @@ end
 -- script (content/rtr_menu_memory.script.lua) mirrors it.
 ------------------------------------------------------------------------
 
-local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year", "collisions" }
+local LAST_NUMBERS = { "entity", "newEntity", "booked", "expected", "oldCost", "newCost", "diff", "fee", "engineCost", "engineDelta", "year", "collisions", "messages" }
 local GUARDS = { send = true, collision = true, unbuildable = true, unknown = true }
 
 local function plainNumbers(t)
