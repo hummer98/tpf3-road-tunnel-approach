@@ -38,6 +38,27 @@ class StringsTest(unittest.TestCase):
             for key, value in s[lang].items():
                 self.assertTrue(value.strip(), "%s: %s empty" % (lang, key))
 
+    def test_direction_values_fit_the_bottom_bar(self):
+        # BUG.md RTA-1: the bottom bar gives each value button's text a fixed
+        # 50 px (construction.css.lua, ToggleButton > FloatingLayout >
+        # TextView, size {50, 24}) and cuts the rest, so "トンネルへ下る" and
+        # "トンネルから上る" both showed as the same "トンネ…". At most 4
+        # letters (Latin, Cyrillic) or 2 CJK / Hangul characters, and the two
+        # must differ
+        s = load_strings()
+        wide = ("ja", "ko", "zh_CN", "zh_TW")
+        for lang in LANGS:
+            down = s[lang]["rtr_direction_down"]
+            up = s[lang]["rtr_direction_up"]
+            limit = 2 if lang in wide else 4
+            for value in (down, up):
+                self.assertLessEqual(len(value), limit, "%s: %s" % (lang, value))
+            self.assertNotEqual(down, up, lang)
+        self.assertEqual((s["ja"]["rtr_direction_down"], s["ja"]["rtr_direction_up"]),
+                         ("入口", "出口"))
+        self.assertEqual((s["en"]["rtr_direction_down"], s["en"]["rtr_direction_up"]),
+                         ("In", "Out"))
+
     def test_median_side_streets_are_joined_by_the_player(self):
         # 2026-11-24: 「中央導入路パターンは、側道接続は離散/合流共にユーザーに
         # やってもらうことにします。プリセット設置が不可能ならスクリプト接続は

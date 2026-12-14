@@ -96,6 +96,10 @@ The first public release is 1.0.0 (`revision` 10000).
   starts on Normal.
 
 ### Fixed
+- **Traffic direction buttons readable in the bottom bar**: both
+  values showed as the same cut-off "Tunn…" (the bottom bar gives a value
+  a fixed 50 px); they are now short words, In / Out (ja 入口 / 出口), in
+  every language, and the tooltip says which is which.
 - **Approach length starts at 6 m**: a 4 m approach (the slider's first
   option since 1.2.3) could not be built with any grade or curve, and
   neither could 5 m; 6 m and longer can. The slider now goes from 6 m to
