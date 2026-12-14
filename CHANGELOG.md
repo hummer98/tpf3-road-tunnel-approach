@@ -86,6 +86,10 @@ The first public release is 1.0.0 (`revision` 10000).
   street and its tram track, as in the placed ramp's settings panel, then
   the fine adjustments (the Median's Side street extension right after the
   Approach length).
+- **Traffic direction values renamed from Into tunnel / Out of tunnel to
+  In / Out** (ja 入口 / 出口, short words in every language): the bottom
+  bar gives each value a fixed 50 px, so the long names were cut to the
+  same "Tunn…". The tooltip says which is which in most languages.
 - **O / P now step the Max grade, not the length**: P makes the ramp
   steeper (so shorter with Auto), where in 1.4 it made it longer.
 - **Slope curvature removed**: new ramps always have the Normal shape;
@@ -96,10 +100,6 @@ The first public release is 1.0.0 (`revision` 10000).
   starts on Normal.
 
 ### Fixed
-- **Traffic direction buttons readable in the bottom bar**: both
-  values showed as the same cut-off "Tunn…" (the bottom bar gives a value
-  a fixed 50 px); they are now short words, In / Out (ja 入口 / 出口), in
-  every language, and the tooltip says which is which.
 - **Approach length starts at 6 m**: a 4 m approach (the slider's first
   option since 1.2.3) could not be built with any grade or curve, and
   neither could 5 m; 6 m and longer can. The slider now goes from 6 m to
