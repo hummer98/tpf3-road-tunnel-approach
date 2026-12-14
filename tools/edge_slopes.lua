@@ -4,7 +4,7 @@
 -- depth m, length m) gives one output line "street curvature depth length
 -- slope": the largest of every edge's tangent grades (dz over the horizontal,
 -- at both ends) and chord grades, from ramp.script.lua's own updateFn on
--- flat ground (the menu's initial settings otherwise), with that length set
+-- the menu's initial settings, with that length set
 -- explicitly. Why the built edges and not peakSlope x D / L: the edges' nodes
 -- sit at the segment splits and the portal, not always at the profile's
 -- steepest point, and the game checks the edges it is given [measured
@@ -40,7 +40,6 @@ local function steepest(street, curvature, depth, length)
 		constructOpt56 = length, constructOpt78 = depth,
 		rtr_count = 1, rtr_approach = 20, rtr_runout = 30, rtr_cover_length = 18,
 		rtr_direction = 1, rtr_side = 1, rtr_tram = 1, rtr_tram_wire = 1, rtr_wall = 1,
-		rtr_ground_along = 0, rtr_ground_across = 0,
 	}
 	local r = script.updateFn(cap, p)
 	local best = 0

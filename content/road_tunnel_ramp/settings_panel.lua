@@ -465,7 +465,7 @@ function M.offered(kind, year, current, key, number)
 end
 
 ------------------------------------------------------------------------
--- Read port (the shape of ground_auto.lua's): the panel writes the GUI
+-- Read port (the shape of menu_memory.lua's): the panel writes the GUI
 -- save data when its target, draft or last confirm changes; the guiUpdate
 -- script (content/rtr_menu_memory.script.lua) mirrors it.
 ------------------------------------------------------------------------

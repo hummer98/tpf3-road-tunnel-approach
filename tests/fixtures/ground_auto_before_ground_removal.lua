@@ -1,3 +1,5 @@
+-- ground_auto.lua as it stood at 90c8a94, removed with the ground slopes; kept for
+-- the frozen ramp_geometry beside it (tests/run.lua)
 -- The ground slope sliders' Auto (the user: 「地面の勾配を自動で入れる」).
 --
 -- The two sliders (rtr_ground_along, rtr_ground_across) get a last option,

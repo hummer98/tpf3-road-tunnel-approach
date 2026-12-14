@@ -7,15 +7,10 @@ local root = (arg and arg[0] or "tests/run.lua"):match("^(.*)/tests/[^/]*$") or 
 
 local failures, passes = 0, 0
 
--- The GUI hook tests count their own log lines; ground_auto's diagnostic
--- lines (M.diag, M.diagNote, "ground auto diag:") have their own tests.
--- The diagnostic lines and the one success line (the first measurement,
--- once per session) are not failures; tests that count them read them apart.
+-- The GUI hook tests count their own log lines: every line is a failure
+-- report, since a working hook stays silent.
 local function keepNonDiag(logs, m)
-	m = tostring(m)
-	if m:find("ground auto diag: ", 1, true) then return end
-	if m:find("ground auto: first measurement from the proposal", 1, true) then return end
-	logs[#logs + 1] = m
+	logs[#logs + 1] = tostring(m)
 end
 
 local function test(name, fn)
@@ -298,15 +293,38 @@ local function oldId(r)
 	end
 	return out
 end
+-- Since 1.5.0 (ground slopes removed) the body ends its terrain lists with
+-- a GREATER list holding the ground over the tunnel past the cover
+-- (ramp_geometry.build, goal 8 of PLAN.md), which the 0% / 0% builds before
+-- it did not have. withoutHold(r) is a copy of r without that list (the
+-- only GREATER one with slopeLow 0.45), so the frozen builds still compare
+-- to the bit; the list itself is checked in tests/ground_removal_tests.lua.
+local function withoutHold(r)
+	if type(r) ~= "table" or type(r.subconstructions) ~= "table" then return r end
+	local out = copyTable(r)
+	for _, sub in ipairs(out.subconstructions) do
+		local lists = sub.terrainAlignmentLists
+		if type(lists) == "table" then
+			for i = #lists, 1, -1 do
+				if lists[i].type == "GREATER" and lists[i].slopeLow == 0.45 then table.remove(lists, i) end
+			end
+		end
+	end
+	return out
+end
 local function asBefore(r, old)
-	return oldId(oneBox(r, old))
+	return oldId(oneBox(withoutHold(r), old))
 end
 
 -- The frozen builds (tests/fixtures/) read length and depth under the keys of
 -- their day (before 1.4: rtr_length, rtr_depth), so they get the params that
--- way; the new keys stay too, as those builds ignore them.
+-- way; the new keys stay too, as those builds ignore them. The ground
+-- slope (rtr_ground_along / _across) is dropped: since 1.5.0 the ramp is
+-- built on level ground whatever a save holds, so the cases that still
+-- carry a slope compare with what the frozen build made on level ground.
 local function oldKeys(p)
 	local out = copyTable(p)
+	out.rtr_ground_along, out.rtr_ground_across = nil, nil
 	if out.rtr_length == nil then out.rtr_length = p.constructOpt56 end
 	if out.rtr_depth == nil then out.rtr_depth = p.constructOpt78 end
 	return out
@@ -956,14 +974,17 @@ test("coping: slabs on top of the walls on both sides", withoutDescent(function(
 	near(sample.transf[11], 0.25, 1e-6, "coping thickness must be 0.25m")
 end))
 
-test("terrain: subconstruction carries floor (EQUAL), shoulders (EQUAL), cover (LESS) and lid support (GREATER)", function()
+test("terrain: subconstruction carries floor (EQUAL), shoulders (EQUAL), cover (LESS), lid support (GREATER) and the hold over the tunnel (GREATER)", function()
 	local r = script.updateFn(defaultCap(), defaultParams())
 	local lists = r.subconstructions[1].terrainAlignmentLists
-	eq(#lists, 4, "four terrain alignment lists on level ground (no approach face)")
+	-- 1.5.0: the shape no longer follows the ground, so the hold face past
+	-- the lid (goal 8) is always there as the fifth list
+	eq(#lists, 5, "five terrain alignment lists (no approach face)")
 	eq(lists[1].type, "EQUAL", "first list is the trench floor")
 	eq(lists[2].type, "EQUAL", "second list keeps the shoulders at ground level")
 	eq(lists[3].type, "LESS",  "third list lowers the heightmap under the portal cover")
 	eq(lists[4].type, "GREATER", "fourth list holds the ground up to the portal cover")
+	eq(lists[5].type, "GREATER", "fifth list holds the ground over the tunnel past the lid")
 	for i, al in ipairs(lists) do
 		assert(al.optional == true, "list " .. i .. " must be optional so dense builds still succeed")
 		assert(#al.faces >= 1, "list " .. i .. " must have at least one face")
@@ -1284,7 +1305,7 @@ test("strings: every _() key used by con.lua, its cars-only street and the grade
 	tf = assert(io.open(root .. "/content/road_tunnel_ramp/streets/ramp_descent_town_small.street_template.lua"))
 	c = c .. tf:read("*a"); tf:close()
 	assert(c:find("rtr_descent_name", 1, true), "descent name key")
-	local keys = { "rtr_grade_label", "rtr_ground_line", "rtr_ground_auto", "rtr_ground_auto_tail" }
+	local keys = { "rtr_grade_label", "rtr_floor_line" }
 	for key in c:gmatch('_%("([%w_]+)"%)') do keys[#keys + 1] = key end
 	assert(#keys > 10, "string scan found too few keys")
 	local blocks = 0
@@ -1304,14 +1325,6 @@ end)
 -- Build-cursor grade line
 ------------------------------------------------------------------------
 local grade = assert(loadfile(root .. "/content/road_tunnel_ramp/grade.lua"))()
-local GROUND_AUTO_NAME = "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua"
-local groundAuto = require(GROUND_AUTO_NAME)
--- A fresh ground_auto.lua in env (its send and record state start over).
-local function freshGroundAuto(env)
-	local c = assert(loadfile(root .. "/content/road_tunnel_ramp/ground_auto.lua"))
-	if env then setfenv(c, env) end
-	return c()
-end
 -- The GUI hook registers its ground step timer through react (ug_require
 -- "::/gui/main/react.lua"); this one keeps what was registered.
 local REACT_NAME = "::/gui/main/react.lua"
@@ -1422,18 +1435,12 @@ local function loadGradeHook(constructions, params, apiTable)
 				setfenv(c, env)
 				return c()
 			end
-			if name == GROUND_AUTO_NAME then
-				-- kept where a test can read it (rawset: some envs refuse globals)
-				rawset(env, "groundAutoLoaded", freshGroundAuto(env))
-				return rawget(env, "groundAutoLoaded")
-			end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end,
 		debugPrint = function(m) keepNonDiag(logs, m) end,
 		_ = function(k)
 			if k == "rtr_grade_label" then return "最大勾配" end
-			if k == "rtr_ground_line" then return "地面の勾配: 縦断 {along}、横断 {across}" end
 			if k == "rtr_floor_line" then return "トンネル底: 標高 {elevation} m（深さ {depth} m）" end
 			return k
 		end,
@@ -1454,7 +1461,9 @@ test("grade hook: appends the grade line for the ramp and keeps earlier lines", 
 	local lines = action.getProposalStringsFn(proposal, {})
 	eq(lines[1], "base line", "chained base line kept")
 	eq(lines[2], "最大勾配: 60.0%", "grade line uses the live params")
-	eq(lines[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "level ground line")
+	-- 1.5.0: no ground line; the floor line follows the grade line
+	eq(lines[3], "トンネル底: 標高 34.0 m（深さ 16 m）", "floor line next")
+	eq(#lines, 3, "no ground line")
 	-- The same action follows later param changes.
 	params.constructOpt56 = 80
 	eq(action.getProposalStringsFn(proposal, {})[2], "最大勾配: 30.0%", "line follows param changes")
@@ -1470,7 +1479,8 @@ test("grade hook: the median approach gets both lines too (grade.isRamp)", funct
 	local cru, logs = loadGradeHook({ "road_tunnel_ramp/median.con" }, params)
 	local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(0, 0, 0), {})
 	eq(lines[2], "最大勾配: 60.0%", "grade line")
-	eq(lines[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "ground line")
+	eq(lines[3], "トンネル底: 標高 34.0 m（深さ 16 m）", "floor line")
+	eq(#lines, 3, "no ground line")
 	eq(#logs, 0, "nothing logged")
 end)
 
@@ -1524,11 +1534,9 @@ local function scriptEnv(opts)
 			end
 			if opts.mods and opts.mods[name] then return opts.mods[name] end
 			if opts.noRequire and name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua" then return grade end
-			if opts.noRequire and name == GROUND_AUTO_NAME then return groundAuto end
 			error("module '" .. name .. "' not found")
 		end,
 		require = (not opts.noRequire) and function(name)
-			if name == GROUND_AUTO_NAME then return groundAuto end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end or nil,
@@ -1536,7 +1544,6 @@ local function scriptEnv(opts)
 		print = (not opts.silent) and print or nil,
 		_ = function(k)
 			if k == "rtr_grade_label" then return "最大勾配" end
-			if k == "rtr_ground_line" then return "地面の勾配: 縦断 {along}、横断 {across}" end
 			if k == "rtr_floor_line" then return "トンネル底: 標高 {elevation} m（深さ {depth} m）" end
 			return k
 		end,
@@ -1607,11 +1614,6 @@ local function gradeHookFor()
 				setfenv(c, env)
 				return c()
 			end
-			if name == GROUND_AUTO_NAME then
-				-- kept where a test can read it (rawset: some envs refuse globals)
-				rawset(env, "groundAutoLoaded", freshGroundAuto(env))
-				return rawget(env, "groundAutoLoaded")
-			end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end,
@@ -1645,7 +1647,7 @@ test("40444 port: no getProposalStringsScript, the Fn is wrapped, no script set"
 	action.getProposalStringsFn = function() return { REP } end
 	hook(action)
 	local out = action.getProposalStringsFn(fakeProposal(0, 0, 0), {})
-	eq(#out, 4); eq(out[1], REP); eq(out[2], "Max grade: 60.0%") ; eq(out[4], "Tunnel floor: elevation 34.0 m (depth 16 m)")
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "Max grade: 60.0%") ; eq(out[3], "Tunnel floor: elevation 34.0 m (depth 16 m)")
 	eq(action.getProposalStringsScript, nil)
 	eq(#logs, 0, tostring(logs[1]))
 end)
@@ -1663,20 +1665,18 @@ test("40456 port: our ResName replaces base's; the script gives base's line, the
 	local hook, guiLogs = gradeHookFor()
 	local action = hook(rampAction(VANILLA))
 	eq(action.getProposalStringsScript, OURS)
-	-- the Fn is there to measure Auto (on the GUI thread), but adds no line:
-	-- with no Fn before, it returns none
-	eq(type(action.getProposalStringsFn), "function", "Fn for ground auto")
-	local added = action.getProposalStringsFn(rampProposal(), {}, {}, { REP }, {})
-	eq(#added, 0, "no line added by the Fn")
+	-- 1.5.0: the Fn was there only to measure the ground for Auto; with
+	-- Auto gone the 40456 path leaves it unset
+	eq(action.getProposalStringsFn, nil, "no Fn on the 40456 path")
 	local out, logs = engineCall(OURS, nil, rampProposal(), {})
-	eq(#out, 4); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%"); eq(out[4], "トンネル底: 標高 34.0 m（深さ 16 m）")
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "トンネル底: 標高 34.0 m（深さ 16 m）")
 	eq(#logs, 0, "a working script logs nothing: " .. tostring(logs[1]))
 	eq(#guiLogs, 0, "a working install logs nothing: " .. tostring(guiLogs[1]))
 end)
 
 test("40456 port: the median approach is ours too; other constructions get base's line only", function()
 	local out = engineCall(OURS, nil, rampProposal("road_tunnel_ramp/median.con"), {})
-	eq(#out, 4); eq(out[2], "最大勾配: 60.0%"); eq(out[4], "トンネル底: 標高 34.0 m（深さ 16 m）", "median: floor line")
+	eq(#out, 3); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "トンネル底: 標高 34.0 m（深さ 16 m）", "median: floor line")
 	out = engineCall(OURS, nil, rampProposal("station/rail/modular.con", {}), {})
 	eq(#out, 1); eq(out[1], REP)
 	-- the GUI sets the script for the ramp's tools only
@@ -1703,7 +1703,7 @@ end)
 
 test("40456 port: grade.lua through ug_require when require is missing; neither: base's lines kept, said once", function()
 	local out = engineCall(OURS, { noRequire = true }, rampProposal(), {})
-	eq(#out, 4); eq(out[2], "最大勾配: 60.0%")
+	eq(#out, 3); eq(out[2], "最大勾配: 60.0%")
 	local env, logs = scriptEnv({ noRequire = true })
 	local chunk = assert(loadfile(PROPOSAL_FILE))
 	local outer = setmetatable({}, { __index = function(_, k)
@@ -1729,8 +1729,8 @@ end)
 -- GUI loaded a mod's file; the engine's state logs them too.
 test("regression: no global is assigned loading the script, installing or drawing", function()
 	local m = loadProposal()
-	eq(#m.getProposalStrings(rampProposal(), {}), 4)
-	eq(#m.getProposalStringsAfterCht(rampProposal(), {}), 4) -- Cht does not load: its lines are missing, base's and ours are not
+	eq(#m.getProposalStrings(rampProposal(), {}), 3)
+	eq(#m.getProposalStringsAfterCht(rampProposal(), {}), 3) -- Cht does not load: its lines are missing, base's and ours are not
 	local hook = gradeHookFor()
 	local action = hook(rampAction(VANILLA))
 	hook(action)
@@ -1825,16 +1825,16 @@ test("40456 chain: after other mods of the family, their lines first, then ours"
 	eq(a1.getProposalStringsScript, SELF .. "@getProposalStringsAfterCht")
 	eq(a2.getProposalStringsScript, SELF .. "@getProposalStringsAfterChtHps")
 	local out = engineCall(a2.getProposalStringsScript, { mods = mods }, rampProposal(), {})
-	eq(#out, 6); eq(out[1], REP); eq(out[2], "標高: 5.0 m"); eq(out[3], "Deck altitude: 17.0 m"); eq(out[4], "最大勾配: 60.0%"); eq(out[6], "トンネル底: 標高 34.0 m（深さ 16 m）")
+	eq(#out, 5); eq(out[1], REP); eq(out[2], "標高: 5.0 m"); eq(out[3], "Deck altitude: 17.0 m"); eq(out[4], "最大勾配: 60.0%"); eq(out[5], "トンネル底: 標高 34.0 m（深さ 16 m）")
 	out = engineCall(a1.getProposalStringsScript, { mods = mods }, rampProposal(), {})
-	eq(#out, 5); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
+	eq(#out, 4); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
 end)
 
 test("40456 chain: a mod after us calls our function for the chain before us", function()
 	local m = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStrings = function() return { REP, "標高: 5.0 m" } end } } })
 	-- what HPS's block does after "…rtr_proposal.script@getProposalStringsAfterCht"
 	local out = m.getProposalStringsAfterCht(rampProposal(), {})
-	eq(#out, 5); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
+	eq(#out, 4); eq(out[2], "標高: 5.0 m"); eq(out[3], "最大勾配: 60.0%")
 	-- the other mods' lines for a construction that is not ours pass through
 	out = m.getProposalStringsAfterCht(rampProposal("station/rail/modular.con", {}), {})
 	eq(#out, 2); eq(out[2], "標高: 5.0 m")
@@ -1903,7 +1903,7 @@ test("40456 twice: the same action again and a second prepare do not stack", fun
 	local again = hook(rampAction(OURS))
 	eq(again.getProposalStringsScript, OURS)
 	eq(action.getProposalStringsScript, OURS)
-	eq(#engineCall(OURS, nil, rampProposal(), {}), 4)
+	eq(#engineCall(OURS, nil, rampProposal(), {}), 3)
 end)
 
 test("40456 setting the script throws: the tool still opens, said once", function()
@@ -1916,36 +1916,34 @@ test("40456 setting the script throws: the tool still opens, said once", functio
 		__newindex = function() error("read-only") end }
 	hook(setmetatable({}, mt))
 	hook(setmetatable({}, mt))
-	-- the ground auto's Fn cannot be set either: its own line, also once
-	eq(#logs, 2)
+	eq(#logs, 1)
 	assert(logs[1]:find("setting the script failed", 1, true), logs[1])
-	assert(logs[2]:find("ground auto: ", 1, true), logs[2])
 end)
 
 test("40456 failures: a previous script that throws, returns no table or does not load; a terrain that throws", function()
 	local m, logs = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStringsAfterHps = function() error("boom") end } } })
 	local out = m.getProposalStringsAfterHpsCht(rampProposal(), {})
-	eq(#out, 4); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
-	eq(#m.getProposalStringsAfterHpsCht(rampProposal(), {}), 4)
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
+	eq(#m.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
 	eq(#logs, 1, "said once")
 	assert(logs[1]:find("previous lines failed", 1, true), logs[1])
 	local m2 = loadProposal({ mods = { [CHT .. ".lua"] = { getProposalStringsAfterHps = function() return "x" end } } })
-	eq(#m2.getProposalStringsAfterHpsCht(rampProposal(), {}), 4)
+	eq(#m2.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
 	local m3, logs3 = loadProposal()
-	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 4)
-	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 4)
+	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
+	eq(#m3.getProposalStringsAfterHpsCht(rampProposal(), {}), 3)
 	local said = 0
 	for _, l in ipairs(logs3) do
 		if l:find("cannot load " .. CHT .. ".lua", 1, true) then said = said + 1 end
 	end
 	eq(said, 1)
-	-- terrain throws: the grade line stays, the ground line goes, said
-	-- once; the floor line reads no terrain and stays
+	-- terrain throws: 1.5.0's lines read no terrain (the ground line is
+	-- gone), so all stay and nothing is said
 	local m4, logs4 = loadProposal({ api = fakeApi(function() error("no terrain") end) })
 	out = m4.getProposalStrings(rampProposal(), {})
 	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%"); eq(out[3], "トンネル底: 標高 34.0 m（深さ 16 m）")
 	m4.getProposalStrings(rampProposal(), {})
-	eq(#logs4, 1); assert(logs4[1]:find("ground line failed", 1, true), logs4[1])
+	eq(#logs4, 0, tostring(logs4[1]))
 	-- a proposal that throws on every read: base's lines are kept
 	local m5 = loadProposal()
 	local bad = setmetatable({}, { __index = function() error("engine says no") end })
@@ -1961,7 +1959,7 @@ test("40456 odd proposals: empty, userdata, cyclic, toAdd only: no error", funct
 	eq(#m.getProposalStrings({ toAdd = { ud } }, {}), 1)
 	eq(#m.getProposalStrings(ud, {}), 1)
 	local cyc = { fileName = "road_tunnel_ramp/ramp.con", construction = { params = RAMP_PARAMS } }; cyc.self = cyc
-	-- toAdd only: the entity gives the grade; no transf, so no ground line
+	-- toAdd only: the entity gives the grade; no transf, so no floor line
 	local out = m.getProposalStrings({ toAdd = { cyc } }, {})
 	eq(#out, 2); eq(out[2], "最大勾配: 60.0%")
 	eq(#m.getProposalStrings({ toAdd = { { fileName = 7, construction = { params = RAMP_PARAMS } } } }, {}), 1)
@@ -1986,8 +1984,8 @@ test("floor line: 1.5's params, depths 13 / 18 / 25, ramp and median, on the 404
 	for _, case in ipairs({ { 13, "37.0", "13" }, { 18, "32.0", "18" }, { 25, "25.0", "25" } }) do
 		for _, file in ipairs({ "road_tunnel_ramp/ramp.con", "road_tunnel_ramp/median.con" }) do
 			local out = m.getProposalStrings(rampProposal(file, newFormParams(3, case[1])), {})
-			eq(#out, 4, file .. " " .. case[1])
-			eq(out[4], "トンネル底: 標高 " .. case[2] .. " m（深さ " .. case[3] .. " m）", file .. " " .. case[1])
+			eq(#out, 3, file .. " " .. case[1])
+			eq(out[3], "トンネル底: 標高 " .. case[2] .. " m（深さ " .. case[3] .. " m）", file .. " " .. case[1])
 		end
 	end
 	-- the grade line of 1.5's Auto: target 3 (20%) at 18m builds 136m
@@ -1995,7 +1993,7 @@ test("floor line: 1.5's params, depths 13 / 18 / 25, ramp and median, on the 404
 	eq(out[2], "最大勾配: 19.9% (Auto: 136m)", "1.5's Auto names its length")
 	-- the shallowest menu depth is built at the tunnel's 12.55m
 	out = m.getProposalStrings(rampProposal(nil, newFormParams(3, 10)), {})
-	eq(out[4], "トンネル底: 標高 37.5 m（深さ 12.6 m）", "10m -> 12.55m")
+	eq(out[3], "トンネル底: 標高 37.5 m（深さ 12.6 m）", "10m -> 12.55m")
 	eq(#logs, 0, tostring(logs[1]))
 end)
 
@@ -2003,11 +2001,11 @@ test("floor line: the 40444 Fn path gives it too", function()
 	local params = newFormParams(3, 18)
 	local cru, logs = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params)
 	local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(0, 0, 0), {})
-	eq(#lines, 4)
-	eq(lines[4], "トンネル底: 標高 32.0 m（深さ 18 m）")
+	eq(#lines, 3)
+	eq(lines[3], "トンネル底: 標高 32.0 m（深さ 18 m）")
 	local cruM = loadGradeHook({ "road_tunnel_ramp/median.con" }, newFormParams(1, 25))
 	lines = cruM.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(0, 0, 0), {})
-	eq(lines[4], "トンネル底: 標高 25.0 m（深さ 25 m）", "median")
+	eq(lines[3], "トンネル底: 標高 25.0 m（深さ 25 m）", "median")
 	eq(#logs, 0, tostring(logs[1]))
 end)
 
@@ -2016,27 +2014,27 @@ test("floor line: a tilted transf moves the tunnel's end (length + runout along 
 	local L = grade.lengthOf(newFormParams(3, 18))
 	local tilt = { 1, 0, 0.01, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 50, 1 }
 	local out = m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18, { rtr_runout = 50 })), tilt), {})
-	eq(out[4], string.format("トンネル底: 標高 %.1f m（深さ 18 m）", 50 + (L + 50) * 0.01 - 18))
+	eq(out[3], string.format("トンネル底: 標高 %.1f m（深さ 18 m）", 50 + (L + 50) * 0.01 - 18))
 	-- runout missing: ramp_geometry's 30
 	out = m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), tilt), {})
-	eq(out[4], string.format("トンネル底: 標高 %.1f m（深さ 18 m）", 50 + (L + 30) * 0.01 - 18))
+	eq(out[3], string.format("トンネル底: 標高 %.1f m（深さ 18 m）", 50 + (L + 30) * 0.01 - 18))
 end)
 
 test("floor line: no origin height, nothing to place, odd proposals: no floor line, no error", function()
 	local m, logs = loadProposal()
-	-- transf without index 15 (and NaN there): grade and ground lines stay
+	-- transf without index 15 (and NaN there): the grade line stays
 	local noZ = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0 }
 	local out = m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), noZ), {})
-	eq(#out, 3, "no floor line without z")
+	eq(#out, 2, "no floor line without z")
 	local nanZ = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0 / 0, 1 }
-	eq(#m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), nanZ), {}), 3, "NaN z")
-	-- a transf whose reads throw: the ground line reports, the floor line is just missing
+	eq(#m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), nanZ), {}), 2, "NaN z")
+	-- a transf whose reads throw: the floor line is just missing
 	local throwing = setmetatable({}, { __index = function() error("no index") end })
 	eq(#m.getProposalStrings(withTransf(rampProposal(nil, newFormParams(3, 18)), throwing), {}), 2, "throwing transf")
 	-- unreadable params: none of our lines
 	eq(#m.getProposalStrings(rampProposal(nil, {}), {}), 1, "no params")
 	-- only 1.5's length key read: still ours
-	eq(#m.getProposalStrings(rampProposal(nil, { rtr_ramp_length = 60, constructOpt78 = 18 }), {}), 4, "length key alone")
+	eq(#m.getProposalStrings(rampProposal(nil, { rtr_ramp_length = 60, constructOpt78 = 18 }), {}), 3, "length key alone")
 	for _, l in ipairs(logs) do assert(not l:find("floor line failed", 1, true), l) end
 end)
 
@@ -2047,12 +2045,13 @@ test("40456 no output: neither debugPrint nor print, the lines are still made", 
 	eq(#out, 1); eq(out[1], REP)
 	ok, out = pcall(m.getProposalStringsAfterCht, rampProposal(), {})
 	assert(ok, tostring(out))
-	eq(#out, 4); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
+	eq(#out, 3); eq(out[1], REP); eq(out[2], "最大勾配: 60.0%")
 end)
 
 ------------------------------------------------------------------------
--- Ground slope (rtr_ground_along / rtr_ground_across). Bug: on sloped
--- ground the level walls, coping and lid floated on the downhill side.
+-- Ground slope (rtr_ground_along / rtr_ground_across, 1.0.0-1.4.1; 1.5.0
+-- removed them and builds the 0% / 0% shape always). What stays here is
+-- the 0/0 build against the frozen script before the options.
 ------------------------------------------------------------------------
 
 -- The script as it was before the ground slope options, frozen, so 0/0
@@ -2088,11 +2087,8 @@ local function deepEq(a, b, path)
 	end
 end
 
--- The plane and road profile the tests expect, written out independently
--- of the script (cubic profile = the default curvature).
-local function expectGround(along, across, approach, ySnap)
-	return function(x, y) return along / 100 * (x + approach) - across / 100 * (y - ySnap) end
-end
+-- The road profile the tests expect, written out independently of the
+-- script (cubic profile = the default curvature).
 local function roadZ(x, L, D)
 	local t = math.max(0, math.min(1, x / L))
 	return -D * (3 * t * t - 2 * t * t * t)
@@ -2149,255 +2145,9 @@ test("ground 0/0: edges, models, floor, cover, snap and cost match the build bef
 	end
 end))))
 
--- along/across cases: uphill + right side high, downhill + left side high.
-local slopeCases = {
-	{ along = 8, across = 5 },
-	{ along = -2, across = -4 },  -- downhill the ramp still gets under
-	{ along = -3, across = -7 },  -- just too steep: plane lifted ~0.15m at the lid
-	{ along = -8, across = 3 },   -- much too steep: embankment up to the lid
-	{ along = 0, across = 12 },
-	{ along = 15, across = 0 },
-}
-
--- The lift the script applied (lid bottom over the plane), and the
--- surface the walls, coping and shoulders follow: the plane ramped up by
--- the lift from the trench start to the front of the cover margin, never
--- below the road.
-local function liftOf(r, g)
-	local lid = modelsByTagPrefix(oneBox(r), "portal_top_cover")[1].transf
-	return lid[15] - (g(lid[13], 0) - 0.3)
-end
-local function expectSurface(r, g, D)
-	local lift, px = liftOf(r, g), portalXOf(r)
-	return function(x, y)
-		return math.max(g(x, y) + lift * math.max(0, math.min(1, x / (px - 6.25))), roadZ(x, 100, D or 16))
-	end
-end
-
-test("ground: wall tops follow the plane on both sides and at both ends of every segment", withoutDescent(function()
-	for _, sc in ipairs(slopeCases) do
-		local r = oneBox(script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = sc.along, rtr_ground_across = sc.across })))
-		local g = expectGround(sc.along, sc.across, 20, 0)
-		local sf = expectSurface(r, g)
-		if sc.along >= -2 then near(liftOf(r, g), 0, 1e-9, "no lift while the ramp gets under the ground") end
-		for _, side in ipairs({ -1, 1 }) do
-			local walls = modelsByTagPrefix(r, "wall_" .. side .. "_")
-			assert(#walls >= 2, "wall segments on side " .. side)
-			for j, m in ipairs(walls) do
-				local t = m.transf
-				local xa, xb, y = t[13], t[13] + t[1], t[14]
-				near(y, side * 9, 1e-9, "wall line")
-				local topA = t[15] + t[11]
-				local topB = topA + t[3]
-				local tag = string.format("along %d across %d side %d seg %d", sc.along, sc.across, side, j)
-				near(topA, sf(xa, y) + 0.3, 1e-9, tag .. " top at start")
-				near(topB, sf(xb, y) + 0.3, 1e-9, tag .. " top at end")
-				-- Both base corners stay 1.5m under the road.
-				local lowRoad = math.min(roadZ(xa, 100, 16), roadZ(xb, 100, 16))
-				assert(t[15] <= lowRoad - 1.5 + 1e-9, tag .. " base at start above road - 1.5")
-				assert(t[15] + t[3] <= lowRoad - 1.5 + 1e-9, tag .. " base at end above road - 1.5")
-				assert(t[11] > 0, tag .. " positive height")
-			end
-			-- Where the ground is above the road the top is exactly ground + 0.3
-			-- (the far end of the trench, near the portal).
-			local last = walls[#walls].transf
-			near(last[15] + last[11] + last[3], g(last[13] + last[1], last[14]) + liftOf(r, g) + 0.3, 1e-9, "last segment on the (lifted) plane")
-		end
-	end
-end))
-
-test("ground: walls and shoulders run on along the approach to the snap point without a step", withoutDescent(function()
-	for _, sc in ipairs(slopeCases) do
-		local r = oneBox(script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = sc.along, rtr_ground_across = sc.across })))
-		local g = expectGround(sc.along, sc.across, 20, 0)
-		local tag = string.format("along %d across %d", sc.along, sc.across)
-		for _, side in ipairs({ -1, 1 }) do
-			local aw = modelsByTagPrefix(r, "approach_wall_" .. side .. "_")
-			eq(#aw, 5, tag .. ": 20m approach in 4m wall segments")
-			near(aw[1].transf[13], -20, 1e-9, tag .. " approach wall starts at the snap point")
-			near(aw[1].transf[15] + aw[1].transf[11], math.max(g(-20, side * 9), 0) + 0.3, 1e-9, tag .. " top at the snap end")
-			local last, first = aw[#aw].transf, modelsByTagPrefix(r, "wall_" .. side .. "_")[1].transf
-			near(last[13] + last[1], first[13], 1e-9, tag .. " approach wall meets the trench wall")
-			near(last[15] + last[11] + last[3], first[15] + first[11], 1e-9, tag .. " no step in the wall top at x = 0")
-			for k = 1, #aw - 1 do
-				local a, b = aw[k].transf, aw[k + 1].transf
-				near(a[15] + a[11] + a[3], b[15] + b[11], 1e-9, tag .. " approach wall tops continuous")
-				assert(a[15] <= -1.5 + 1e-9 and a[15] + a[3] <= -1.5 + 1e-9, tag .. " approach wall base under the road")
-			end
-			eq(#modelsByTagPrefix(r, "approach_coping_" .. side .. "_"), 5, tag .. " approach coping")
-		end
-		-- Shoulder heights where the approach strips meet the trench strips.
-		local atZero = {}
-		for _, f in ipairs(r.subconstructions[1].terrainAlignmentLists[2].faces) do
-			for _, v in ipairs(f) do
-				if math.abs(v[1]) < 1e-9 then
-					local key = string.format("%.6f", v[2])
-					if atZero[key] then near(atZero[key], v[3], 1e-9, tag .. " shoulder step at x = 0, y = " .. key) end
-					atZero[key] = v[3]
-				end
-			end
-		end
-		assert(atZero[string.format("%.6f", 9.65)], tag .. ": shoulders meet at x = 0")
-	end
-	local flat = script.updateFn(defaultCap(), defaultParams())
-	eq(#modelsByTagPrefix(flat, "approach_"), 0, "level ground: no approach walls (the old layout)")
-end))
-
--- Every cover length's ends (rtr_cover_length): the slider's shortest
--- (LID_MIN), the initial 18m and the longest.
-test("ground: steep downhill keeps the lid and the ground under it out of the tunnel", withoutDescent(function()
+test("terrain: shoulders widen, run past the lid and keep out of the lid area; lid support skips the trench mouth", withoutDescent(function()
 	for _, C in ipairs({ rampGeo.LID_MIN, 18, 24 }) do
-	for _, D in ipairs({ 13, 16, 25 }) do
-		for _, along in ipairs({ -4, -6, -10, -20 }) do
-			for _, across in ipairs({ -10, 0, 10 }) do
-				local r = oneBox(script.updateFn(defaultCap(), defaultParams({ constructOpt78 = D, rtr_ground_along = along, rtr_ground_across = across, rtr_cover_length = C })))
-				local px = portalXOf(r)
-				local function roofAt(x) return roadZ(x, 100, D) + 10.55 end
-				local tag = string.format("cover %d D %d along %d across %d", C, D, along, across)
-				local lid = modelsByTagPrefix(oneBox(r), "portal_top_cover")[1].transf
-				near(lid[1], C, 1e-9, tag .. " lid length")
-				local tilt = lid[7] / lid[6]
-				for _, u in ipairs({ 6 / C, 1 }) do      -- the portal and the far end
-					for _, y in ipairs({ -11.4, 11.4 }) do
-						local bottom = lid[15] + lid[3] * u + tilt * y
-						local roof = roofAt(px - 6 + C * u)
-						assert(bottom >= roof + 0.15 - 1e-9, tag .. string.format(" lid bottom %.2f under roof %.2f", bottom, roof))
-					end
-				end
-				-- The walls rise with the lid: at the portal the wall top is
-				-- 0.6m over the lid bottom, as on level ground (no gap).
-				-- Since 2026-12-12 the walls end at the portal ring's face
-				-- (PORTAL_RING, 2.15m before it) and the cap over the ring
-				-- carries the wall's top on to the portal.
-				local g = expectGround(along, across, 20, 0)
-				local sf = expectSurface(r, g, D)
-				for _, side in ipairs({ -1, 1 }) do
-					local ws = modelsByTagPrefix(r, "wall_" .. side .. "_")
-					near(ws[#ws].transf[13] + ws[#ws].transf[1], px - 2.15, 1e-9, tag .. " last wall ends at the ring's face")
-					local caps = modelsByTagPrefix(r, "portal_cap_wall_" .. side .. "_")
-					eq(#caps, 1, tag .. " one cap")
-					local w = caps[1].transf
-					near(w[13], px - 2.15, 1e-9, tag .. " the cap starts where the wall ends")
-					near(w[13] + w[1], px, 1e-9, tag .. " the cap ends at the portal")
-					local wallTop = w[15] + w[11] + w[3]
-					local lidBottom = lid[15] + lid[3] * 6 / C + tilt * side * 9
-					near(wallTop - lidBottom, 0.6, 1e-9, tag .. " wall top vs lid bottom at the portal")
-				end
-				-- Shoulders meet without a step at the front of the lid area.
-				local lists = r.subconstructions[1].terrainAlignmentLists
-				local front = {}
-				for _, f in ipairs(lists[2].faces) do
-					for _, v in ipairs(f) do
-						if math.abs(v[1] - (px - 6.25)) < 1e-9 and math.abs(math.abs(v[2]) - 16) < 1e-9 then
-							front[#front + 1] = v
-						end
-					end
-				end
-				assert(#front >= 4, tag .. " shoulder vertices at the front of the lid area")
-				for _, v in ipairs(front) do near(v[3], sf(v[1], v[2]), 1e-9, tag .. " no shoulder step at the lid front") end
-				for _, li in ipairs({ 3, 4 }) do
-					for _, f in ipairs(lists[li].faces) do
-						for _, v in ipairs(f) do
-							if v[1] >= px - 1e-9 then
-								-- (level ground at 13m depth already sits 0.05m in)
-								local roofHere = roadZ(v[1], 100, D) + 10.55
-								assert(v[3] >= roofHere - 0.1, tag .. " list " .. li .. " face cuts into the tunnel")
-							end
-						end
-					end
-				end
-			end
-		end
-	end
-	end
-end))
-
-test("ground: walls start at the road with no step (downhill keeps them at road + 0.3)", withoutDescent(function()
-	for _, sc in ipairs(slopeCases) do
-		local r = oneBox(script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = sc.along, rtr_ground_across = sc.across })))
-		local g = expectGround(sc.along, sc.across, 20, 0)
-		for _, side in ipairs({ -1, 1 }) do
-			local first = modelsByTagPrefix(r, "wall_" .. side .. "_")[1].transf
-			eq(first[13], 0, "wall starts at the trench start x = 0")
-			local top = first[15] + first[11]
-			near(top, math.max(g(0, side * 9), 0) + 0.3, 1e-9, "start top")
-			assert(top >= 0.3 - 1e-9, "wall top never below road + 0.3 at the start")
-		end
-	end
-end))
-
-test("ground: coping follows the plane along and across", function()
-	local r = script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = 8, rtr_ground_across = 5 }))
-	local g = expectGround(8, 5, 20, 0)
-	for _, side in ipairs({ -1, 1 }) do
-		local copings = modelsByTagPrefix(r, "coping_" .. side .. "_")
-		for _, m in ipairs({ copings[1], copings[#copings] }) do
-			local t = m.transf
-			local xa, xb, y = t[13], t[13] + t[1], t[14]
-			-- Uphill: the ground is above the road everywhere along the trench.
-			near(t[15], g(xa, y) + 0.28, 1e-9, "coping bottom at start")
-			near(t[15] + t[3], g(xb, y) + 0.28, 1e-9, "coping bottom at end")
-			-- tilt = transf[7] / transf[6] (both scaled by width / 0.45);
-			-- across +5% = right side (-y) higher = falls toward +y.
-			near(t[7] / t[6], -0.05, 1e-9, "coping cross tilt")
-		end
-	end
-end)
-
-test("ground: the portal lid lies on the plane", function()
-	for _, C in ipairs({ rampGeo.LID_MIN, 13, 18, 24 }) do
-	for _, sc in ipairs(slopeCases) do
-		local r = oneBox(script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = sc.along, rtr_ground_across = sc.across, rtr_cover_length = C })))
-		local g = expectGround(sc.along, sc.across, 20, 0)
-		local lid = modelsByTagPrefix(oneBox(r), "portal_top_cover")[1].transf
-		local px = portalXOf(r)
-		near(lid[13], px - 6, 1e-9, "lid starts 6m before the portal")
-		near(lid[1], C, 1e-9, "lid length")
-		-- Parallel to the plane; lifted only where downhill ground would
-		-- take it into the tunnel (see the steep downhill test), never on
-		-- uphill or level ground.
-		local lift = lid[15] - (g(px - 6, 0) - 0.3)
-		assert(lift >= -1e-9, "lid never below the plane")
-		if sc.along >= 0 then near(lift, 0, 1e-9, "uphill / cross only: lid on the plane") end
-		near(lid[3], g(px - 6 + C, 0) - g(px - 6, 0), 1e-9, "lid rise follows the plane")
-		near(lid[7] / lid[6], -sc.across / 100, 1e-9, "lid cross tilt")
-	end
-	end
-end)
-
-test("ground: shoulder, cover and lid-support faces follow the plane", function()
-	for _, sc in ipairs(slopeCases) do
-		local r = script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = sc.along, rtr_ground_across = sc.across }))
-		local g = expectGround(sc.along, sc.across, 20, 0)
-		local lists = r.subconstructions[1].terrainAlignmentLists
-		local px = portalXOf(r)
-		local lift = liftOf(r, g)
-		local sf = expectSurface(r, g)
-		for _, f in ipairs(lists[2].faces) do
-			local x0 = math.min(f[1][1], f[2][1], f[3][1], f[4][1])
-			for _, v in ipairs(f) do
-				local want = sf(v[1], v[2])
-				-- beside and past the lid the shoulders sit at least at the lid
-				if x0 >= px - 6.25 - 1e-9 then want = math.max(want, g(v[1], v[2]) + lift) end
-				near(v[3], want, 1e-9, "shoulder vertex on the surface")
-			end
-		end
-		for _, li in ipairs({ 3, 4 }) do
-			for _, f in ipairs(lists[li].faces) do
-				for _, v in ipairs(f) do near(v[3], g(v[1], v[2]) + lift - 0.55, 1e-9, "list " .. li .. " vertex under the lid") end
-			end
-		end
-		eq(lists[5].type, "EQUAL", "sloped: approach face")
-		for _, v in ipairs(lists[5].faces[1]) do
-			eq(v[3], -0.25, "approach face at the trench floor level under the level street")
-			assert(v[1] >= -20 and v[1] <= 0, "approach face spans the approach")
-		end
-	end
-end)
-
-test("ground: shoulders widen, run past the lid and keep out of the lid area; lid support skips the trench mouth", withoutDescent(function()
-	for _, C in ipairs({ rampGeo.LID_MIN, 18, 24 }) do
-	local r = script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = 5, rtr_cover_length = C }))
+	local r = script.updateFn(defaultCap(), defaultParams({ rtr_cover_length = C }))
 	local lists = r.subconstructions[1].terrainAlignmentLists
 	local sh = lists[2]
 	eq(sh.slopeLow, 0.45, "gentle fill banks")
@@ -2436,190 +2186,6 @@ test("ground: shoulders widen, run past the lid and keep out of the lid area; li
 	end
 	end
 end))
-
-test("ground: the portal search measures the cover from the plane (lower edge of the lid)", function()
-	local flat = portalXOf(script.updateFn(defaultCap(), defaultParams()))
-	local function check(along, across)
-		local r = script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = along, rtr_ground_across = across }))
-		local px = portalXOf(r)
-		local g = expectGround(along, across, 20, 0)
-		local cover = math.min(g(px, -11.65), g(px, 11.65)) - roadZ(px, 100, 16)
-		near(cover, 11.55, 1e-6, string.format("cover at the portal (along %d, across %d)", along, across))
-		return px
-	end
-	assert(check(5, 0) < flat - 1, "uphill reaches the cover sooner")
-	assert(check(-3, 0) > flat + 1, "downhill pushes the portal on")
-	assert(check(0, 10) > flat + 0.5, "a cross slope measures the low side")
-	near(check(0, 10), check(0, -10), 1e-9, "cross slope is symmetric for a centred street")
-end)
-
-test("ground: the street stays level with the snapped road on a slope", function()
-	local flat = script.updateFn(defaultCap(), defaultParams())
-	local r = script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = 10, rtr_ground_across = -8 }))
-	deepEq(r.snapPoint, flat.snapPoint, "snap point")
-	deepEq(r.edgeLists[1], flat.edgeLists[1], "approach edge")
-	for _, e in ipairs(r.edgeLists) do
-		for _, n in ipairs(e.edges) do
-			local x = n[1][1]
-			if x <= 100 then near(n[1][3], roadZ(x, 100, 16), 1e-9, "road profile unchanged at x=" .. x) end
-		end
-	end
-end)
-
-test("ground: the plane is anchored at the snap point (parallel one-way lanes)", function()
-	-- Two-lane highway x3, right-hand, into tunnel: ys = {-20, 0, 20}, the
-	-- snapping carriageway is ys[1] = -20 (see the one-way tests).
-	local p = defaultParams({ rtr_street = 4, rtr_count = 3, rtr_ground_across = 10, rtr_ground_along = 4 })
-	local r = script.updateFn(defaultCap(), p)
-	local ySnap = r.snapPoint.transf[14]
-	eq(ySnap, -20, "snapping carriageway")
-	local g = expectGround(4, 10, 20, ySnap)
-	local outer = 20 + 9 + 1
-	local px = portalXOf(r)
-	near(math.min(g(px, -outer - 2.65), g(px, outer + 2.65)) - roadZ(px, 100, 16), 11.55, 1e-6, "cover from the snap-anchored plane")
-	local lid = modelsByTagPrefix(oneBox(r), "portal_top_cover")[1].transf
-	near(lid[15], g(px - 6, 0) - 0.3, 1e-9, "lid on the snap-anchored plane")
-end)
-
-test("ground: extreme, out-of-range and odd values stay finite and clamp", function()
-	local cap = defaultCap()
-	for _, along in ipairs({ -20, -12, 20 }) do
-		for _, across in ipairs({ -20, 20 }) do
-			for _, approach in ipairs({ 2, 50 }) do
-				for _, L in ipairs({ 40, 100 }) do
-					local r = script.updateFn(cap, defaultParams({ rtr_ground_along = along, rtr_ground_across = across,
-						rtr_approach = approach, constructOpt56 = L, rtr_street = 7, rtr_count = 3 }))
-					allFinite(r, string.format("a%d c%d ap%d L%d", along, across, approach, L))
-					assert(#modelsByTagPrefix(r, "wall_1_") >= 1, "walls present")
-					local lid = modelsByTagPrefix(oneBox(r), "portal_top_cover")[1].transf
-					assert(lid[13] >= 2 - 1e-9, "lid stays on the ramp side of x = 0 (portal >= 8m)")
-				end
-			end
-		end
-	end
-	-- Steep uphill gives the cover at once: the portal holds at 8m.
-	-- (20% over the 50m approach = 10m, plus 25m deep over 40m: cover
-	-- 11.55m is reached ~5m in.)
-	local up = script.updateFn(cap, defaultParams({ rtr_ground_along = 20, rtr_approach = 50, constructOpt56 = 40, constructOpt78 = 25 }))
-	near(modelsByTagPrefix(oneBox(up), "portal_top_cover")[1].transf[13], 2, 1e-9, "minimum open trench")
-	-- Steep downhill never gets deep enough: the portal sits at the foot,
-	-- so the whole descent is open and only the runout is tunnel.
-	local down = script.updateFn(cap, defaultParams({ rtr_ground_along = -20 }))
-	eq(portalXOf(down), 100, "portal at the ramp foot")
-	-- Clamp and fallbacks.
-	local function same(a, b, what)
-		deepEq(script.updateFn(cap, defaultParams(a)), script.updateFn(cap, defaultParams(b)), what)
-	end
-	same({ rtr_ground_along = 300, rtr_ground_across = -300 }, { rtr_ground_along = 20, rtr_ground_across = -20 }, "clamped to +-20")
-	same({ rtr_ground_along = "x", rtr_ground_across = 0 / 0 }, {}, "non-numbers fall back to 0")
-end)
-
-test("contract: ground slope sliders run -20..+20% in 1% steps, then Auto; Auto is the initial setting", function()
-	for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
-		data = false
-		assert(loadfile(root .. "/content/road_tunnel_ramp/" .. file))()
-		local byKey = {}
-		for _, param in ipairs(data().params) do byKey[param.key] = param end
-		for _, key in ipairs({ "rtr_ground_along", "rtr_ground_across" }) do
-			local what = file .. " " .. key
-			local prm = assert(byKey[key], what .. " missing")
-			eq(prm.uiType, "Slider", what .. " ui")
-			eq(#prm.numbers, 42, what .. " options")
-			eq(#prm.values, #prm.numbers, what .. " labels")
-			for i = 1, 41 do eq(prm.numbers[i], i - 21, what .. " option " .. i) end
-			eq(prm.values[1], "-20%", what .. " first label")
-			eq(prm.values[41], "+20%", what .. " last slope label")
-			-- Auto last, on ground_auto's number; P past +20% reaches it
-			eq(prm.numbers[42], groundAuto.AUTO, what .. " Auto's number")
-			eq(prm.values[42], "rtr_ground_auto", what .. " Auto's label")
-			-- Auto initially (the user, 2026-12-11): it measures at the
-			-- proposal's transf, the snapped spot and heading
-			eq(prm.defaultIndex, 42, what .. " initial setting index")
-			eq(prm.numbers[prm.defaultIndex], groundAuto.AUTO, what .. " initial setting Auto")
-			eq(prm.values[prm.defaultIndex], "rtr_ground_auto", what .. " initial label")
-			eq(groundAuto.isAuto(prm.numbers[prm.defaultIndex]), true, what .. " initial setting is Auto")
-			eq(groundAuto.slopeOf({ [key] = prm.numbers[prm.defaultIndex] }, key), 0, what .. " initial, unmeasured = level")
-			-- unmeasured Auto builds level ground too
-			eq(groundAuto.slopeOf({ [key] = prm.numbers[42] }, key), 0, what .. " Auto unmeasured = level")
-			-- the slider's nearest option for any measured slope is Auto
-			for _, slope in ipairs({ -20, -0.1, 0, 7.3, 20 }) do
-				local v, best, bestD = groundAuto.encode(slope), nil, nil
-				for i, n in ipairs(prm.numbers) do
-					local d = math.abs(n - v)
-					if bestD == nil or d < bestD then best, bestD = i, d end
-				end
-				eq(best, 42, what .. " nearest option for " .. slope)
-			end
-		end
-	end
-end)
-
-test("grade: fitGround recovers a plane in the build-menu sign convention", function()
-	local p = { constructOpt56 = 60, rtr_approach = 10 }
-	local pts = grade.groundSamples(p)
-	eq(#pts, 27, "9 x 3 samples")
-	near(pts[1][1], -10, 1e-9, "samples start at the snap end")
-	near(pts[#pts][1], 60, 1e-9, "samples end at the ramp foot")
-	local zs = {}
-	for i, pt in ipairs(pts) do zs[i] = 37 + 0.04 * pt[1] - 0.03 * pt[2] end
-	local along, across = grade.fitGround(pts, zs)
-	near(along, 4, 1e-9, "along")
-	near(across, 3, 1e-9, "across: -y higher = right side higher = positive")
-	eq(grade.fitGround({ { 0, 0 }, { 1, 0 }, { 2, 0 } }, { 0, 1, 2 }), nil, "collinear points")
-	zs[5] = 0 / 0
-	eq(grade.fitGround(pts, zs), nil, "NaN height")
-	eq(grade.formatGroundLine("A {along} / C {across}", 3.04, -12.36), "A +3.0% / C -12.4%", "format")
-	eq(grade.formatGroundLine("A {along} / C {across}", -0.01, 0.02), "A 0.0% / C 0.0%", "no -0.0%")
-end)
-
-test("grade hook: ground line reads the terrain through the placement transf and matches the script's plane", function()
-	-- Build the world terrain from the script's own plane (anchored at
-	-- the snap point), placed rotated, and check the line reads back the
-	-- slope values that make the script fit that terrain.
-	local along, across, approach = 6, -4, 20
-	local ox, oy, ang = 1000, -500, math.rad(130)
-	local c, s = math.cos(ang), math.sin(ang)
-	local g = expectGround(along, across, approach, 0)
-	local function worldHeight(wx, wy)
-		local dx, dy = wx - ox, wy - oy
-		local x, y = dx * c + dy * s, -dx * s + dy * c  -- back to local
-		return 200 + g(x, y)
-	end
-	local params = { constructOpt56 = 100, constructOpt78 = 16, rtr_curvature = 3, rtr_approach = approach }
-	local cru, logs = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params, fakeApi(worldHeight))
-	local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(ox, oy, ang), {})
-	eq(lines[3], "地面の勾配: 縦断 +6.0%、横断 -4.0%", "measured line")
-	eq(#logs, 0, "silent on success")
-end)
-
-test("grade hook: unreadable placement skips only the ground line and logs once", function()
-	local params = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
-	local cru, logs = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params)
-	local action = cru.getActionParams().constructionActionParams
-	for _ = 1, 3 do
-		local lines = action.getProposalStringsFn({}, {})
-		eq(#lines, 2, "base + max grade only")
-		eq(lines[2], "最大勾配: 60.0%", "max grade still shown")
-	end
-	-- once for the line, once for Auto (it measures the same transf)
-	eq(#logs, 2, "one log line each")
-	-- Auto's Fn measures before the line is made
-	assert(logs[2]:find("transf not readable", 1, true), logs[2])
-	assert(logs[1]:find("ground auto: no measurement from the proposal: notransf", 1, true), logs[1])
-	-- An empty proposal (nothing under the cursor yet) is not a failure.
-	local cru3, logs3 = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params)
-	local empty = { toAdd_native = { size = function() return 0 end, at = function() error("empty") end } }
-	eq(#cru3.getActionParams().constructionActionParams.getProposalStringsFn(empty, {}), 2, "no ground line")
-	eq(#logs3, 0, "empty proposal stays silent")
-	-- A throwing terrain read is caught the same way.
-	local cru2, logs2 = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params, fakeApi(function() error("boom") end))
-	local a2 = cru2.getActionParams().constructionActionParams
-	eq(#a2.getProposalStringsFn(fakeProposal(0, 0, 0), {}), 3, "no ground line when the read throws (the floor line reads no terrain)")
-	a2.getProposalStringsFn(fakeProposal(0, 0, 0), {})
-	eq(#logs2, 2, "logged once each")
-	assert(logs2[2]:find("ground line failed", 1, true), logs2[2])
-	assert(logs2[1]:find("ground auto: no measurement from the proposal: height failed", 1, true), logs2[1])
-end)
 
 ------------------------------------------------------------------------
 -- The data() of another content file (a con file's or a script's).
@@ -2724,21 +2290,19 @@ local bodyCases = {
 	{ constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5 },
 	{ constructOpt56 = 70, constructOpt78 = 13, rtr_curvature = 1, rtr_approach = 2 },
 	{ rtr_approach = 50, rtr_curvature = 4 },
-	{ rtr_ground_along = 6, rtr_ground_across = -4 },
-	{ rtr_ground_along = -12, rtr_ground_across = 5, constructOpt56 = 60 },
-	{ rtr_ground_along = 20, rtr_ground_across = 20 },
+	{ constructOpt56 = 60 },
 	{ rtr_direction = 2, rtr_side = 2 },
 	{ rtr_car_only_variant = 2 },
-	{ rtr_car_only_variant = 3, rtr_ground_along = 3 },
+	{ rtr_car_only_variant = 3 },
 }
 
-test("median: con offers grade target, depth, direction in the bottom bar, then entry, centre, tram, catenary, slopes, length, approach, side extension, stub, cover, wall, side, nothing else", function()
+test("median: con offers grade target, depth, direction in the bottom bar, then entry, centre, tram, catenary, length, approach, side extension, stub, cover, wall, side, nothing else", function()
 	local keys = {}
 	for _, prm in ipairs(medianSpec.params) do keys[#keys + 1] = prm.key end
 	-- bottom bar first, then the settings window (which is which: the menu
 	-- layout test below)
 	eq(table.concat(keys, " "), "constructOpt56 constructOpt78 rtr_direction "
-		.. "rtr_median_entry rtr_street rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across "
+		.. "rtr_median_entry rtr_street rtr_tram rtr_tram_wire "
 		.. "rtr_ramp_length rtr_approach rtr_median_side_extend rtr_runout rtr_cover_length rtr_wall rtr_side", "menu keys")
 	local function pick(prm) return prm.numbers[prm.defaultIndex] end
 	eq(table.concat(medianParam.rtr_median_entry.numbers, ","), "2,4,6", "entries")
@@ -3046,6 +2610,14 @@ test("median: side street extension slider: 0..50m in 1m steps, 3m initially, ri
 	eq(prm.location, nil, "in the settings window, not the bottom bar")
 end)
 
+-- The ground beside the approach street starts where 1.0.0-1.4.1 had the
+-- approach walls' coping (median_geometry sideGround): the approach has no
+-- walls since 1.5.0, but the strip keeps its old inner line.
+local function approachCopingLine(lay)
+	local as = lay.approachSpec
+	return lay.g.halfSpread + as.street.width * 0.5 + as.wall.centre + as.wall.copingOut
+end
+
 test("median: the side streets start the extension (3m initially) in front of the trench start, cut at the approach's far end; 1+1 and 2+2", function()
 	local cases = 0
 	for _, entry in ipairs({ 2, 4, 6 }) do
@@ -3106,9 +2678,9 @@ test("median: the side streets start the extension (3m initially) in front of th
 						end
 						gx0 = math.min(gx0, xa)
 						if xb <= 1e-9 then
-							near(ya, lay.g.approachWall.copingOut, 1e-9, tag .. ": from the approach's coping line")
+							near(ya, approachCopingLine(lay), 1e-9, tag .. ": from the approach's coping line")
 							near(yb, lay.y + lay.side.width * 0.5 + medianGeo.GROUND_PAD, 1e-9, tag .. ": to the pad")
-							assert(xb - xa <= medianGeo.PIECE + 1e-9, tag .. ": in pieces")
+							assert(xb - xa <= medianGeo.GROUND_PIECE + 1e-9, tag .. ": in pieces")
 						end
 					end
 				end
@@ -3136,60 +2708,43 @@ test("median: the extension changes only the side streets and their ground: the 
 	end
 end)
 
-test("median: with the extension, the run from the trench start on is split and laid as with 0, sloped and downhill too", function()
-	for _, slope in ipairs({ {}, { rtr_ground_along = 6, rtr_ground_across = -4 }, { rtr_ground_along = -12, rtr_ground_across = 5 },
-		{ rtr_ground_along = -20, rtr_ground_across = -20 }, { rtr_ground_along = 20, rtr_ground_across = 20 } }) do
-		for _, entry in ipairs({ 2, 6 }) do
-			local p = with(slope, { rtr_median_entry = entry })
-			local _, s0 = splitSides(median.updateFn(medianCap, with(p, { rtr_median_side_extend = 0 })))
-			for _, ext in ipairs({ 3, 12, 30 }) do
-				local tag = string.format("along %s across %s entry %d ext %d", tostring(slope.rtr_ground_along), tostring(slope.rtr_ground_across), entry, ext)
-				local q = with(p, { rtr_median_side_extend = ext })
-				local spec = medianGeo.spec(medianCap, q)
-				local g = medianGeo.layout(spec, q).g
-				local _, s = splitSides(median.updateFn(medianCap, q))
-				for _, ySign in ipairs({ -1, 1 }) do
-					local lo = sideRun(s, ySign)
-					near(lo, -ext, 1e-9, tag .. ": near end, side " .. ySign)
-					local function pieces(list)
-						local t = {}
-						for _, e in ipairs(list) do
-							if (e.edges[1][1][2] > 0) == (ySign > 0) then t[#t + 1] = e end
-						end
-						return t
-					end
-					local p0, p1 = pieces(s0), pieces(s)
-					if #p0 == 1 then
-						-- straight: one edge, on the plane from -ext on
-						eq(#p1, 1, tag .. ": still one edge")
-						local a, b = p1[1].edges[1], p1[1].edges[2]
-						local y = a[1][2]
-						for _, n in ipairs({ a, b }) do
-							near(n[1][3], g.ground(n[1][1], y), 1e-9, tag .. ": on the plane")
-						end
-						near(a[2][3] / a[2][1], b[2][3] / b[2][1], 1e-12, tag .. ": one straight line")
-					else
-						-- following the banks: the pieces past the trench
-						-- start as with 0, the extension's own in front
-						local after, before = {}, 0
-						for _, e in ipairs(p1) do
-							local xa = math.min(e.edges[1][1][1], e.edges[2][1][1])
-							local xb = math.max(e.edges[1][1][1], e.edges[2][1][1])
-							assert(xb - xa <= medianGeo.PIECE + 1e-9, tag .. ": piece length")
-							if xa >= -1e-9 then after[#after + 1] = e
-							else
-								assert(xb <= 1e-9, tag .. ": a node at the trench start")
-								before = before + 1
-								for _, n in ipairs(e.edges) do
-									assert(n[1][3] >= g.ground(n[1][1], n[1][2]) - 1e-9, tag .. ": never under the plane")
-								end
-							end
-						end
-						eq(before, math.ceil(ext / medianGeo.PIECE), tag .. ": extension pieces")
-						local ok, why = sameValue(after, p0, tag)
-						assert(ok, why)
-					end
+test("median: with the extension, the side street is one level edge from -ext and its ground in front is split, the run from the trench start on as with 0", function()
+	-- (1.0.0-1.4.1 also swept ground slopes here; 1.5.0 builds every ramp
+	-- on level ground, so the sloped cases are gone)
+	local function sideFaces(ground, ySign, front)
+		local t = {}
+		for _, f in ipairs(ground.faces) do
+			if (f[1][2] + f[3][2]) * ySign > 0 then
+				local xb = -math.huge
+				for _, v in ipairs(f) do xb = math.max(xb, v[1]) end
+				if (xb <= 1e-9) == front then t[#t + 1] = f end
+			end
+		end
+		return t
+	end
+	for _, entry in ipairs({ 2, 6 }) do
+		local p = { rtr_median_entry = entry }
+		local _, _, g0 = splitSides(median.updateFn(medianCap, with(p, { rtr_median_side_extend = 0 })))
+		for _, ext in ipairs({ 3, 12, 30 }) do
+			local tag = string.format("entry %d ext %d", entry, ext)
+			local _, s, ground = splitSides(median.updateFn(medianCap, with(p, { rtr_median_side_extend = ext })))
+			eq(#s, 2, tag .. ": one edge each side")
+			for _, ySign in ipairs({ -1, 1 }) do
+				local lo = sideRun(s, ySign)
+				near(lo, -ext, 1e-9, tag .. ": near end, side " .. ySign)
+				for _, n in ipairs(sideAt(s, ySign).edges) do
+					eq(n[1][3], 0, tag .. ": level")
+					eq(n[2][3], 0, tag .. ": flat tangent")
 				end
+				local front = sideFaces(ground, ySign, true)
+				eq(#front, math.ceil(ext / medianGeo.GROUND_PIECE), tag .. ": extension pieces")
+				for _, f in ipairs(front) do
+					local xa, xb = math.huge, -math.huge
+					for _, v in ipairs(f) do xa, xb = math.min(xa, v[1]), math.max(xb, v[1]) end
+					assert(xb - xa <= medianGeo.GROUND_PIECE + 1e-9, tag .. ": piece length")
+				end
+				local ok, why = sameValue(sideFaces(ground, ySign, false), sideFaces(g0, ySign, false), tag)
+				assert(ok, why)
 			end
 		end
 	end
@@ -3201,7 +2756,7 @@ test("median: placed, with and without the extension's param: no side streets, t
 		{ p = { rtr_placed = 1, rtr_placed_street = 8, rtr_street = 8, rtr_median_side_extend = 0 }, lo = 0 },
 		{ p = { rtr_placed = 1, rtr_placed_street = 8, rtr_street = 8, rtr_median_side_extend = 10 }, lo = -10 },
 		{ p = { rtr_placed = 1, rtr_placed_street = 2, rtr_street = 8 }, lo = -3, narrowed = true },
-		{ p = { rtr_placed = 1, rtr_placed_street = 2, rtr_street = 8, rtr_median_side_extend = 20, rtr_ground_along = 6, rtr_ground_across = -8 }, lo = -20, narrowed = true },
+		{ p = { rtr_placed = 1, rtr_placed_street = 2, rtr_street = 8, rtr_median_side_extend = 20 }, lo = -20, narrowed = true },
 		{ p = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 1, rtr_median_side_extend = 7, rtr_median_entry = 6 }, lo = -7, narrowed = true },
 	}) do
 		local tag = string.format("placed %d -> %d ext %s", c.p.rtr_placed_street, c.p.rtr_street, tostring(c.p.rtr_median_side_extend))
@@ -3223,7 +2778,7 @@ test("median: placed, with and without the extension's param: no side streets, t
 					gx0 = math.min(gx0, xa)
 					if xb <= 1e-9 then
 						before = before + 1
-						near(ya, lay.g.approachWall.copingOut, 1e-9, tag .. ": beside the approach from its coping line")
+						near(ya, approachCopingLine(lay), 1e-9, tag .. ": beside the approach from its coping line")
 					end
 				end
 			end
@@ -3231,8 +2786,8 @@ test("median: placed, with and without the extension's param: no side streets, t
 			-- one face per piece: no strip of its own beside the approach
 			-- street, which stays as laid
 			eq(before >= (c.lo < 0 and 1 or 0), true, tag .. ": faces in front")
-			if c.narrowed and c.lo < 0 and not c.p.rtr_ground_along then
-				eq(before, math.ceil(-c.lo / medianGeo.PIECE), tag .. ": one face per piece in front, side " .. ySign)
+			if c.narrowed and c.lo < 0 then
+				eq(before, math.ceil(-c.lo / medianGeo.GROUND_PIECE), tag .. ": one face per piece in front, side " .. ySign)
 			end
 		end
 	end
@@ -3288,82 +2843,24 @@ test("median: hand-over: the approach and both side streets free at both ends, t
 	end
 end)
 
-test("median: level and uphill ground: each side street one straight edge on the plane", function()
-	for _, sl in ipairs({ { 0, 0 }, { 6, 0 }, { 20, 0 }, { 3, 0 } }) do
+-- 1.0.0-1.4.1 laid the side streets on the ground's plane (level and
+-- uphill) or along the banks in 5m pieces (downhill); 1.5.0 builds every
+-- ramp on level ground, so a save's old slope settings must not tilt them.
+test("median: a save's old ground slope settings leave each side street one level straight edge", function()
+	for _, sl in ipairs({ { 0, 0 }, { 6, 0 }, { -12, 5 }, { -20, -20 } }) do
 		local p = { rtr_ground_along = sl[1], rtr_ground_across = sl[2], rtr_approach = 30, constructOpt56 = 80 }
 		local _, sides = splitSides(median.updateFn(medianCap, p))
+		local _, flat = splitSides(median.updateFn(medianCap, { rtr_approach = 30, constructOpt56 = 80 }))
 		eq(#sides, 2, "one edge each side")
-		local gx, gy = sl[1] / 100, -sl[2] / 100
 		for _, e in ipairs(sides) do
 			for _, n in ipairs(e.edges) do
-				local x, y = n[1][1], n[1][2]
-				near(n[1][3], gx * (x + 30) + gy * y, 1e-9, "node on the plane")
-				near(n[2][3], gx * n[2][1], 1e-9, "tangent along the plane")
+				eq(n[1][3], 0, "node level")
+				eq(n[2][3], 0, "tangent level")
 			end
 		end
+		local ok, why = sameValue(sides, flat, "as without the settings")
+		assert(ok, why)
 	end
-end)
-
--- Review 2026-11-24: on downhill ground the body's banks beside the trench
--- stay at the road near the mouth and rise with a lifted lid, over the
--- plane by metres (-12% along: 8.9m and more), and a side street on the
--- plane had its inner edge buried in them.
-test("median: downhill and cross slopes: the side streets follow the banks at their inner edge, never under the plane, in pieces of 5m at most", function()
-	local function hermite(a, b, u)
-		local h00, h10 = 2 * u ^ 3 - 3 * u ^ 2 + 1, u ^ 3 - 2 * u ^ 2 + u
-		local h01, h11 = -2 * u ^ 3 + 3 * u ^ 2, u ^ 3 - u ^ 2
-		return h00 * a[1][3] + h10 * a[2][3] + h01 * b[1][3] + h11 * b[2][3],
-			h00 * a[1][1] + h10 * a[2][1] + h01 * b[1][1] + h11 * b[2][1]
-	end
-	local followed = 0
-	for _, sl in ipairs({ { -5, 0 }, { -12, 5 }, { -20, -20 }, { 0, 7 }, { -3, -4 } }) do
-		for _, depth in ipairs({ 13, 25 }) do
-			for _, entry in ipairs({ 4, 6 }) do
-				local p = { rtr_ground_along = sl[1], rtr_ground_across = sl[2], constructOpt78 = depth, rtr_median_entry = entry, constructOpt56 = 60 }
-				local tag = string.format("along %d across %d depth %d entry %d", sl[1], sl[2], depth, entry)
-				local spec = medianGeo.spec(medianCap, p)
-				local lay = medianGeo.layout(spec, p)
-				local g = lay.g
-				local _, sides = splitSides(median.updateFn(medianCap, p))
-				local nodesAt, perSide = {}, { [-1] = 0, [1] = 0 }
-				for _, e in ipairs(sides) do
-					local k = e.edges[1][1][2] > 0 and 1 or -1
-					perSide[k] = perSide[k] + 1
-				end
-				for _, e in ipairs(sides) do
-					local a, b = e.edges[1], e.edges[2]
-					local y = a[1][2]
-					local ySign = y > 0 and 1 or -1
-					local yIn = ySign * (lay.y - lay.side.width * 0.5)
-					if perSide[ySign] > 1 then
-						assert(math.abs(b[1][1] - a[1][1]) <= medianGeo.PIECE + 1e-9, tag .. ": piece length")
-					end
-					for k = 0, 10 do
-						local z, x = hermite(a, b, k / 10)
-						local want = math.max(g.ground(x, y), medianGeo.bankZ(g, x, yIn))
-						-- within a piece the curve may cut a corner where
-						-- the banks kink between nodes (the road meeting the
-						-- lifted plane: 0.32m at most in 5m pieces here),
-						-- never by metres
-						assert(z >= want - 0.35, string.format("%s: x %.1f z %.2f under the bank %.2f", tag, x, z, want))
-						assert(z >= g.ground(x, y) - 0.35, tag .. ": under the plane")
-					end
-					for _, n in ipairs({ a, b }) do
-						local x = n[1][1]
-						near(n[1][3], math.max(g.ground(x, y), medianGeo.bankZ(g, x, yIn)), 1e-9, tag .. ": node on the bank")
-						local key = string.format("%d:%.6f", ySign, x)
-						if nodesAt[key] then
-							near(nodesAt[key][1], n[2][3] / n[2][1], 1e-9, tag .. ": one slope where pieces meet")
-						else
-							nodesAt[key] = { n[2][3] / n[2][1] }
-						end
-					end
-				end
-				if #sides > 2 then followed = followed + 1 end
-			end
-		end
-	end
-	assert(followed >= 10, "downhill cases cut into pieces: " .. followed)
 end)
 
 test("median: the ground under each side street is held at its height, coping edge to 0.5m past its outer edge, both sides alike", function()
@@ -4052,9 +3549,19 @@ do
 		{ rtr_ground_along = 20, rtr_ground_across = 20, constructOpt56 = 40, constructOpt78 = 10 },
 		{ constructOpt56 = "abc", constructOpt78 = 0 / 0, rtr_curvature = 9, rtr_approach = -5, rtr_ground_along = 99 },
 		{ constructOpt56 = "74", constructOpt78 = "14.5", rtr_curvature = 2.4, rtr_direction = 1.6 },
-		-- steep uphill with a long approach: the portal is held at 8 / L
+		-- steep uphill with a long approach (1.0.0-1.4.1 held the portal at
+		-- 8 / L; since 1.5.0 a save's slope is ignored, the ramp is level)
 		{ constructOpt56 = 40, rtr_ground_along = 20, rtr_approach = 50 },
 	}
+	-- The frozen build's cover carried the cross slope (-gy) in transf[7],
+	-- -0 on level ground; since 1.5.0 the cover is laid level and has no
+	-- tilt to carry the sign, so its +0 is the same value to the engine.
+	local function levelCover(r)
+		for _, m in ipairs(r.subconstructions[1].models) do
+			if m.tag:sub(1, 16) == "portal_top_cover" and m.transf[7] == 0 then m.transf[7] = 0 end
+		end
+		return r
+	end
 	-- deepEq, but -0 and +0 differ too: the move must not change one bit
 	local function sameBits(a, b, path)
 		if type(a) ~= type(b) then error(path .. ": type " .. type(a) .. " ~= " .. type(b), 0) end
@@ -4076,7 +3583,7 @@ do
 				for i, v in ipairs(variants) do
 					local p = { rtr_street = st, rtr_count = count }
 					for k, x in pairs(v) do p[k] = x end
-					local old = rampBefore.updateFn(cap, oldKeys(p))
+					local old = levelCover(rampBefore.updateFn(cap, oldKeys(p)))
 					sameBits(asBefore(script.updateFn(cap, kept(p)), old), old,
 						string.format("street %d count %d variant %d", st, count, i))
 					n = n + 1
@@ -4084,7 +3591,7 @@ do
 			end
 		end
 		-- an empty menu (every value defaulted) too
-		local old = rampBefore.updateFn(cap, {})
+		local old = levelCover(rampBefore.updateFn(cap, {}))
 		sameBits(asBefore(script.updateFn(cap, kept({})), old), old, "empty params")
 		assert(n == 7 * 3 * #variants, "cases run: " .. n)
 	end)))))
@@ -4100,7 +3607,7 @@ do
 		end } } }
 		local ok, err = pcall(function()
 			local p = { rtr_street = 4, rtr_count = 2, rtr_ground_along = 5 }
-			local new, old = script.updateFn(cap, kept(p)), rampBefore.updateFn(cap, oldKeys(p))
+			local new, old = script.updateFn(cap, kept(p)), levelCover(rampBefore.updateFn(cap, oldKeys(p)))
 			sameBits(asBefore(new, old), old, "alternate tunnel")
 			local tunnels = 0
 			for _, e in ipairs(new.edgeLists) do
@@ -4190,9 +3697,10 @@ do
 						for _, v in ipairs(f) do far2 = math.max(far2, math.abs(v[2])) end
 					end
 					near(far2, g.shoulderOut, 1e-12, tag .. ": shoulderOut")
-					if i == #variants then near(g.portalX, 8, 1e-12, tag .. ": portal held at 8m") end
-					-- the lid's height function is the one the lid is laid on
-					near(lid.transf[15], g.lidZ(g.lidA, 0) - 0.3, 1e-12, tag .. ": lidZ")
+					-- the lid lies level, 0.3m under the level top (z 0): 1.5.0
+					-- has no ground plane (lidZ) to lay it on
+					eq(g.lidZ, nil, tag .. ": no lidZ")
+					near(lid.transf[15], -0.3, 1e-12, tag .. ": lid at the level top")
 				end
 			end
 		end
@@ -4221,7 +3729,8 @@ do
 	end)
 
 	test("geometry: a spec with a number missing is refused, not laid out from nil", function()
-		for _, k in ipairs({ "L", "D", "count", "approach", "gx", "gy", "curvature", "direction", "side", "tunnelHeight" }) do
+		-- (gx, gy: the ground slope, removed in 1.5.0)
+		for _, k in ipairs({ "L", "D", "count", "approach", "curvature", "direction", "side", "tunnelHeight" }) do
 			local spec = geometry.spec(defaultCap(), {})
 			spec[k] = nil
 			local ok, err = pcall(geometry.layout, spec)
@@ -4604,32 +4113,27 @@ do
 	local DIGEST_VARIANTS = {
 		{},
 		{ rtr_count = 3, constructOpt56 = 40, constructOpt78 = 25, rtr_curvature = 5, rtr_approach = 2 },
-		{ rtr_count = 2, rtr_ground_along = 8, rtr_ground_across = 5, rtr_direction = 2, rtr_side = 2 },
+		-- (a third, sloped variant was dropped in 1.5.0: the ramp is built
+		-- level whatever the slope, and 14daf1a's level digest of it was
+		-- never written)
 	}
 	-- Written by the same digest from 14daf1a (the commit before the
 	-- cars-only template), entries 1-7 x the variants above.
 	local BEFORE = {
 		["1/1"] = "25744:729079730",
 		["1/2"] = "17797:580990373",
-		["1/3"] = "31370:215820704",
 		["2/1"] = "25556:17799052",
 		["2/2"] = "17710:95107883",
-		["2/3"] = "31218:1558933238",
 		["3/1"] = "25490:1390720038",
 		["3/2"] = "17530:67046264",
-		["3/3"] = "30990:1484340066",
 		["4/1"] = "25763:1578554175",
 		["4/2"] = "17760:1517251827",
-		["4/3"] = "31166:214699055",
 		["5/1"] = "25754:1710882019",
 		["5/2"] = "17740:271263509",
-		["5/3"] = "31170:1191063830",
 		["6/1"] = "25697:1305470959",
 		["6/2"] = "17552:284200333",
-		["6/3"] = "31483:343614729",
 		["7/1"] = "25686:729588324",
 		["7/2"] = "17530:392816914",
-		["7/3"] = "31817:1977434074",
 	}
 
 	test("car only: entries 1-7 build exactly what they built before the cars-only template (whole result digest) (1.0.0's 36m cover, 1.2.2's 2m approach, walls to portalX)", ringToPortal(approachFrom2(lid36(withoutDescent(function()
@@ -4639,7 +4143,14 @@ do
 			for v, extra in ipairs(DIGEST_VARIANTS) do
 				local p = { rtr_street = i }
 				for k, x in pairs(extra) do p[k] = x end
-				got[#got + 1] = string.format('["%d/%d"] = "%s",', i, v, digest(asBefore(script.updateFn(cap, kept(p)))))
+				local r = asBefore(script.updateFn(cap, kept(p)))
+				-- 14daf1a's cover carried the cross slope's -0 in
+				-- transf[7] on level ground; 1.5.0's level cover has +0,
+				-- the same value to the engine: written back for the digest
+				for _, m in ipairs(r.subconstructions[1].models) do
+					if m.tag:sub(1, 16) == "portal_top_cover" and m.transf[7] == 0 then m.transf[7] = -0.0 end
+				end
+				got[#got + 1] = string.format('["%d/%d"] = "%s",', i, v, digest(r))
 			end
 		end
 		if os.getenv("RTR_PRINT_DIGESTS") then print(table.concat(got, "\n")) end
@@ -4649,7 +4160,7 @@ do
 			eq(d, BEFORE[key], "entry/variant " .. key)
 			n = n + 1
 		end
-		eq(n, 21, "cases")
+		eq(n, 14, "cases")
 	end)))))
 
 	test("car only: every edge is the 8m template, each street one unbroken chain from the snapped near end to the runout", function()
@@ -4844,7 +4355,8 @@ do
 						near(halfY(m) * 2, 0.25, 1e-12, tag .. ": parapet 0.25m")
 						near(math.abs(m.transf[14]) - halfY(m), g.outer - 0.5, 1e-12, tag .. ": parapet on the wall's inner edge")
 						eq(m.transf[13], copings[i].transf[13], tag .. ": parapet starts with the coping")
-						near(m.transf[15] + m.transf[11], g.surface(m.transf[13], m.transf[14]) + 1.1, 1e-9, tag .. ": parapet top 1.1m over the ground")
+						-- (the ground is the level top, z 0, since 1.5.0)
+						near(m.transf[15] + m.transf[11], 1.1, 1e-9, tag .. ": parapet top 1.1m over the ground")
 					end
 				end
 				local lid = tagged(oneBox(r), "portal_top_cover")[1]
@@ -4863,25 +4375,23 @@ do
 				assert(near2 <= g.shoulderIn + 1e-12, tag .. ": banks reach in to the wall")
 				for _, v in ipairs(lists[3].faces[1]) do near(math.abs(v[2]), g.copingOut + 0.25, 1e-12, tag .. ": cover face") end
 				-- the street is the same: the edges do not move with the wall
-				-- (but for a cross slope: the portal reads the ground at the
-				-- lid's edges, so a narrower lid moves it)
+				-- (1.0.0-1.4.1 excepted a cross slope; 1.5.0 builds level)
 				local thick = script.updateFn(cap, with(p, { rtr_wall = 2 }))
-				if g.gy == 0 then
-					deepEq(r.edgeLists, thick.edgeLists, tag .. ": edges as with the thick wall")
-				end
+				deepEq(r.edgeLists, thick.edgeLists, tag .. ": edges as with the thick wall")
 				n = n + 1
 			end
 		end
 		eq(n, 8 * #VARIANTS, "cases")
 	end))
 
-	test("wall: on a stated slope the thin wall's approach walls get parapets too; level ground has none", function()
+	-- 1.0.0-1.4.1 gave the approach walls (with parapets on the thin wall)
+	-- on a stated slope; 1.5.0 has no walls beside the approach street.
+	test("wall: no approach wall, coping or parapet, level or with a save's old slope", function()
 		local cap = defaultCap()
-		local level = script.updateFn(cap, { rtr_wall = 1 })
-		eq(#tagged(level, "approach_parapet_"), 0, "level: none")
-		local sloped = script.updateFn(cap, { rtr_wall = 1, rtr_ground_along = 6 })
-		eq(#tagged(sloped, "approach_parapet_"), #tagged(sloped, "approach_coping_"), "sloped: one per approach coping")
-		assert(#tagged(sloped, "approach_parapet_") > 0, "sloped: some")
+		for _, p in ipairs({ { rtr_wall = 1 }, { rtr_wall = 1, rtr_ground_along = 6 }, { rtr_wall = 2, rtr_ground_along = -12, rtr_ground_across = 5 } }) do
+			local r = script.updateFn(cap, p)
+			eq(#tagged(r, "approach_"), 0, "no approach_ models")
+		end
 	end)
 end
 
@@ -5530,7 +5040,9 @@ do
 				end
 			end
 		end
-		assert(maxN >= 3, "some walls are stacked three high (deepest " .. maxN .. ")")
+		-- (three high came from the lift on a stated slope, gone in 1.5.0:
+		-- level, the deepest wall, 25m deep, ends at the portal in two)
+		assert(maxN >= 2, "some walls are stacked two high (deepest " .. maxN .. ")")
 	end)
 
 	test("cover pieces: coverAcross(W) = max(1, round(W / 4)) at the ends of its range", function()
@@ -5637,7 +5149,7 @@ do
 			eq(m.tag, "portal_top_cover_" .. i .. "_1", "tag")
 			eq(m.transf[14], 0, "centred on y 0")
 			eq(m.transf[6], W / 0.45, "the full width")
-			eq(m.transf[15], g.lidZ(m.transf[13], 0) - 0.3, "on the plane at y 0")
+			eq(m.transf[15], -0.3, "level, 0.3m under the level top")
 		end
 		-- and the split one adds back to it within the last bits
 		local merged = modelsByTagPrefix(oneBox(r), "portal_top_cover")[1].transf
@@ -5681,8 +5193,9 @@ do
 		-- depth 2026-11-24)
 		local cases = {}
 		for _, p in ipairs(CASES) do cases[#cases + 1] = p end
-		cases[#cases + 1] = { rtr_street = 7, rtr_count = 3, rtr_wall = 1, rtr_ground_along = -20,
-			rtr_ground_across = -20, constructOpt78 = 13, rtr_approach = 50 }
+		-- (1.0.0-1.4.1 built it on -20% / -20% ground, the lift's tallest
+		-- walls; 1.5.0 builds it level)
+		cases[#cases + 1] = { rtr_street = 7, rtr_count = 3, rtr_wall = 1, constructOpt78 = 13, rtr_approach = 50 }
 		for ci, p in ipairs(cases) do
 			for _, b in ipairs(builds(p)) do
 				local what = b[1] .. " case " .. ci
@@ -5711,11 +5224,13 @@ do
 		-- not offered (lidLengthOf reads above 24m as 18m), so 700 bounds
 		-- only the 1.0.0 shape these frozen tests build; the menu's longest,
 		-- 24m, keeps 600 (the test below)
-		eq(n(script.updateFn(defaultCap(), cases[#cases])), 670, "the widest, tallest ramp")
+		-- 386 since 1.5.0: level, no lift, so the panel and the walls are
+		-- as deep as the ramp, not 28m on the cross slope
+		eq(n(script.updateFn(defaultCap(), cases[#cases])), 386, "the widest, tallest ramp")
 		assert(most <= 700, "at most " .. most .. " models")
 		if os.getenv("RTR_PRINT_COUNTS") then
 			print("     most models in the cases: " .. most)
-			for _, p in ipairs({ { rtr_wall = 1 }, { rtr_wall = 2 }, { rtr_wall = 2, rtr_street = 7, rtr_count = 3, rtr_ground_along = -20 } }) do
+			for _, p in ipairs({ { rtr_wall = 1 }, { rtr_wall = 2 }, { rtr_wall = 2, rtr_street = 7, rtr_count = 3, constructOpt78 = 13 } }) do
 				for _, b in ipairs(builds(p)) do
 					local covers = #modelsByTagPrefix(b[2], "portal_top_cover_")
 					local W = modelsByTagPrefix(oneBox(b[2]), "portal_top_cover")[1].transf[6] * 0.45
@@ -5730,8 +5245,7 @@ do
 		local function n(r) return #models(r) end
 		local cases = {}
 		for _, p in ipairs(CASES) do cases[#cases + 1] = p end
-		local widest = { rtr_street = 7, rtr_count = 3, rtr_wall = 1, rtr_ground_along = -20,
-			rtr_ground_across = -20, constructOpt78 = 13, rtr_approach = 50 }
+		local widest = { rtr_street = 7, rtr_count = 3, rtr_wall = 1, constructOpt78 = 13, rtr_approach = 50 }
 		cases[#cases + 1] = widest
 		local most = 0
 		for _, tunnel in ipairs({ false, 2 }) do
@@ -5742,10 +5256,11 @@ do
 				for _, b in ipairs(builds(p)) do most = math.max(most, n(b[2])) end
 			end
 		end
-		-- (592 on 2026-12-12: the widest, tallest ramp, rock)
+		-- (592 on 2026-12-12: the widest, tallest ramp, rock, on -20% /
+		-- -20% ground; 308 since 1.5.0, level)
 		local p = { rtr_cover_length = 24 }
 		for k, v in pairs(widest) do p[k] = v end
-		eq(n(script.updateFn(defaultCap(), p)), 592, "the widest, tallest ramp")
+		eq(n(script.updateFn(defaultCap(), p)), 308, "the widest, tallest ramp")
 		assert(most <= 600, "at most " .. most .. " models")
 	end)
 
@@ -5891,8 +5406,9 @@ do
 	-- The ramp's cases: level, uphill, cross, a downhill the ramp gets under,
 	-- one too steep (the lid lifted), short and deep, three wide streets.
 	local RAMP_CASES = {
-		{}, { rtr_ground_along = 8, rtr_ground_across = 5 }, { rtr_ground_along = -3, rtr_ground_across = -7 },
-		{ rtr_ground_along = -10, rtr_ground_across = 10, constructOpt78 = 13 }, { constructOpt56 = 40, constructOpt78 = 25 },
+		-- (1.5.0: the ground slope is gone, so the old sloped cases left;
+		-- the shallow and deep ones stand in for them)
+		{}, { constructOpt78 = 13 }, { constructOpt56 = 40, constructOpt78 = 25 },
 		{ rtr_street = 7, rtr_count = 3, rtr_wall = 1 },
 	}
 	local function lists(r) return r.subconstructions[1].terrainAlignmentLists end
@@ -5957,15 +5473,11 @@ do
 		end
 	end)
 
-	-- The lift is found over the tunnel's first HOLD_AHEAD (30m) past the
-	-- portal whatever the lid's length (review 2026-11-26: with only the
-	-- lid's run, the stub came out of steep downhill ground), so the walls,
-	-- coping and banks that rise to it do not change either.
-	test("cover length: the edges, the stub, the floor, the lift, the walls, the coping and the cost do not depend on it", function()
-		local lifted = 0
+	-- The lid's length moves only the lid and its ground: the edges, the
+	-- stub, the floor, the walls and the coping stay as they are.
+	test("cover length: the edges, the stub, the floor, the walls, the coping and the cost do not depend on it", function()
 		for ci, base in ipairs(RAMP_CASES) do
 			local ref, gRef = rampGeo.build(rampGeo.spec(defaultCap(), defaultParams(with(base, { rtr_cover_length = 18 }))))
-			if gRef.lift > 0 then lifted = lifted + 1 end
 			for _, C in ipairs(LENGTHS) do
 				local tag = string.format("cover %d case %d", C, ci)
 				local r, g = rampGeo.build(rampGeo.spec(defaultCap(), defaultParams(with(base, { rtr_cover_length = C }))))
@@ -5973,103 +5485,11 @@ do
 				deepEq(r.snapPoint, ref.snapPoint, tag .. ": snap")
 				eq(r.cost, ref.cost, tag .. ": cost")
 				eq(g.portalX, gRef.portalX, tag .. ": portal")
-				eq(g.lift, gRef.lift, tag .. ": lift")
 				deepEq(lists(r)[1], lists(ref)[1], tag .. ": floor")
-				for _, prefix in ipairs({ "wall_", "coping_", "parapet_", "approach_" }) do
+				for _, prefix in ipairs({ "wall_", "coping_", "parapet_" }) do
 					deepEq(modelsByTagPrefix(r, prefix), modelsByTagPrefix(ref, prefix), tag .. ": " .. prefix)
 				end
 			end
-		end
-		assert(lifted > 0, "a lifted case among them")
-	end)
-
-	-- The review's case (2026-11-26): steep downhill puts the portal at the
-	-- descent's foot, and past a short lid the plane ran under the tunnel
-	-- roof over the stub. The ground the faces hold over the tunnel (the
-	-- lid support, the hold face past the lid) is over the roof all the way
-	-- from the portal to 30m past it, at every length; the hold face only
-	-- when lifted and the lid is short of that.
-	test("cover length: on steep downhill the ground over the tunnel's first 30m past the portal stays over the roof at every length", function()
-		local checked = 0
-		for _, C in ipairs({ 6, 12, 18, 24, 36 }) do
-			for _, D in ipairs({ 13, 16, 25 }) do
-				for _, L in ipairs({ 40, 100 }) do
-					for _, along in ipairs({ -2, -4, -6, -10, -20 }) do
-						for _, across in ipairs({ -10, 0, 10 }) do
-							local s = rampGeo.spec(defaultCap(), defaultParams({ constructOpt78 = D, constructOpt56 = L,
-								rtr_ground_along = along, rtr_ground_across = across }))
-							s.lidLength = C
-							local r, g = rampGeo.build(s)
-							local tag = string.format("cover %d D %d L %d along %d across %d", C, D, L, along, across)
-							local tl = lists(r)
-							local hold = nil
-							for k = 5, #tl do
-								if tl[k].type == "GREATER" then hold = tl[k] end
-							end
-							local want = g.lift > 0 and g.lidB < g.portalX + 30 - 1e-9
-							eq(hold ~= nil, want, tag .. ": hold face only when lifted and short")
-							-- where the faces hold the ground: under the lid (lid
-							-- support) and past it (hold), as a function of x
-							local function heldAt(x, y)
-								local z = -math.huge
-								local faces = { tl[4].faces[1] }
-								if hold then faces[#faces + 1] = hold.faces[1] end
-								for _, f in ipairs(faces) do
-									local x0, x1 = f[1][1], f[2][1]
-									if x >= x0 - 1e-9 and x <= x1 + 1e-9 then
-										-- planar: under the lid 0.55 below the lid's plane,
-										-- past it on the plane
-										z = math.max(z, g.lidZ(x, y) - (f == tl[4].faces[1] and 0.55 or 0))
-									end
-								end
-								return z
-							end
-							for k = 0, 30 do
-								local x = g.portalX + k
-								local z = heldAt(x, 0)
-								local roof = g.roadZ(x) + g.tunnelHeight
-								if g.lift > 0 then
-									-- (as under the lid before: at 13m deep the held ground
-									-- sits up to 0.06m into the roof, the steep downhill test)
-									assert(z >= roof - 0.1, tag .. string.format(": x %.1f held %.2f, roof %.2f", x, z, roof))
-								else
-									-- not lifted: the plane itself is over the roof
-									assert(math.min(g.ground(x, -g.lidEdge), g.ground(x, g.lidEdge)) >= roof - 0.1, tag .. ": plane over the roof at " .. x)
-								end
-							end
-							if hold then
-								local f = hold.faces[1]
-								near(f[1][1], g.coverB, 1e-9, tag .. ": hold from the lid's terrain end")
-								near(f[2][1], g.portalX + 30.25, 1e-9, tag .. ": to 30.25m past the portal")
-								eq(hold.slopeLow, 0.45, tag .. ": gentle fill banks")
-								for _, v in ipairs(f) do near(v[3], g.lidZ(v[1], v[2]), 1e-9, tag .. ": on the lifted plane (no slab)") end
-								checked = checked + 1
-							end
-						end
-					end
-				end
-			end
-		end
-		assert(checked > 0, "some hold faces")
-	end)
-
-	-- (6m given to the module itself: the slider no longer offers it, the
-	-- layout still takes any length from LID_BEHIND on)
-	test("cover length: the lift is the same at every length (36m too), finite and never below the plane, at 6m as well", function()
-		for _, base in ipairs(RAMP_CASES) do
-			local prev = -1
-			for _, C in ipairs({ 6, MIN, 12, 18, 24 }) do
-				local s = rampGeo.spec(defaultCap(), defaultParams(base))
-				s.lidLength = C
-				local g = rampGeo.layout(s)
-				assert(g.lift == g.lift and g.lift < math.huge, "finite lift")
-				assert(g.lift >= 0, "never lowered")
-				if prev >= 0 then eq(g.lift, prev, "the same lift at " .. C) end
-				prev = g.lift
-			end
-			local s = rampGeo.spec(defaultCap(), defaultParams(base))
-			s.lidLength = 36
-			eq(rampGeo.layout(s).lift, prev, "36m lifted as 24m")
 		end
 	end)
 
@@ -6411,7 +5831,7 @@ do
 						local g0 = geometry.layout(sp)
 						local tag = string.format("street %d wall %d count %d slope %d/%d", i, wall, count, sl[1], sl[2])
 						for _, k in ipairs({ "copingOut", "roofHalf", "lidEdge", "shoulderOut", "portalX", "lidA", "lidB",
-							"lift", "halfSpread", "pitch", "coverA", "coverB", "runoutEnd" }) do
+							"halfSpread", "pitch", "coverA", "coverB", "runoutEnd" }) do
 							near(g[k], g0[k], 1e-9, tag .. " " .. k)
 						end
 						-- the whole width: the street, and the wall each side
@@ -6539,7 +5959,7 @@ do
 		end
 	end)
 
-	test("descent: the flat approach keeps the chosen street, sidewalks and all, and its walls on a slope stand beside it as before", function()
+	test("descent: the flat approach keeps the chosen street, sidewalks and all, with no walls beside it (1.5.0), a save's old slope or not", function()
 		for i = 1, 8 do
 			for _, wall in ipairs({ 1, 2 }) do
 				for count = 1, 3 do
@@ -6563,8 +5983,10 @@ do
 						local ok, why = sameValue(modelsByTagPrefix(r, prefix), modelsByTagPrefix(r0, prefix), tag .. " " .. prefix)
 						assert(ok, why)
 					end
-					assert(#modelsByTagPrefix(r, "approach_wall_") > 0, tag .. " approach walls")
-					-- the approach's own floor face (the 5th list on a slope)
+					-- 1.5.0: the approach street lies on the fitted ground with
+					-- nothing beside it
+					eq(#modelsByTagPrefix(r, "approach_"), 0, tag .. " no approach walls")
+					-- the 5th list (the hold face) as without the descent
 					local la, lb = r.subconstructions[1].terrainAlignmentLists, r0.subconstructions[1].terrainAlignmentLists
 					local ok, why = sameValue(la[5], lb[5], tag .. " approach floor"); assert(ok, why)
 				end
@@ -7209,8 +6631,6 @@ test("approach min: a value below it (1.2.2's 2m, a remembered setting), junk or
 			assert(-from >= MIN - 1e-9, tag .. ": approach " .. -from .. "m")
 			near(-from, want, 1e-9, tag .. ": as the spec reads it")
 			near(r.snapPoint.transf[13], from, 1e-9, tag .. ": snap point at the approach's start")
-			-- the slope line samples from where the approach starts
-			near(grade.groundSamples(p)[1][1], from, 1e-9, tag .. ": ground samples start")
 			n = n + 1
 		end
 	end
@@ -7239,12 +6659,11 @@ test("approach min: the initial 20m (and every option, and the median's 30-50m) 
 	end
 	local before = {}
 	approachFrom2(function()
-		for i, p in ipairs(cases) do before[i] = { script.updateFn(cap, p), grade.groundSamples(p) } end
+		for i, p in ipairs(cases) do before[i] = script.updateFn(cap, p) end
 	end)()
 	for i, p in ipairs(cases) do
 		local tag = "case " .. i .. " approach " .. tostring(p.rtr_approach)
-		deepEq(script.updateFn(cap, p), before[i][1], tag)
-		deepEq(grade.groundSamples(p), before[i][2], tag .. " samples")
+		deepEq(script.updateFn(cap, p), before[i], tag)
 	end
 	-- the median keeps its own lower end (median_geometry.lua APPROACH_MIN 30)
 	for _, raw in ipairs({ 2, 20, 30, 40, 50 }) do
@@ -7287,14 +6706,15 @@ test("approach min: 6m, the shortest measured to build: the slider starts at 6m,
 			near(eds[1][1][1][1], -6, 1e-9, tag .. ": approach starts 6m before the descent")
 			near(eds[1][2][1][1], 0, 1e-9, tag .. ": and ends at the descent")
 			near(r.snapPoint.transf[13], -6, 1e-9, tag .. ": snap point")
-			near(grade.groundSamples(p)[1][1], -6, 1e-9, tag .. ": ground samples start")
 		end
 	end
 	eq(rampGeo.spec(cap, { rtr_approach = 6 }).approach, 6, "6m stays 6m")
 	eq(rampGeo.spec(cap, { rtr_approach = 7 }).approach, 7, "7m (no option) is not raised")
 end)
 
-test("approach min: grade.lua without require or ug_require loads, keeps 1.2.2's 2-50m and makes no global", function()
+-- (1.5.0: the ground samples left with the ground slope; grade.lua still
+-- reads ramp_geometry for the Auto length, so its loading is kept tested)
+test("approach min: grade.lua without require or ug_require loads, takes the Auto length from the grade formula and makes no global", function()
 	local chunk = assert(loadfile(root .. "/content/road_tunnel_ramp/grade.lua"))
 	local made = {}
 	local env = setmetatable({}, {
@@ -7304,17 +6724,10 @@ test("approach min: grade.lua without require or ug_require loads, keeps 1.2.2's
 	setfenv(chunk, env)
 	local ok, g = pcall(chunk)
 	assert(ok, "loads: " .. tostring(g))
-	assert(type(g) == "table" and type(g.groundSamples) == "function", "returns the module")
-	local cases = { [2] = 2, [10] = 10, [1] = 2, [0] = 2, [-5] = 2, [50] = 50, [999] = 50 }
-	for raw, want in pairs(cases) do
-		local pts = g.groundSamples({ rtr_approach = raw, constructOpt56 = 60 })
-		assert(type(pts) == "table" and #pts == 27, "samples for " .. raw)
-		near(pts[1][1], -want, 1e-9, "approach start for " .. raw)
-		assert(-pts[1][1] >= 2 and -pts[1][1] <= 50, "within 2-50 for " .. raw)
-	end
-	near(g.groundSamples({})[1][1], -20, 1e-9, "missing -> 20m")
-	near(g.groundSamples({ rtr_approach = "x" })[1][1], -20, 1e-9, "junk -> 20m")
-	near(g.groundSamples({ rtr_approach = 0 / 0 })[1][1], -20, 1e-9, "NaN -> 20m")
+	assert(type(g) == "table" and type(g.lengthOf) == "function", "returns the module")
+	eq(g.lengthOf({ constructOpt56 = 60 }), 60, "a stated length")
+	local L = g.lengthOf({ constructOpt56 = g.AUTO })
+	assert(type(L) == "number" and L >= 40 and L % 2 == 0, "Auto without the geometry: " .. tostring(L))
 	eq(#made, 0, "globals made: " .. table.concat(made, ","))
 end)
 
@@ -7328,7 +6741,9 @@ test("approach min: grade.lua falls back to ug_require when require fails, as ge
 	setfenv(chunk, env)
 	local g = chunk()
 	eq(table.concat(asked, ","), "require,ug_require", "order")
-	near(g.groundSamples({ rtr_approach = 2 })[1][1], -rampGeo.APPROACH_MIN, 1e-9, "uses the geometry's lower end")
+	for _, p in ipairs({ { constructOpt56 = 0 }, { constructOpt56 = 0, rtr_street = 7, constructOpt78 = 25 } }) do
+		eq(g.lengthOf(p), rampGeo.lengthOf(p, p.rtr_street or 3), "uses the geometry's Auto length")
+	end
 end)
 
 ------------------------------------------------------------------------
@@ -7787,9 +7202,9 @@ test("median centre: narrowed after placement, the ground under the side streets
 					assert(laidIn - newIn > 2.5, k .. " a strip " .. newIn .. ".." .. laidIn)
 					for _, pt in ipairs(lists[#lists].faces[fi]) do
 						local y = math.abs(pt[2])
-						local want = y < (newIn + laidIn) * 0.5
-							and medianGeo.bankZ(body, pt[1], g.side * newIn)
-							or (sideZ(a, g.side, pt[1]))
+						-- (1.5.0: the banks' top is level at z 0, as the
+						-- side street is)
+						local want = y < (newIn + laidIn) * 0.5 and 0 or (sideZ(a, g.side, pt[1]))
 						near(pt[3], want, 1e-6, k .. " strip height at y " .. y)
 					end
 					strips = strips + 1
@@ -7805,8 +7220,10 @@ test("median centre: narrowed after placement, the ground under the side streets
 	end
 end)
 
-test("median centre: narrowed on a slope, the flat approach's walls stay beside the approach street as laid; the descent's are the new centre's", function()
-	for _, ground in ipairs({ { 5, 4 }, { -6, -3 }, { 0, 3 }, { 3, 20 } }) do
+-- (1.5.0: no walls beside the approach street, so the laid ones' check
+-- became "none either way"; a save's old slope keys must change nothing)
+test("median centre: narrowed, the approach's ground stays as laid, no approach walls either way; the descent's are the new centre's", function()
+	for _, ground in ipairs({ { 0, 0 }, { 5, 4 }, { 3, 20 } }) do
 		for _, wall in ipairs({ 1, 2 }) do
 			for _, side in ipairs({ 1, 2 }) do
 				local base = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 3, rtr_median_entry = 6,
@@ -7819,11 +7236,8 @@ test("median centre: narrowed on a slope, the flat approach's walls stay beside 
 				local fp = { rtr_street = 8, rtr_median_entry = 6, rtr_wall = wall,
 					rtr_side = side, rtr_ground_along = ground[1], rtr_ground_across = ground[2] }
 				for _, prefix in ipairs({ "approach_wall_", "approach_coping_", "approach_parapet_" }) do
-					local a, b = modelsByTagPrefix(laid, prefix), modelsByTagPrefix(narrow, prefix)
-					-- (the thick wall has no parapet)
-					assert(#a > 0 or (prefix == "approach_parapet_" and wall == 2), name .. " " .. prefix .. " none")
-					local ok, why = sameValue(b, a, name .. " " .. prefix)
-					assert(ok, why)
+					eq(#modelsByTagPrefix(laid, prefix), 0, name .. " laid " .. prefix)
+					eq(#modelsByTagPrefix(narrow, prefix), 0, name .. " narrowed " .. prefix)
 				end
 				-- and the ground they hold: every terrain face wholly in front
 				-- of x = 0 (the approach's banks and floor) as laid
@@ -7994,7 +7408,7 @@ end)
 
 test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; the full-width ramp always does (walls to portalX)", ringToPortal(function()
 	for ci, p in ipairs(NOT_NARROWED) do
-		local ok, why = sameValue(median.updateFn(medianCap, copy(p)), gapOld(p), "median case " .. ci)
+		local ok, why = sameValue(withoutHold(median.updateFn(medianCap, copy(p))), gapOld(p), "median case " .. ci)
 		assert(ok, why)
 	end
 	local all = {}
@@ -8002,7 +7416,7 @@ test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; th
 	for _, p in ipairs(NARROWED) do all[#all + 1] = p end
 	for ci, p in ipairs(all) do
 		local old = gapOldRamp.build(gapOldRamp.spec(defaultCap(), oldKeys(p)))
-		local ok, why = sameValue(script.updateFn(defaultCap(), copy(p)), old, "ramp case " .. ci)
+		local ok, why = sameValue(withoutHold(script.updateFn(defaultCap(), copy(p))), old, "ramp case " .. ci)
 		assert(ok, why)
 	end
 end))
@@ -8032,7 +7446,7 @@ test("mouth's gap: narrowed, no trench wall, coping or parapet before x = 3; eac
 	eq(X, 3, "SEAM_X")
 	for ci, p in ipairs(NARROWED) do
 		local name = string.format("case %d (%d -> %d, wall %d)", ci, p.rtr_placed_street, p.rtr_street, p.rtr_wall)
-		local r = median.updateFn(medianCap, copy(p))
+		local r = withoutHold(median.updateFn(medianCap, copy(p)))
 		local old = gapOld(p)
 		-- the bug's condition: at bcd04df the wall (and the thin wall's
 		-- parapet) reach into x 0 .. 3
@@ -8165,17 +7579,19 @@ test("keys: the new keys set length and depth; old keys alone build the same; ol
 	eq(s.D, 16, "depth missing")
 end)
 
-test("keys: grade line and ground samples read the new keys, the old ones first when present", function()
+-- (1.5.0: the ground samples left with the ground slope; the length the
+-- line reads is checked through lengthOf instead)
+test("keys: the grade line reads the new keys, the old ones first when present", function()
 	local new = { constructOpt56 = 60, constructOpt78 = 20, rtr_curvature = 4 }
 	local old = { rtr_length = 60, rtr_depth = 20, rtr_curvature = 4 }
 	near(grade.maxGrade(new), 1.6875 * 20 / 60, 1e-12, "new keys")
 	near(grade.maxGrade(old), grade.maxGrade(new), 1e-12, "old keys")
 	near(grade.maxGrade({}), 1.5 * 16 / 100, 1e-12, "neither")
 	near(grade.maxGrade(nil), 1.5 * 16 / 100, 1e-12, "no params")
-	local last60 = grade.groundSamples({ constructOpt56 = 60 })[25][1]
-	assert(last60 ~= grade.groundSamples({})[25][1], "samples: 60m must differ from 100m")
-	eq(grade.groundSamples({ rtr_length = 60 })[25][1], last60, "samples, old length")
-	eq(grade.groundSamples({ constructOpt56 = 40, rtr_length = 60 })[25][1], last60, "samples, old over new")
+	eq(grade.lengthOf({ constructOpt56 = 60 }), 60, "length, new key")
+	eq(grade.lengthOf({}), 100, "length missing")
+	eq(grade.lengthOf({ rtr_length = 60 }), 60, "length, old key")
+	eq(grade.lengthOf({ constructOpt56 = 40, rtr_length = 60 }), 60, "length, old over new")
 	local m = loadProposal()
 	local line = m.getProposalStrings(rampProposal(nil, { constructOpt56 = 80, constructOpt78 = 16, rtr_curvature = 3 }), {})[2]
 	eq(line, "最大勾配: 30.0%", "proposal, new keys")
@@ -8221,12 +7637,12 @@ end)
 local MENU_LAYOUT = {
 	["ramp.con.lua"] = {
 		toolbar = "constructOpt56 constructOpt78 rtr_count rtr_direction",
-		window = "rtr_street rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across "
+		window = "rtr_street rtr_tram rtr_tram_wire "
 			.. "rtr_ramp_length rtr_approach rtr_runout rtr_cover_length rtr_wall rtr_side",
 	},
 	["median.con.lua"] = {
 		toolbar = "constructOpt56 constructOpt78 rtr_direction",
-		window = "rtr_median_entry rtr_street rtr_tram rtr_tram_wire rtr_ground_along rtr_ground_across "
+		window = "rtr_median_entry rtr_street rtr_tram rtr_tram_wire "
 			.. "rtr_ramp_length rtr_approach rtr_median_side_extend rtr_runout rtr_cover_length rtr_wall rtr_side",
 	},
 }
@@ -8315,8 +7731,9 @@ test("menu layout: every param keeps 1.5.0's options, initial setting and modifi
 		rtr_side = { 2, 1, 1, 2, false },
 		rtr_tram = { 4, 1, 1, 4, false },
 		rtr_tram_wire = { 2, 1, 1, 2, false },
-		rtr_ground_along = { 42, 42, -20, 1000, false },
-		rtr_ground_across = { 42, 42, -20, 1000, false },
+		-- (rtr_ground_along / _across left in 1.5.0 with the ground slope:
+		-- the ramp no longer follows the ground, and a save's old values
+		-- are ignored, tests/ground_removal_tests.lua)
 	}
 	local function with(extra)
 		local t = {}
@@ -9425,11 +8842,6 @@ test("menu memory: the GUI hook passes getActionParams' 5th and 8th arguments as
 				setfenv(c, env)
 				return c()
 			end
-			if name == GROUND_AUTO_NAME then
-				-- kept where a test can read it (rawset: some envs refuse globals)
-				rawset(env, "groundAutoLoaded", freshGroundAuto(env))
-				return rawget(env, "groundAutoLoaded")
-			end
 			assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
 			return grade
 		end,
@@ -9497,8 +8909,6 @@ test("menu memory: the guiUpdate read port copies the save data every 30 frames"
 	local env
 	env = setmetatable({
 		require = function(name)
-			-- the ground Auto's read port has a test of its own
-			if name == GROUND_AUTO_NAME then return freshGroundAuto(env) end
 			eq(name, "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua")
 			if not mod then
 				local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua"))
@@ -9508,7 +8918,6 @@ test("menu memory: the guiUpdate read port copies the save data every 30 frames"
 			return mod
 		end,
 		api = { gui = { game = { getGuiSaveData = function(k)
-			if k == groundAuto.SAVE_KEY then return nil end
 			eq(k, "road_tunnel_ramp.menu"); return saved
 		end } } },
 	}, { __index = _G })
@@ -9525,1104 +8934,6 @@ test("menu memory: the guiUpdate read port copies the save data every 30 frames"
 	for _ = 1, 30 do script.guiUpdate() end
 	eq(next(mod.mirror), nil, "no save data: an empty mirror")
 end)
-
-------------------------------------------------------------------------
--- The ground slopes' Auto (road_tunnel_ramp/ground_auto.lua): the
--- encoding, the GUI step, the read port, and where they meet the rest
-------------------------------------------------------------------------
-do
-	local ga = groundAuto
-	-- a plane in world coordinates: z = 50 + ax * x + ay * y
-	local function plane(ax, ay) return function(x, y) return 50 + ax * x + ay * y end end
-	-- along / across (%) a ramp turned by angle reads on that plane
-	local function planeSlopes(ax, ay, angle)
-		local c, s = math.cos(angle), math.sin(angle)
-		return (ax * c + ay * s) * 100, -(-ax * s + ay * c) * 100
-	end
-	-- A menu window holding the ground keys (and more), as getParamByKey
-	-- gives them; opts.keep false: changeParam does not keep the value (the
-	-- menu snapping it back), opts.fails: changeParam throws.
-	local function groundWindow(along, across, opts)
-		opts = opts or {}
-		local defs = {
-			rtr_ground_along = { index = 7, value = along },
-			rtr_ground_across = { index = 8, value = across },
-		}
-		local w = { calls = {}, defs = defs }
-		w.getParamByKey = function(k)
-			local d = defs[k]
-			if not d then return nil end
-			return { index = d.index, value = d.value }
-		end
-		w.changeParam = function(i, v)
-			if opts.fails then error("menu gone") end
-			w.calls[#w.calls + 1] = { i, v }
-			if opts.keep == false then return end
-			for _, d in pairs(defs) do if d.index == i then d.value = v end end
-		end
-		return w
-	end
-	-- What the GUI hands the step: the proposal measured by
-	-- rtr_proposal.script.lua's measureGround (the same code as the ground
-	-- line), in the shape ground_auto.observe keeps. over: params, the
-	-- proposal's origin (x, y) and angle, heightAt, or a whole proposal.
-	local function measured(over)
-		local o = {
-			params = { constructOpt56 = 60, constructOpt78 = 16 },
-			x = 100, y = 200, angle = 0,
-			heightAt = plane(0.05, -0.03),
-		}
-		for k, v in pairs(over or {}) do o[k] = v end
-		local m = loadProposal({ api = fakeApi(o.heightAt), silent = true })
-		local prop = o.proposal or fakeProposal(o.x, o.y, o.angle)
-		local along, b, where = m.measureGround({ constructions = { "road_tunnel_ramp/ramp.con" }, params = o.params }, prop)
-		local w = where or {}
-		return {
-			along = along, across = along and b or nil,
-			reason = (along == nil) and tostring(b) or nil,
-			x = w.x, y = w.y, angle = w.angle,
-		}
-	end
-	local function emptyProposal()
-		return { toAdd_native = { size = function() return 0 end, at = function() error("empty") end } }
-	end
-	-- over.ground: the measurement as given (false: none yet); otherwise
-	-- measured(over)
-	local function ctx(apis, over)
-		local g
-		if over and over.ground ~= nil then
-			g = over.ground or nil
-		else
-			g = measured(over)
-		end
-		return { apis = apis, ground = g }
-	end
-
-	test("ground auto: encode, decode and slopeOf at the edges", function()
-		eq(ga.encode(3.7), 1003.7, "a slope")
-		eq(ga.encode(-4), 996, "a negative slope")
-		eq(ga.encode(3.74), 1003.7, "0.1 steps")
-		eq(ga.encode(3.76), 1003.8, "rounded")
-		eq(ga.encode(-0.04), 1000, "near level is level")
-		eq(ga.encode(55), 1020, "clamped up")
-		eq(ga.encode(-1e9), 980, "clamped down")
-		for _, bad in ipairs({ nil, "x", 0 / 0, math.huge, -math.huge, {} }) do
-			eq(ga.encode(bad), ga.AUTO, "not a slope: " .. tostring(bad))
-		end
-		eq(ga.decode(1003.7), 3.7, "decoded to the same number as a typed 3.7")
-		eq(ga.decode(1000), 0, "unmeasured Auto = level")
-		eq(ga.decode(1030), 20, "past +20 clamped")
-		eq(ga.decode(510), -20, "the band's low end clamped")
-		eq(ga.decode("1002"), 2, "a number as a string")
-		for _, notAuto in ipairs({ nil, 0, 20, 300, 499.9, -1000, "x", 0 / 0, math.huge, {} }) do
-			eq(ga.decode(notAuto), nil, "not Auto: " .. tostring(notAuto))
-			eq(ga.isAuto(notAuto), false, "isAuto " .. tostring(notAuto))
-		end
-		-- slopeOf: what updateFn builds with
-		eq(ga.slopeOf({ rtr_ground_along = 300 }, "rtr_ground_along"), 20, "a manual 300 stays +20")
-		eq(ga.slopeOf({ rtr_ground_along = -7 }, "rtr_ground_along"), -7, "manual")
-		eq(ga.slopeOf({}, "rtr_ground_along"), 0, "missing")
-		eq(ga.slopeOf(nil, "rtr_ground_along"), 0, "no params")
-		eq(ga.slopeOf({ rtr_ground_along = 0 / 0 }, "rtr_ground_along"), 0, "NaN")
-		eq(ga.slopeOf({ rtr_ground_along = math.huge }, "rtr_ground_along"), 0, "inf")
-		eq(ga.anyAuto({ rtr_ground_across = 1000 }), true, "one key on Auto")
-		eq(ga.anyAuto({ rtr_ground_along = 3, rtr_ground_across = -3 }), false, "both manual")
-		eq(ga.anyAuto(nil), false, "nil")
-		eq(ga.anyAuto({}), false, "empty")
-	end)
-
-	test("ground auto: the ramp and the median build a measured Auto as the same slope entered by hand", function()
-		local cap = defaultCap()
-		local cases = {
-			{ { rtr_ground_along = 1003.7, rtr_ground_across = 996 }, { rtr_ground_along = 3.7, rtr_ground_across = -4 } },
-			{ { rtr_ground_along = 1000, rtr_ground_across = 1000 }, { rtr_ground_along = 0, rtr_ground_across = 0 } },
-			{ { rtr_ground_along = 1040, rtr_ground_across = 970 }, { rtr_ground_along = 20, rtr_ground_across = -20 } },
-		}
-		for i, case in ipairs(cases) do
-			deepEq(script.updateFn(cap, defaultParams(case[1])), script.updateFn(cap, defaultParams(case[2])), "ramp case " .. i)
-			local ok, why = sameValue(median.updateFn(medianCap, case[1]), median.updateFn(medianCap, case[2]), "median case " .. i)
-			assert(ok, why)
-		end
-		-- and a measured slope does change the build (not read as level)
-		local level = script.updateFn(cap, defaultParams({ rtr_ground_along = 1000 }))
-		local sloped = script.updateFn(cap, defaultParams({ rtr_ground_along = 1006 }))
-		assert(not sameValue(level, sloped), "a measured slope is built")
-	end)
-
-	test("ground auto: step sends the slopes measured from the proposal's transf as AUTO + slope", function()
-		ga.reset()
-		for _, angle in ipairs({ 0, 0.7, -2.1, math.pi }) do
-			ga.reset()
-			local w = groundWindow(1000, 1000)
-			local rec = ga.step(ctx({ w }, { angle = angle }))
-			local wantAlong, wantAcross = planeSlopes(0.05, -0.03, angle)
-			near(rec.along, wantAlong, 1e-6, "along at " .. angle)
-			near(rec.across, wantAcross, 1e-6, "across at " .. angle)
-			eq(rec.x, 100); eq(rec.y, 200); eq(rec.auto, 2)
-			near(rec.angle, math.atan2(math.sin(angle), math.cos(angle)), 1e-9, "the proposal's heading")
-			eq(rec.src, "proposal")
-			eq(rec.sent, 2, "both keys sent at " .. angle)
-			eq(w.defs.rtr_ground_along.value, ga.encode(wantAlong), "along written")
-			eq(w.defs.rtr_ground_across.value, ga.encode(wantAcross), "across written")
-			eq(rec.reason, nil)
-			-- the same ground again: nothing sent
-			local again = ga.step(ctx({ w }, { angle = angle }))
-			eq(again.sent, 0, "no resend for the same value")
-			eq(#w.calls, 2)
-		end
-	end)
-
-	test("ground auto: step agrees with the ground line the proposal shows at the same spot", function()
-		ga.reset()
-		local h = plane(0.04, 0.02)
-		local api = fakeApi(h)
-		for _, angle in ipairs({ 0, 1.1, -0.6 }) do
-			ga.reset()
-			local params = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
-			local w = groundWindow(1000, 1000)
-			local rec = ga.step(ctx({ w }, { params = params, angle = angle, heightAt = h, x = 30, y = -40 }))
-			local cru = loadGradeHook({ "road_tunnel_ramp/ramp.con" }, params, api)
-			local lines = cru.getActionParams().constructionActionParams.getProposalStringsFn(fakeProposal(30, -40, angle), {})
-			eq(lines[3], grade.formatGroundLine("地面の勾配: 縦断 {along}、横断 {across}", rec.along, rec.across), "angle " .. angle)
-		end
-	end)
-
-	test("ground auto: step sends nothing and says why (not auto, none yet, no proposal, bad transf, no height)", function()
-		ga.reset()
-		-- both keys manual
-		local w = groundWindow(3, -2)
-		local rec = ga.step(ctx({ w }))
-		eq(rec.reason, "not auto"); eq(#w.calls, 0)
-		-- no windows at all / empty / nil
-		eq(ga.step(ctx({})).reason, "not auto", "empty apis")
-		eq(ga.step(ctx(nil)).reason, "not auto", "nil apis")
-		-- a window that throws
-		eq(ga.step(ctx({ { getParamByKey = function() error("gone") end } })).reason, "not auto", "broken window")
-		w = groundWindow(1000, 1000)
-		-- no proposal measured yet (the tool just opened)
-		rec = ga.step(ctx({ w }, { ground = false }))
-		eq(rec.reason, "no measurement: none yet"); eq(rec.src, nil)
-		-- nothing to place (the cursor off the map): an empty proposal
-		eq(ga.step(ctx({ w }, { proposal = emptyProposal() })).reason, "no measurement: no proposal")
-		-- a transf that is missing, nil or not a number
-		local noTransf = { toAdd_native = { size = function() return 1 end, at = function() return {} end } }
-		eq(ga.step(ctx({ w }, { proposal = noTransf })).reason, "no measurement: notransf", "nil transf")
-		local throws = { toAdd_native = { size = function() return 1 end, at = function() error("restricted") end } }
-		eq(ga.step(ctx({ w }, { proposal = throws })).reason, "no measurement: notransf", "at throws")
-		for _, i in ipairs({ 1, 2, 5, 6, 13, 14 }) do
-			for _, bad in ipairs({ 0 / 0, "1", false }) do
-				local p = fakeProposal(100, 200, 0)
-				local t = p.toAdd_native.at(nil, 1).transf
-				t[i] = bad
-				eq(ga.step(ctx({ w }, { proposal = p })).reason, "no measurement: badtransf: " .. i,
-					"transf[" .. i .. "] = " .. tostring(bad))
-			end
-		end
-		-- heights
-		eq(ga.step(ctx({ w }, { heightAt = function() return nil end })).reason, "no measurement: no fit", "nil height")
-		eq(ga.step(ctx({ w }, { heightAt = function() return 0 / 0 end })).reason, "no measurement: no fit", "NaN height")
-		rec = ga.step(ctx({ w }, { heightAt = function() error("terrain") end }))
-		assert(rec.reason:find("^no measurement: height failed: "), rec.reason)
-		eq(rec.x, 100, "where the failed measurement was"); eq(rec.src, "proposal")
-		-- a measurement that is not finite
-		eq(ga.step(ctx({ w }, { ground = { along = 0 / 0, across = 1 } })).reason, "height unreadable")
-		eq(ga.step(ctx({ w }, { ground = { along = 1, across = math.huge } })).reason, "height unreadable")
-		eq(#w.calls, 0, "nothing sent in any of these")
-		eq(w.defs.rtr_ground_along.value, 1000, "Auto stays unmeasured: level")
-	end)
-
-	test("ground auto: only the key on Auto is sent; extreme ground is clamped to +-20%", function()
-		ga.reset()
-		local w = groundWindow(5, 1000)
-		local rec = ga.step(ctx({ w }, { heightAt = plane(0.9, -0.6) }))
-		eq(rec.auto, 1)
-		eq(#w.calls, 1, "only across")
-		eq(w.calls[1][1], 8)
-		eq(w.defs.rtr_ground_along.value, 5, "the manual key untouched")
-		eq(w.defs.rtr_ground_across.value, 1020, "60% ground is sent as +20%")
-		eq(rec.sentAcross, 1020); eq(rec.sentAlong, nil)
-		-- the second window holds the keys when the first does not
-		ga.reset()
-		local empty = { getParamByKey = function() return nil end }
-		local w2 = groundWindow(1000, 1000)
-		eq(ga.step(ctx({ empty, w2 })).sent, 2, "found in the second window")
-	end)
-
-	test("ground auto: a menu that does not keep the value is sent to 3 times, then left", function()
-		ga.reset()
-		local w = groundWindow(1000, 1000, { keep = false })
-		local last
-		for _ = 1, 6 do last = ga.step(ctx({ w })) end
-		eq(#w.calls, 2 * ga.MAX_RESENDS, "3 sends a key")
-		assert(last.reason:find("^not kept: "), tostring(last.reason))
-		-- a hand-picked slope resets it: back on Auto, sent again
-		w.defs.rtr_ground_along.value = 4
-		w.defs.rtr_ground_across.value = 4
-		ga.step(ctx({ w }))
-		w.defs.rtr_ground_along.value = 1000
-		w.defs.rtr_ground_across.value = 1000
-		ga.step(ctx({ w }))
-		eq(#w.calls, 2 * ga.MAX_RESENDS + 2, "sent again after a manual pick")
-		-- given up, new ground does not start it again (only a manual pick does)
-		ga.reset()
-		local w2 = groundWindow(1000, 1000, { keep = false })
-		for _ = 1, 4 do ga.step(ctx({ w2 })) end
-		eq(#w2.calls, 6)
-		local r2 = ga.step(ctx({ w2 }, { heightAt = plane(0.01, 0.01) }))
-		eq(#w2.calls, 6, "another slope after giving up: still left")
-		assert(r2.reason:find("^not kept: rtr_ground_%a+ read back 1000 after 3 sends of 10"), tostring(r2.reason))
-		-- level ground (the target is what the menu holds) does not reset it either
-		r2 = ga.step(ctx({ w2 }, { heightAt = plane(0, 0) }))
-		eq(#w2.calls, 6, "level ground after giving up: still left")
-	end)
-
-	test("ground auto: a moving cursor (a new target each step) still ends in not kept", function()
-		-- the review's case: the misses were counted only while the target
-		-- stayed the same, so a cursor that never rests sent forever
-		ga.reset()
-		local w = groundWindow(1000, 1000, { keep = false })
-		local last
-		for i = 1, 8 do last = ga.step(ctx({ w }, { heightAt = plane(0.01 * i, -0.005 * i) })) end
-		eq(#w.calls, 2 * ga.MAX_RESENDS, "3 sends a key, whatever the targets")
-		assert(last.reason:find("^not kept: "), tostring(last.reason))
-		eq(last.sent, 0)
-		-- a menu that keeps the values: a moving cursor sends every step, never gives up
-		ga.reset()
-		local k = groundWindow(1000, 1000)
-		for i = 1, 8 do
-			last = ga.step(ctx({ k }, { heightAt = plane(0.01 * i, -0.005 * i) }))
-			eq(last.reason, nil, "kept, step " .. i)
-			eq(last.sent, 2, "sent at step " .. i)
-		end
-		eq(k.defs.rtr_ground_along.value, ga.encode(planeSlopes(0.08, -0.04, 0)), "the last ground")
-		-- kept for a while, then the menu stops keeping: counted from there
-		ga.reset()
-		local opts = {}
-		local m = groundWindow(1000, 1000, opts)
-		ga.step(ctx({ m }, { heightAt = plane(0.01, 0) }))
-		ga.step(ctx({ m }, { heightAt = plane(0.02, 0) }))
-		opts.keep = false
-		for i = 3, 8 do last = ga.step(ctx({ m }, { heightAt = plane(0.01 * i, 0) })) end
-		eq(#m.calls, 2 + ga.MAX_RESENDS, "2 kept sends, then 3 not kept")
-		assert(last.reason:find("^not kept: rtr_ground_along"), tostring(last.reason))
-		-- changeParam throwing: a reason, nothing raised
-		ga.reset()
-		local r = ga.step(ctx({ groundWindow(1000, 1000, { fails = true }) }))
-		assert(r.reason:find("^changeParam failed: "), tostring(r.reason))
-		eq(r.sent, 0)
-	end)
-
-	test("ground auto: record writes the save data only on a change and the mirror reads it back", function()
-		local g = freshGroundAuto()
-		local st = memStore(nil)
-		local rep, lines = reporter()
-		eq(g.record({ auto = 2, x = 1, y = 2, along = 3, across = 4, sent = 2, sentAlong = 1003, sentAcross = 1004 }, st, rep), true)
-		eq(st.sets, 1)
-		eq(st.data.sends, 2); eq(st.data.steps, 1); eq(st.data.sent, nil)
-		-- the same again (only steps moves): no write
-		eq(g.record({ auto = 2, x = 1, y = 2, along = 3, across = 4, sent = 0 }, st, rep), false)
-		eq(st.sets, 1)
-		eq(g.last.sentAlong, 1003, "the last sent values stay in the record")
-		eq(g.last.steps, 2)
-		-- the cursor moves, the sent values stay: no write, the last record
-		-- (and the next write) has the new point
-		eq(g.record({ auto = 2, x = 5, y = 6, angle = 0.5, along = 3.01, across = 4.02, sent = 0 }, st, rep), false)
-		eq(st.sets, 1)
-		eq(g.last.x, 5); eq(g.last.angle, 0.5); eq(g.last.along, 3.01); eq(g.last.steps, 3)
-		eq(st.data.x, 1, "the save data keeps the point of the last write")
-		-- a reason, junk fields dropped
-		eq(g.record({ auto = 2, reason = "no terrain position", junk = {}, x = 0 / 0 }, st, rep), true)
-		eq(st.data.reason, "no terrain position"); eq(st.data.junk, nil); eq(st.data.x, nil)
-		-- the mirror
-		g.refreshMirror(st)
-		eq(g.mirror.reason, "no terrain position"); eq(g.mirror.sentAcross, 1004)
-		st.data = nil
-		g.refreshMirror(st)
-		eq(next(g.mirror), nil, "no save data: empty")
-		st.getFails = true
-		eq(g.refreshMirror(st), false)
-		assert(g.mirror.error:find("restricted"), g.mirror.error)
-		-- writing fails: one report line, no error
-		st.setFails = true
-		eq(g.record({ auto = 1 }, st, rep), false)
-		eq(#lines, 1); assert(lines[1]:find("^groundset: "), lines[1])
-		-- no store at all
-		eq(g.record({ auto = 0, reason = "not auto" }, nil, rep), false)
-		g.resetRecord()
-		eq(next(g.last), nil)
-		eq(next(g.plainRecord(nil)), nil)
-	end)
-
-	test("ground auto: a moving cursor writes the save data only when the sent values change", function()
-		-- the review's case: x, y, angle and sends were compared, so a moving
-		-- cursor wrote the save data on every step (four times a second)
-		local g = freshGroundAuto()
-		local st = memStore(nil)
-		local rep, lines = reporter()
-		-- 20 steps over ground that rounds to the same 0.1%: one write
-		for i = 1, 20 do
-			g.record({ auto = 2, x = 100 + i, y = 200 - i, angle = 0.01 * i, along = 3.71 + i * 0.001, across = -4.0,
-				sent = (i == 1) and 2 or 0, sentAlong = (i == 1) and 1003.7 or nil, sentAcross = (i == 1) and 996 or nil }, st, rep)
-		end
-		eq(st.sets, 1, "one write for 20 steps")
-		eq(g.last.x, 120, "the last record is the newest step"); eq(g.last.y, 180)
-		eq(g.last.steps, 20); eq(g.last.sends, 2)
-		-- a new value sent: written, with the newest point and counters
-		eq(g.record({ auto = 2, x = 300, y = 400, angle = 1, along = 5, across = -4, sent = 1, sentAlong = 1005 }, st, rep), true)
-		eq(st.sets, 2)
-		eq(st.data.x, 300); eq(st.data.y, 400); eq(st.data.angle, 1)
-		eq(st.data.sentAlong, 1005); eq(st.data.sentAcross, 996, "the other key's last value carried")
-		eq(st.data.steps, 21); eq(st.data.sends, 3)
-		g.refreshMirror(st)
-		eq(g.mirror.x, 300, "the mirror reads the newest write"); eq(g.mirror.sends, 3)
-		-- the reason comes and goes: each is a write
-		eq(g.record({ auto = 2, reason = "no terrain position" }, st, rep), true)
-		eq(g.record({ auto = 2, x = 1, y = 1, along = 5, across = -4, sent = 0 }, st, rep), true, "the reason went")
-		eq(st.data.reason, nil)
-		-- auto changes (one key picked by hand): a write
-		eq(g.record({ auto = 1, x = 1, y = 1, along = 5, across = -4, sent = 0 }, st, rep), true)
-		eq(st.sets, 5)
-		-- a failed write is tried again on the next step, one report line
-		st.setFails = true
-		eq(g.record({ auto = 0, reason = "not auto" }, st, rep), false)
-		eq(g.record({ auto = 0, reason = "not auto" }, st, rep), false)
-		st.setFails = false
-		eq(g.record({ auto = 0, reason = "not auto" }, st, rep), true, "written once the store works")
-		eq(st.data.reason, "not auto")
-		eq(#lines, 2, "the reporter is called per failure; proposal.report keeps one line per key")
-	end)
-
-	test("ground auto: the menu memory keeps a measured Auto as plain Auto, and its numbers are ground_auto's", function()
-		eq(memory.GROUND_AUTO, ga.AUTO); eq(memory.GROUND_BAND, ga.BAND)
-		for _, k in ipairs(ga.KEYS) do eq(memory.GROUND_KEYS[k], true, k) end
-		local n = 0
-		for _ in pairs(memory.GROUND_KEYS) do n = n + 1 end
-		eq(n, #ga.KEYS)
-		local v = memory.plainValues({ rtr_ground_along = 1003.7, rtr_ground_across = 996, rtr_runout = 1003 })
-		eq(v.rtr_ground_along, 1000); eq(v.rtr_ground_across, 1000)
-		eq(v.rtr_runout, 1003, "other keys as they are")
-		v = memory.plainValues({ rtr_ground_along = -5, rtr_ground_across = 20 })
-		eq(v.rtr_ground_along, -5, "manual slopes kept"); eq(v.rtr_ground_across, 20)
-	end)
-
-	test("ground auto: the proposal's ground line gets the Auto tail only when a key is on Auto", function()
-		local function lines(params)
-			local m = loadProposal()
-			return m.getProposalStrings(rampProposal(nil, params), {})
-		end
-		local base = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3 }
-		local function with(t)
-			local p = {}
-			for k, v in pairs(base) do p[k] = v end
-			for k, v in pairs(t) do p[k] = v end
-			return p
-		end
-		local out = lines(with({ rtr_ground_along = 1003.7, rtr_ground_across = 1000 }))
-		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0% (Auto: along +3.7%, across 0.0%)", "fallback tail with the params' slopes")
-		out = lines(with({ rtr_ground_along = 2, rtr_ground_across = 996 }))
-		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0% (Auto: along +2.0%, across -4.0%)", "one key on Auto")
-		out = lines(with({ rtr_ground_along = 2, rtr_ground_across = -1 }))
-		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "manual: no tail")
-		out = lines(base)
-		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0%", "keys missing: no tail")
-	end)
-
-	-- The log lines that are not ground_auto's diagnostic lines (M.diag).
-	local function nonDiag(logs)
-		local out = {}
-		for _, m in ipairs(logs) do
-			if not tostring(m):find(groundAuto.DIAG_PREFIX, 1, true) then out[#out + 1] = m end
-		end
-		return out
-	end
-
-	-- The diagnostic lines (M.diag): what a hover needs to tell (a)
-	-- changeParam throwing, (b) the menu not keeping the value, (c) the step
-	-- not seeing Auto, (d) a call refused as restricted, printed only when
-	-- the state changes and stopped at DIAG_MAX.
-	test("ground auto diag: a line on a state change only, the cursor's moves alone make none", function()
-		local g = freshGroundAuto()
-		local lines = {}
-		local out = function(l) lines[#lines + 1] = l end
-		local w = groundWindow(1000, 1000)
-		local line = g.diag(g.step(ctx({ w })), nil, out)
-		eq(#lines, 1); eq(lines[1], line)
-		assert(line:find("^%[road_tunnel_ramp%] ground auto diag: #1 auto=2 reason=%- write=ok "), line)
-		-- the measurement, the send, its return, the read-back right after
-		local wantAlong, wantAcross = planeSlopes(0.05, -0.03, 0)
-		assert(line:find("ground along=" .. string.format("%.6g", wantAlong), 1, true), line)
-		assert(line:find("across=" .. string.format("%.6g", wantAcross), 1, true), line)
-		assert(line:find("along: kind=tracking win=1 of=1 findErr=- descErr=- idx=7 isAuto=y", 1, true), line)
-		assert(line:find("values sent=2 calloutErr=- | along: send=y ret=nil curIsTarget=n backIsTarget=y resends=0 value=1000 cp=- cur=1000 back="
-			.. string.format("%.6g", g.encode(wantAlong)), 1, true), line)
-		assert(line:find("write=ok restricted= ", 1, true), line)
-		-- the same ground (nothing sent), the cursor moving over ground that
-		-- rounds the same, and over ground with a new target each step: the
-		-- key is tracking all along, no line
-		eq(g.diag(g.step(ctx({ w })), nil, out), nil)
-		for i = 1, 20 do
-			eq(g.diag(g.step(ctx({ w }, { x = 100 + i * 1e-4 })), nil, out), nil)
-		end
-		for i = 1, 30 do
-			eq(g.diag(g.step(ctx({ w }, { heightAt = plane(0.01 + 0.002 * i, -0.01 - 0.001 * i) })), nil, out), nil)
-		end
-		eq(#lines, 1, "a moving cursor alone makes no lines")
-		-- off the map (nothing to place): a line
-		g.diag(g.step(ctx({ w }, { proposal = emptyProposal() })), nil, out)
-		eq(#lines, 2); assert(lines[2]:find("reason=no measurement: no proposal", 1, true), lines[2])
-	end)
-
-	test("ground auto diag: a slow cursor over rolling ground (sends on some steps, per key) makes no lines", function()
-		local g = freshGroundAuto()
-		local lines = {}
-		local out = function(l) lines[#lines + 1] = l end
-		local w = groundWindow(1000, 1000)
-		local rolling = function(x, y) return 20 * math.sin(x / 40) + 15 * math.cos(y / 50) end
-		local sends = 0
-		for t = 1, 120 do
-			local rec = g.step(ctx({ w }, { heightAt = rolling, x = 100 + t * 0.5, y = 200 + t * 0.3 }))
-			sends = sends + (rec.sent or 0)
-			g.diag(rec, nil, out)
-		end
-		assert(sends > 10 and sends < 240, "some steps send, some do not: " .. sends)
-		eq(#lines, 1, tostring(lines[2]))
-	end)
-
-	test("ground auto diag: at most DIAG_MAX lines, then one stop line and silence", function()
-		local g = freshGroundAuto()
-		local lines = {}
-		local out = function(l) lines[#lines + 1] = l end
-		local w = groundWindow(1000, 1000)
-		-- on and off the map in turn: every step is a change
-		for i = 1, 100 do
-			local prop = i % 2 == 0 and emptyProposal() or nil
-			g.diag(g.step(ctx({ w }, { proposal = prop })), nil, out)
-		end
-		eq(#lines, g.DIAG_MAX + 1)
-		eq(lines[#lines], g.DIAG_PREFIX .. "stopped after " .. g.DIAG_MAX .. " lines")
-		assert(lines[g.DIAG_MAX]:find("#" .. g.DIAG_MAX .. " ", 1, true), lines[g.DIAG_MAX])
-		eq(g.diag({ auto = 0, reason = "something new" }, "x", out), nil, "stopped")
-		eq(#lines, g.DIAG_MAX + 1)
-		g.resetDiag()
-		g.diag({ auto = 0 }, nil, out)
-		eq(#lines, g.DIAG_MAX + 2, "a reset starts again")
-		-- no out, no rec: nothing, no error
-		eq(g.diag(nil, nil, out), nil); eq(g.diag({}, nil, nil), nil)
-		-- an out that throws does not throw out
-		g.resetDiag()
-		eq(type(g.diag({ auto = 1 }, nil, function() error("no print") end)), "string")
-	end)
-
-	test("ground auto diag: the lines tell (a) changeParam failing, (b) not kept, (c) not Auto, (d) restricted calls", function()
-		local g = freshGroundAuto()
-		local lines = {}
-		local out = function(l) lines[#lines + 1] = l end
-		-- (a) changeParam throws "API is currently restricted"
-		local wa = groundWindow(1000, 1000)
-		wa.changeParam = function() error("API is currently restricted") end
-		local l = g.diag(g.step(ctx({ wa })), nil, out)
-		assert(l:find("reason=changeParam failed: ", 1, true), l)
-		assert(l:find("restricted=rtr_ground_along.changeParam,rtr_ground_across.changeParam ", 1, true), l)
-		assert(l:find("along: kind=callFailed ", 1, true) and l:find("callErr=", 1, true), l)
-		assert(l:find("send=y ret=- curIsTarget=n backIsTarget=n ", 1, true) and l:find("back=1000 ", 1, true), l)
-		-- (b) the menu does not keep it, as the engine would show it:
-		-- changeParam writes the field getParamByKey reads, so the read-back
-		-- right after equals the target; the value is gone by the next step
-		-- (cur back at 1000, resends counting), then given up
-		g.reset(); g.resetDiag(); lines = {}
-		local wb = groundWindow(1000, 1000)
-		for _ = 1, 6 do
-			g.diag(g.step(ctx({ wb })), nil, out)
-			wb.defs.rtr_ground_along.value, wb.defs.rtr_ground_across.value = 1000, 1000
-		end
-		assert(lines[1]:find("along: kind=tracking ", 1, true), lines[1])
-		assert(lines[1]:find("along: send=y ret=nil curIsTarget=n backIsTarget=y resends=0 ", 1, true), lines[1])
-		assert(lines[2]:find("along: kind=missed ", 1, true), lines[2])
-		assert(lines[2]:find("along: send=y ret=nil curIsTarget=n backIsTarget=y resends=1 value=1000 cp=- cur=1000 ", 1, true), lines[2])
-		assert(lines[#lines]:find("reason=not kept: ", 1, true) and lines[#lines]:find("along: kind=gaveUp ", 1, true), lines[#lines])
-		eq(#lines, 3, "tracking, missed, given up")
-		-- changeParam returning early (no params, index past the end): the
-		-- read-back right after is still 1000
-		g.reset(); g.resetDiag(); lines = {}
-		local wb2 = groundWindow(1000, 1000, { keep = false })
-		g.diag(g.step(ctx({ wb2 })), nil, out)
-		assert(lines[1]:find("along: kind=backOff ", 1, true) and lines[1]:find("send=y ret=nil curIsTarget=n backIsTarget=n ", 1, true), lines[1])
-		-- (c) not Auto: the value the menu gives, and the option list
-		g.reset(); g.resetDiag(); lines = {}
-		local wc = groundWindow(41, 41)
-		local get = wc.getParamByKey
-		wc.getParamByKey = function(k)
-			local i = get(k)
-			if i then i.param = { key = k, numbers = { -20, 0, 20, 1000 }, uiType = "SLIDER" } end
-			return i
-		end
-		wc.getCurrentParams = function() return { rtr_ground_along = 1000, rtr_ground_across = 1000 } end
-		l = g.diag(g.step(ctx({ wc })), nil, out)
-		assert(l:find("auto=0 reason=not auto ", 1, true), l)
-		assert(l:find("along: kind=hand win=1 of=1 findErr=- descErr=- idx=7 isAuto=n n=4 last=1000 ui=SLIDER cpAuto=y ", 1, true), l)
-		assert(l:find("value=41 cp=1000 ", 1, true), l)
-		-- (c) no window has the key, one threw
-		g.resetDiag()
-		l = g.diag(g.step(ctx({ { getParamByKey = function() error("API is currently restricted") end } })), nil, out)
-		assert(l:find("along: kind=none win=- of=1 findErr=", 1, true), l)
-		assert(l:find("restricted=rtr_ground_along.getParamByKey,", 1, true), l)
-		-- (d) the height and the save data write refused
-		g.resetDiag()
-		local wd = groundWindow(1000, 1000)
-		l = g.diag(g.step(ctx({ wd }, { heightAt = function() error("API is currently restricted") end })), nil, out)
-		assert(l:find("restricted=terrain height ", 1, true), l)
-		local st = memStore(nil); st.setFails = true
-		local rec = g.step(ctx({ wd }))
-		local ok, err = g.record(rec, st, nil)
-		eq(ok, false); assert(err:find("restricted"), err)
-		l = g.diag(rec, err, out)
-		assert(l:find("write=failed: ", 1, true) and l:find("restricted=setGuiSaveData ", 1, true), l)
-		-- the read-back after the send failing is named too
-		g.reset(); g.resetDiag()
-		local we = groundWindow(1000, 1000)
-		local n = 0
-		local get2 = we.getParamByKey
-		we.getParamByKey = function(k)
-			n = n + 1
-			if n > 2 then error("API is currently restricted") end
-			return get2(k)
-		end
-		l = g.diag(g.step(ctx({ we })), nil, out)
-		assert(l:find("rtr_ground_along.getParamByKey(after send)", 1, true), l)
-		-- the callout suppress failing (set by the GUI side)
-		g.resetDiag()
-		l = g.diag({ auto = 2, calloutErr = "API is currently restricted" }, nil, out)
-		assert(l:find("restricted= ", 1, true), l)
-		-- the suppress runs on a sending step only: shown, not compared
-		assert(l:find("values sent=- calloutErr=API is currently restricted ", 1, true), l)
-		eq(g.diag({ auto = 2 }, nil, out), nil)
-	end)
-
-	test("ground auto diag: notes from the GUI side share the cap; the timer's note has its own last line", function()
-		local g = freshGroundAuto()
-		local lines = {}
-		local out = function(l) lines[#lines + 1] = l end
-		eq(g.diagNote("step skipped: action=n grade=y", out), g.DIAG_PREFIX .. "#1 note step skipped: action=n grade=y")
-		eq(g.diagNote("step skipped: action=n grade=y", out), nil, "the same again: no line")
-		-- the timer set again and again between steps: one line, and the
-		-- step's line is not printed again either
-		g.diagNote("timer set: windows=2", out, "timer")
-		g.diag({ auto = 2, sent = 0 }, nil, out)
-		for _ = 1, 10 do
-			g.diagNote("timer set: windows=2", out, "timer")
-			g.diag({ auto = 2, sent = 0 }, nil, out)
-		end
-		eq(#lines, 3)
-		eq(g.diagNote("timer set: windows=1", out, "timer"), g.DIAG_PREFIX .. "#4 note timer set: windows=1")
-		eq(g.diagNote(nil, nil), nil)
-		-- the cap counts the notes too
-		for i = 1, 100 do g.diagNote("n" .. i, out) end
-		eq(#lines, g.DIAG_MAX + 1)
-		eq(lines[#lines], g.DIAG_PREFIX .. "stopped after " .. g.DIAG_MAX .. " lines")
-	end)
-
-	test("ground auto diag: once stopped, the step skips the read-only describe", function()
-		local g = freshGroundAuto()
-		local w = groundWindow(1000, 1000)
-		local cpCalls = 0
-		w.getCurrentParams = function() cpCalls = cpCalls + 1; return {} end
-		g.step(ctx({ w }))
-		eq(cpCalls, 2)
-		g.diagState.stopped = true
-		local rec = g.step(ctx({ w }))
-		eq(cpCalls, 2, "no getCurrentParams once stopped")
-		eq(rec.sent, 0); eq(rec.auto, 2)
-		g.resetDiag()
-	end)
-
-	test("ground auto diag: the step sends the same values, as many times, with or without the lines", function()
-		local function run(withDiag)
-			local g = freshGroundAuto()
-			local w = groundWindow(1000, 1000, { keep = false })
-			local reasons = {}
-			for i = 1, 8 do
-				local r = g.step(ctx({ w }, { heightAt = plane(0.01 * i, 0.002 * i) }))
-				if withDiag then g.diag(r, nil, function() end) end
-				reasons[#reasons + 1] = tostring(r.reason) .. "/" .. tostring(r.sent)
-			end
-			return w.calls, reasons
-		end
-		local c1, r1 = run(false)
-		local c2, r2 = run(true)
-		deepEq(c1, c2, "calls"); deepEq(r1, r2, "reasons")
-	end)
-
-	-- rtr_grade.script.lua in an env with a menu and terrain; the action the
-	-- test hands in is the one getActionParams gives. The mouse API throws
-	-- and counts: Auto must not read the cursor (the user, 2026-12-11: the
-	-- cursor is not where the ramp snaps, and the step timer's worker may
-	-- not call it).
-	local function groundHook(h, opts)
-		opts = opts or {}
-		local holder, logs, saved = {}, {}, {}
-		local mouseCalls = { n = 0 }
-		local cru = { getActionParams = function() return { constructionActionParams = holder.action } end }
-		local api = fakeApi(h)
-		local function mouse() mouseCalls.n = mouseCalls.n + 1; error("API is currently restricted") end
-		api.gui = {
-			game = { getGuiSaveData = function(k) return saved[k] end, setGuiSaveData = function(k, t) saved[k] = t end },
-			mouse = { hasTerrainPosition = mouse, getTerrainPosition = mouse },
-		}
-		local env
-		env = setmetatable({
-			ug_require = function(name)
-				if name == REACT_NAME then return env.fakeReact end
-				return cru
-			end,
-			fakeReact = newFakeReact(),
-			require = function(name)
-				if name == "road_tunnel_ramp::/gui/rtr_proposal.script.lua" then
-					local c = assert(loadfile(PROPOSAL_FILE)); setfenv(c, env); return c()
-				end
-				if name == "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua" then
-					local c = assert(loadfile(root .. "/content/road_tunnel_ramp/menu_memory.lua")); setfenv(c, env); return c()
-				end
-				if name == GROUND_AUTO_NAME then
-					if not rawget(env, "groundAutoLoaded") then rawset(env, "groundAutoLoaded", freshGroundAuto(env)) end
-					return rawget(env, "groundAutoLoaded")
-				end
-				assert(name == "road_tunnel_ramp::/road_tunnel_ramp/grade.lua", "unexpected require " .. name)
-				return grade
-			end,
-			debugPrint = function(m) logs[#logs + 1] = m end,
-			_ = function(k) return k end,
-			api = api,
-		}, { __index = function(_, k) if k ~= "data" then return _G[k] end end, __newindex = function(t, k, v)
-			if k ~= "data" then error("global assignment: " .. tostring(k), 2) end
-			rawset(t, k, v)
-		end })
-		rawset(env, "_G", env)
-		local chunk = assert(loadfile(root .. "/content/gui/rtr_grade.script.lua"))
-		setfenv(chunk, env)
-		chunk()
-		env.data().prepare({})
-		local side = groundWindow(opts.along or ga.AUTO, opts.across or ga.AUTO)
-		local sideWrap = { getApi = function() return side end }
-		local bottom = fakeWindow({ constructOpt56 = { index = 1, numbers = LENGTHS, value = 60 } })
-		local bottomRef = { get = function() return { getApi = function() return bottom end } end }
-		local hk = { env = env, side = side, logs = logs, saved = saved, mouseCalls = mouseCalls, originalCalls = {} }
-		function hk.run(con, original)
-			if original == nil then
-				original = function(...)
-					hk.originalCalls[#hk.originalCalls + 1] = { n = select("#", ...), ... }
-					return { "base line" }
-				end
-			end
-			-- 40459+: the script port is there (the Fn's lines are added
-			-- to the script's)
-			holder.action = { getProposalStringsFn = original or nil, getProposalStringsScript = VANILLA,
-				-- a builder rotation that disagrees with the proposal: the
-				-- measurement must follow the proposal's transf, not this
-				constructionBuilder = { constructions = { con }, params = { constructOpt56 = 60, constructOpt78 = 16 },
-					rotation = 2.5 } }
-			cru.getActionParams("def", {}, "repo", false, sideWrap, nil, nil, bottomRef, false)
-			return holder.action
-		end
-		-- the engine asks the action for the lines of a proposal at (x, y, angle)
-		function hk.show(x, y, angle)
-			local p = type(x) == "table" and x or fakeProposal(x, y, angle)
-			return holder.action.getProposalStringsFn(p, { data = 1 }, { input = 1 }, { "script line" }, { override = false })
-		end
-		-- one timer tick (the step timer's worker), then the main thread's joins
-		function hk.tick(i)
-			env.fakeReact.timers[i or 1].fn()
-			return env.fakeReact.drain()
-		end
-		function hk.ga() return rawget(env, "groundAutoLoaded") end
-		return hk
-	end
-	-- the log lines that are neither the diagnostic lines nor the one
-	-- first-measurement line (each tested on its own)
-	local function plainLogs(logs)
-		local out = {}
-		for _, m in ipairs(nonDiag(logs)) do
-			if not m:find("ground auto: first measurement from the proposal", 1, true) then out[#out + 1] = m end
-		end
-		return out
-	end
-
-	test("ground auto: the GUI hook measures the proposal it is shown and writes the menu from a main-thread join", function()
-		local hk = groundHook(plane(0.05, -0.03))
-		hk.run("road_tunnel_ramp/ramp.con")
-		local react = hk.env.fakeReact
-		eq(#react.timers, 1, "one timer a render")
-		eq(react.timers[1].interval, 0.25)
-		-- no proposal shown yet: nothing to send, said so
-		eq(hk.tick(), 1)
-		eq(hk.saved[groundAuto.SAVE_KEY].reason, "no measurement: none yet")
-		eq(#hk.side.calls, 0)
-		-- the engine asks for the proposal's lines: the original's lines come
-		-- back as they are (nothing of ours is added), with every argument
-		local lines = hk.show(100, 200, 0.5)
-		deepEq(lines, { "base line" }, "the original Fn's lines only")
-		eq(#hk.originalCalls, 1)
-		eq(hk.originalCalls[1].n, 5, "all five arguments passed on (40459+)")
-		eq(hk.originalCalls[1][4][1], "script line", "strings passed on")
-		eq(hk.originalCalls[1][5].override, false, "params passed on")
-		-- the timer only queues: the menu is written in the join, and two
-		-- ticks before the join runs queue one join
-		react.timers[1].fn(); react.timers[1].fn()
-		eq(#react.joins, 1, "one join queued at a time")
-		eq(react.joins[1].scope, "rtr ground auto")
-		eq(#hk.side.calls, 0, "nothing written on the timer's worker")
-		react.drain()
-		local wantAlong, wantAcross = planeSlopes(0.05, -0.03, 0.5)
-		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong))
-		eq(hk.side.defs.rtr_ground_across.value, groundAuto.encode(wantAcross))
-		local rec = hk.saved[groundAuto.SAVE_KEY]
-		eq(rec.sends, 2); eq(rec.x, 100); eq(rec.y, 200); near(rec.angle, 0.5, 1e-9)
-		eq(rec.src, "proposal"); eq(rec.measures, 1)
-		-- the send's info callout is suppressed (changeParam opens it for these sliders)
-		local fired = react.fired
-		eq(#fired, 1); eq(fired[1].name, "constructionSetSuppressCallout"); eq(fired[1].value, true)
-		-- the same proposal again: nothing sent, nothing fired
-		hk.show(100, 200, 0.5)
-		hk.tick()
-		eq(#hk.side.calls, 2, "no resend of the same value")
-		eq(#fired, 1, "no send, no event")
-		-- the ramp snapped elsewhere and turned: the new transf is measured
-		hk.show(-300, 50, -1.2)
-		hk.tick()
-		wantAlong, wantAcross = planeSlopes(0.05, -0.03, -1.2)
-		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong), "follows the transf")
-		eq(hk.side.defs.rtr_ground_across.value, groundAuto.encode(wantAcross))
-		eq(hk.saved[groundAuto.SAVE_KEY].x, -300)
-		-- nothing to place (off the map): said, the menu keeps the last value
-		hk.show({ toAdd_native = { size = function() return 0 end, at = function() error("empty") end } })
-		hk.tick()
-		eq(hk.saved[groundAuto.SAVE_KEY].reason, "no measurement: no proposal")
-		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong))
-		-- the read port's numbers
-		local g = hk.ga()
-		eq(hk.saved[groundAuto.SAVE_KEY].measures, 4, "one measurement a proposal shown")
-		eq(hk.saved[groundAuto.SAVE_KEY].src, "proposal")
-		-- the median approach too: a new ramp action drops the last
-		-- action's measurement (nothing sent until its own proposal)
-		hk.run("road_tunnel_ramp/median.con")
-		eq(#react.timers, 2)
-		eq(g.observed(), nil, "the ramp's measurement dropped for the median")
-		-- the same kind rendered anew (changeParam re-renders the action,
-		-- the step's own send among them): the measurement stays
-		hk.show(100, 200, 0.5)
-		hk.run("road_tunnel_ramp/median.con")
-		assert(g.observed() ~= nil, "kept over a re-render of the same kind")
-		hk.tick(3)
-		eq(hk.saved[groundAuto.SAVE_KEY].reason, nil, "no 'none yet' after a re-render")
-		-- another tool: no timer, the ramp's measurement dropped, and a
-		-- running timer no longer writes
-		hk.show(100, 200, 0.5)
-		hk.side.defs.rtr_ground_along.value = 1000
-		hk.run("station/rail/modular.con")
-		eq(#react.timers, 3, "no timer for other constructions")
-		eq(g.observed(), nil, "the observation cleared")
-		local calls = #hk.side.calls
-		hk.tick(1); hk.tick(2); hk.tick(3)
-		eq(#hk.side.calls, calls, "nothing written after the tool changed")
-		eq(hk.mouseCalls.n, 0, "the mouse is never read")
-		local other = plainLogs(hk.logs)
-		eq(#other, 0, tostring(other[1]))
-		local firsts = 0
-		for _, m in ipairs(hk.logs) do
-			if m:find("ground auto: first measurement from the proposal: along=", 1, true) then firsts = firsts + 1 end
-		end
-		eq(firsts, 1, "the first measurement logged once")
-		assert(#hk.logs > 0 and #hk.logs < 30, "the diagnostic lines: some, on a change only")
-	end)
-
-	test("ground auto: the wrapped Fn with no original returns no lines and still measures", function()
-		local hk = groundHook(plane(0.02, 0.01))
-		hk.run("road_tunnel_ramp/ramp.con", false)
-		local lines = hk.show(10, 20, 0)
-		eq(type(lines), "table"); eq(#lines, 0, "no lines")
-		hk.tick()
-		eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(planeSlopes(0.02, 0.01, 0)))
-		eq(#plainLogs(hk.logs), 0)
-	end)
-
-	test("ground auto: a transf that is missing or not a number sends nothing and is logged once per kind", function()
-		local hk = groundHook(plane(0.05, -0.03))
-		hk.run("road_tunnel_ramp/ramp.con")
-		local noTransf = { toAdd_native = { size = function() return 1 end, at = function() return {} end } }
-		local nan = fakeProposal(1, 2, 0)
-		nan.toAdd_native.at(nil, 1).transf[13] = 0 / 0
-		for _ = 1, 3 do
-			hk.show(noTransf); hk.tick()
-			eq(hk.saved[groundAuto.SAVE_KEY].reason, "no measurement: notransf")
-			hk.show(nan); hk.tick()
-			eq(hk.saved[groundAuto.SAVE_KEY].reason, "no measurement: badtransf: 13")
-		end
-		eq(#hk.side.calls, 0, "nothing sent")
-		eq(hk.side.defs.rtr_ground_along.value, groundAuto.AUTO, "unmeasured Auto stays level")
-		local other = plainLogs(hk.logs)
-		eq(#other, 2, "one line a kind")
-		assert(other[1]:find("ground auto: no measurement from the proposal: notransf", 1, true), other[1])
-		assert(other[2]:find("ground auto: no measurement from the proposal: badtransf: 13", 1, true), other[2])
-	end)
-
-	-- The sliders' initial Auto (the user, 2026-12-11: 「はい」 to Auto as the
-	-- initial setting): a fresh menu measures the first proposal and writes
-	-- it; picking 0% by hand stops the sends. Both constructions.
-	test("ground auto: from the initial Auto the first proposal is measured and sent; a hand-picked 0% stops it", function()
-		for _, con in ipairs({ "road_tunnel_ramp/ramp.con", "road_tunnel_ramp/median.con" }) do
-			local initial = {}
-			for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
-				if con:find(file:gsub("%.lua$", ""), 1, true) then
-					local spec = loadData("/content/road_tunnel_ramp/" .. file)
-					for _, prm in ipairs(spec.params) do initial[prm.key] = prm.numbers[prm.defaultIndex] end
-				end
-			end
-			eq(initial.rtr_ground_along, groundAuto.AUTO, con .. " along initially Auto")
-			eq(initial.rtr_ground_across, groundAuto.AUTO, con .. " across initially Auto")
-			local hk = groundHook(plane(0.05, -0.03), { along = initial.rtr_ground_along, across = initial.rtr_ground_across })
-			hk.run(con)
-			hk.show(100, 200, 0.5)
-			hk.tick()
-			local wantAlong, wantAcross = planeSlopes(0.05, -0.03, 0.5)
-			eq(hk.side.defs.rtr_ground_along.value, groundAuto.encode(wantAlong), con .. " along measured")
-			eq(hk.side.defs.rtr_ground_across.value, groundAuto.encode(wantAcross), con .. " across measured")
-			eq(hk.saved[groundAuto.SAVE_KEY].auto, 2)
-			-- the player picks 0% on both: nothing more is sent
-			hk.side.defs.rtr_ground_along.value, hk.side.defs.rtr_ground_across.value = 0, 0
-			local calls = #hk.side.calls
-			hk.show(-50, 80, 1.0)
-			hk.tick(); hk.tick()
-			eq(#hk.side.calls, calls, con .. ": nothing sent on 0%")
-			eq(hk.side.defs.rtr_ground_along.value, 0); eq(hk.side.defs.rtr_ground_across.value, 0)
-			eq(hk.saved[groundAuto.SAVE_KEY].reason, "not auto", con .. " reason")
-			eq(hk.saved[groundAuto.SAVE_KEY].auto, 0)
-			eq(#plainLogs(hk.logs), 0, tostring(plainLogs(hk.logs)[1]))
-		end
-	end)
-
-	test("ground auto diag: the GUI side says the timer was set and why a timer's step did not run", function()
-		local hk = groundHook(plane(0.05, -0.03))
-		hk.run("road_tunnel_ramp/ramp.con")
-		assert(hk.logs[1]:find("note timer set: windows=", 1, true), tostring(hk.logs[1]))
-		-- another tool: the ramp's timer fires with no action
-		hk.run("street/other.con")
-		hk.tick()
-		local last = hk.logs[#hk.logs]
-		assert(last:find("note step skipped: no ramp action", 1, true), last)
-		local n = #hk.logs
-		hk.tick()
-		eq(#hk.logs, n, "the same skip again: no line")
-	end)
-
-	test("ground auto: the initial Auto builds level ground until measured, and the ground line shows the Auto tail", function()
-		local function initialOf(file)
-			local p = {}
-			for _, prm in ipairs(loadData("/content/road_tunnel_ramp/" .. file).params) do p[prm.key] = prm.numbers[prm.defaultIndex] end
-			return p
-		end
-		local rp, mp = initialOf("ramp.con.lua"), initialOf("median.con.lua")
-		eq(groundAuto.anyAuto(rp), true, "ramp: on Auto"); eq(groundAuto.anyAuto(mp), true, "median: on Auto")
-		-- the initial menu (unmeasured Auto) builds what explicit 0% builds
-		local ok, why = sameValue(script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = rp.rtr_ground_along, rtr_ground_across = rp.rtr_ground_across })),
-			script.updateFn(defaultCap(), defaultParams({ rtr_ground_along = 0, rtr_ground_across = 0 })), "ramp")
-		assert(ok, why)
-		ok, why = sameValue(median.updateFn(medianCap, { rtr_ground_along = mp.rtr_ground_along, rtr_ground_across = mp.rtr_ground_across }),
-			median.updateFn(medianCap, { rtr_ground_along = 0, rtr_ground_across = 0 }), "median")
-		assert(ok, why)
-		-- the ground line on the initial menu carries the Auto tail
-		local m = loadProposal()
-		local base = { constructOpt56 = 40, constructOpt78 = 16, rtr_curvature = 3,
-			rtr_ground_along = rp.rtr_ground_along, rtr_ground_across = rp.rtr_ground_across }
-		local out = m.getProposalStrings(rampProposal(nil, base), {})
-		eq(out[3], "地面の勾配: 縦断 0.0%、横断 0.0% (Auto: along 0.0%, across 0.0%)", "initial: Auto tail")
-	end)
-
-	-- The build menu's memory with the initial Auto: one who keeps Auto gets
-	-- Auto back (not a slope measured somewhere else), a picked 0% stays 0%
-	-- and a hand-picked slope stays as picked.
-	test("ground auto: the menu memory keeps the initial Auto, 0% and a hand-picked slope apart", function()
-		local v = memory.plainValues({ rtr_ground_along = 0, rtr_ground_across = 0 })
-		eq(v.rtr_ground_along, 0, "0% kept"); eq(v.rtr_ground_across, 0)
-		v = memory.plainValues({ rtr_ground_along = 1000, rtr_ground_across = 0 })
-		eq(v.rtr_ground_along, 1000, "Auto kept as Auto"); eq(v.rtr_ground_across, 0, "the other stays 0%")
-		v = memory.plainValues({ rtr_ground_along = 1004.2, rtr_ground_across = 7 })
-		eq(v.rtr_ground_along, 1000, "measured Auto kept as plain Auto"); eq(v.rtr_ground_across, 7, "hand-picked")
-		-- put back onto the real slider: each lands on its own option
-		for _, file in ipairs({ "ramp.con.lua", "median.con.lua" }) do
-			for _, prm in ipairs(loadData("/content/road_tunnel_ramp/" .. file).params) do
-				if memory.GROUND_KEYS[prm.key] then
-					eq(memory.snap(prm.numbers, 0), 0, file .. " " .. prm.key .. " 0% back to 0%")
-					eq(memory.snap(prm.numbers, prm.numbers[prm.defaultIndex]), groundAuto.AUTO, file .. " initial back to Auto")
-					eq(memory.snap(prm.numbers, 1000), groundAuto.AUTO, file .. " Auto back to Auto")
-					eq(memory.snap(prm.numbers, 7), 7, file .. " 7% back to 7%")
-				end
-			end
-		end
-	end)
-
-	test("ground auto: a failing react, join or height is reported once and does not break getActionParams", function()
-		local hk = groundHook(function() error("terrain") end)
-		rawset(hk.env, "fakeReact", { onStepTimer = function() error("not in a recipe") end })
-		hk.run("road_tunnel_ramp/ramp.con")
-		hk.run("road_tunnel_ramp/ramp.con")
-		local n = 0
-		for _, m in ipairs(hk.logs) do if m:find("ground auto", 1, true) then n = n + 1 end end
-		eq(n, 1, "one line")
-		-- no enqueueJoin (an older react): one line, nothing raised, tried on
-		local hj = groundHook(plane(0.05, -0.03))
-		hj.env.fakeReact.enqueueJoin = nil
-		hj.run("road_tunnel_ramp/ramp.con")
-		hj.show(100, 200, 0)
-		for _ = 1, 3 do hj.env.fakeReact.timers[1].fn() end
-		local other = plainLogs(hj.logs)
-		eq(#other, 1, tostring(other[2]))
-		assert(other[1]:find("ground auto: enqueueJoin failed: ", 1, true), other[1])
-		eq(#hj.side.calls, 0)
-		-- a height that throws: a reason in the record and one log line
-		local hk2 = groundHook(function() error("terrain") end)
-		hk2.run("road_tunnel_ramp/ramp.con")
-		for _ = 1, 3 do hk2.show(1, 2, 0); hk2.tick() end
-		local reason = hk2.saved[groundAuto.SAVE_KEY].reason
-		assert(reason:find("^no measurement: height failed: "), reason)
-		other = plainLogs(hk2.logs)
-		eq(#other, 1, tostring(other[2]))
-		assert(other[1]:find("ground auto: no measurement from the proposal: height failed: ", 1, true), other[1])
-		-- and in the diagnostic lines: the timer set, then the step's
-		local diags = {}
-		for _, m in ipairs(hk2.logs) do if m:find(groundAuto.DIAG_PREFIX, 1, true) then diags[#diags + 1] = m end end
-		eq(#diags, 2)
-		assert(diags[1]:find("note timer set: windows=", 1, true), diags[1])
-		assert(diags[2]:find("reason=no measurement: height failed: ", 1, true), diags[2])
-		-- a step that throws on the main thread: one line, the next join runs
-		local hs = groundHook(plane(0.05, -0.03))
-		hs.run("road_tunnel_ramp/ramp.con")
-		hs.show(1, 2, 0)
-		local g = hs.ga()
-		local step = g.step
-		g.step = function() error("boom") end
-		hs.tick(); hs.tick()
-		other = plainLogs(hs.logs)
-		eq(#other, 1, tostring(other[2]))
-		assert(other[1]:find("ground auto: step failed: ", 1, true), other[1])
-		g.step = step
-		eq(hs.tick(), 1, "queued again after a failed step")
-		eq(#hs.side.calls, 2, "and it sends")
-		-- a join react drops without running it (a batch cut by another
-		-- join's error): queued again after 8 ticks, said once, sends again
-		local hd = groundHook(plane(0.05, -0.03))
-		hd.run("road_tunnel_ramp/ramp.con")
-		hd.show(1, 2, 0)
-		local rd = hd.env.fakeReact
-		rd.timers[1].fn()
-		eq(#rd.joins, 1)
-		rd.joins = {}  -- dropped
-		for _ = 1, 8 do rd.timers[1].fn() end
-		eq(#rd.joins, 0, "still waiting within 8 ticks")
-		rd.timers[1].fn()
-		eq(#rd.joins, 1, "queued again after the 9th tick")
-		rd.drain()
-		eq(#hd.side.calls, 2, "and it sends")
-		for _ = 1, 20 do rd.joins = {}; for _ = 1, 9 do rd.timers[1].fn() end end
-		other = plainLogs(hd.logs)
-		eq(#other, 1, tostring(other[2]))
-		eq(other[1], "[road_tunnel_ramp] ground auto: a queued step did not run, queued again")
-	end)
-
-	test("ground auto: the guiUpdate script mirrors the ground record next to the menu memory", function()
-		local saved = { [groundAuto.SAVE_KEY] = { reason = "not auto", auto = 0, steps = 4 } }
-		local mods = {}
-		local printed = {}
-		local env
-		env = setmetatable({
-			require = function(name)
-				if not mods[name] then
-					local file = name == GROUND_AUTO_NAME and "/content/road_tunnel_ramp/ground_auto.lua"
-						or name == "road_tunnel_ramp::/road_tunnel_ramp/menu_memory.lua" and "/content/road_tunnel_ramp/menu_memory.lua"
-						or name == "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua" and "/content/road_tunnel_ramp/settings_panel.lua"
-					if file then
-						local c = assert(loadfile(root .. file))
-						setfenv(c, env)
-						mods[name] = c()
-					else
-						-- the settings panel's geometry: the harness's own
-						mods[name] = require(name)
-					end
-				end
-				return mods[name]
-			end,
-			print = function(m) printed[#printed + 1] = m end,
-			api = { gui = { game = { getGuiSaveData = function(k) return saved[k] end } } },
-		}, { __index = _G })
-		local c = assert(loadfile(root .. "/content/rtr_menu_memory.script.lua"))
-		setfenv(c, env); c()
-		local s = env.data()
-		for _ = 1, 30 do s.guiUpdate() end
-		local g = mods[GROUND_AUTO_NAME]
-		eq(g.mirror.reason, "not auto"); eq(g.mirror.steps, 4)
-		saved[groundAuto.SAVE_KEY].reason = "no terrain position"
-		for _ = 1, 30 do s.guiUpdate() end
-		eq(g.mirror.reason, "no terrain position")
-		eq(#printed, 0)
-	end)
-
-	test("settings panel: the guiUpdate script mirrors the panel's record next to the other two", function()
-		local panel = require "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua"
-		local saved = { [panel.SAVE_KEY] = { entity = 42, kind = "ramp", draft = { rtr_tunnel = 2 }, writes = 3,
-			last = { ok = false, reason = "collision", booked = 0, expected = 1200 } } }
-		local mods, printed = {}, {}
-		local env
-		env = setmetatable({
-			require = function(name)
-				if not mods[name] then
-					if name == "road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua" then
-						local c = assert(loadfile(root .. "/content/road_tunnel_ramp/settings_panel.lua"))
-						setfenv(c, env)
-						mods[name] = c()
-					else
-						mods[name] = require(name)
-					end
-				end
-				return mods[name]
-			end,
-			print = function(m) printed[#printed + 1] = m end,
-			api = { gui = { game = { getGuiSaveData = function(k) return saved[k] end } } },
-		}, { __index = _G })
-		local c = assert(loadfile(root .. "/content/rtr_menu_memory.script.lua"))
-		setfenv(c, env); c()
-		local s = env.data()
-		for _ = 1, 30 do s.guiUpdate() end
-		local m = mods["road_tunnel_ramp::/road_tunnel_ramp/settings_panel.lua"].mirror
-		eq(m.entity, 42); eq(m.kind, "ramp"); eq(m.draft.rtr_tunnel, 2); eq(m.writes, 3)
-		eq(m.last.ok, false); eq(m.last.reason, "collision"); eq(m.last.expected, 1200)
-		eq(#printed, 0)
-	end)
-
-	test("ground auto: the ground read port runs when the menu memory's cannot load", function()
-		local saved = { [groundAuto.SAVE_KEY] = { reason = "not auto" } }
-		local mods, printed = {}, {}
-		local env
-		env = setmetatable({
-			require = function(name)
-				if name ~= GROUND_AUTO_NAME then error("no such module " .. name) end
-				if not mods[name] then
-					local c = assert(loadfile(root .. "/content/road_tunnel_ramp/ground_auto.lua"))
-					setfenv(c, env)
-					mods[name] = c()
-				end
-				return mods[name]
-			end,
-			print = function(m) printed[#printed + 1] = m end,
-			api = { gui = { game = { getGuiSaveData = function(k) return saved[k] end } } },
-		}, { __index = _G })
-		local c = assert(loadfile(root .. "/content/rtr_menu_memory.script.lua"))
-		setfenv(c, env); c()
-		local s = env.data()
-		for _ = 1, 60 do s.guiUpdate() end
-		eq(mods[GROUND_AUTO_NAME].mirror.reason, "not auto")
-		eq(#printed, 2, "the menu memory's and the settings panel's failures, once each")
-		assert(printed[1]:find("menu memory: read port could not start", 1, true), printed[1])
-		assert(printed[2]:find("settings: read port could not start", 1, true), printed[2])
-	end)
-end
 
 ------------------------------------------------------------------------
 -- The panel under the cover (ramp_geometry PORTAL_PANEL, 2026-12-12; the
@@ -10690,16 +9001,15 @@ do
 		end
 	end)
 
-	test("portal panel: panelAcross is ceil(width / 4), more when the cross slope would dip the foot past maxDip; never 0", function()
-		eq(rampGeo.panelAcross(12, 0, 2), 3)
-		eq(rampGeo.panelAcross(12.0000000001, 0, 2), 3, "a hair over: no sliver")
-		eq(rampGeo.panelAcross(12.1, 0, 2), 4)
-		eq(rampGeo.panelAcross(0, 0, 2), 1, "empty: one piece")
-		eq(rampGeo.panelAcross(1, 0.5, 2), 1)
-		eq(rampGeo.panelAcross(40, 0.2, 1), 10, "40 * 0.2 / 1 = 8 under 10")
-		eq(rampGeo.panelAcross(40, -0.5, 1), 20, "20 by the dip, either sign")
-		eq(rampGeo.panelAcross(40, 0.5, 0), 10, "no room to dip: by width only")
-		eq(rampGeo.panelAcross(40, 0.5, -1), 10)
+	-- (1.5.0: the cover is level, so no cross slope dips the foot and the
+	-- count is by width alone)
+	test("portal panel: panelAcross is ceil(width / 4); never 0", function()
+		eq(rampGeo.panelAcross(12), 3)
+		eq(rampGeo.panelAcross(12.0000000001), 3, "a hair over: no sliver")
+		eq(rampGeo.panelAcross(12.1), 4)
+		eq(rampGeo.panelAcross(0), 1, "empty: one piece")
+		eq(rampGeo.panelAcross(1), 1)
+		eq(rampGeo.panelAcross(40), 10)
 	end)
 
 	test("portal panel: ramp and median, rock and concrete, cover 12 and 24: across wall face to wall face, behind the frame's front, the foot in the frame's top, the top in the cover, stacked like the walls, no collider", function()
@@ -10719,6 +9029,9 @@ do
 						local half = g.outer - g.wall.half + rampGeo.PANEL_EXTRA
 						local front = g.portalX - P.face + rampGeo.PANEL_SETBACK
 						local foot = math.min(g.roadZ(front), g.roadZ(g.portalX)) + P.top - rampGeo.PANEL_SINK
+						-- (1.5.0: the cover is level, its top at z 0.5 and its
+						-- underside at -0.3; the panel's top at z 0)
+						local function lidZ() return 0 end
 						-- group the stacks by piece
 						local pieces, n = {}, 0
 						for _, m in ipairs(ps) do
@@ -10730,7 +9043,7 @@ do
 							pieces[j][k] = m.transf
 							n = math.max(n, j)
 						end
-						eq(n, rampGeo.panelAcross(half * 2, g.gy, P.top - rampGeo.PANEL_SINK - P.under), tag0 .. ": pieces across")
+						eq(n, rampGeo.panelAcross(half * 2), tag0 .. ": pieces across")
 						local y = -half
 						for j = 1, n do
 							local st = pieces[j]
@@ -10764,13 +9077,14 @@ do
 							end
 							-- the top: on lidZ at both ends, so 0.3 into the cover (its
 							-- underside lidZ - 0.3, its top lidZ + 0.5), over the thickness too
-							near(t1[15] + hgt, g.lidZ(xc, ya), 1e-9, tag .. ": the top at its start")
-							near(t1[15] + hgt + rise, g.lidZ(xc, ya + len), 1e-9, tag .. ": the top at its end")
+							eq(rise, 0, tag .. ": level")
+							near(t1[15] + hgt, lidZ(xc, ya), 1e-9, tag .. ": the top at its start")
+							near(t1[15] + hgt + rise, lidZ(xc, ya + len), 1e-9, tag .. ": the top at its end")
 							for _, dx in ipairs({ -rampGeo.PANEL_THICK * 0.5, rampGeo.PANEL_THICK * 0.5 }) do
 								for _, yy in ipairs({ ya, ya + len }) do
-									local top = g.lidZ(xc, yy)
-									assert(top > g.lidZ(xc + dx, yy) - 0.3 + 0.05, tag .. ": the top in the cover's underside")
-									assert(top < g.lidZ(xc + dx, yy) + 0.5, tag .. ": the top under the cover's top")
+									local top = lidZ(xc, yy)
+									assert(top > lidZ(xc + dx, yy) - 0.3 + 0.05, tag .. ": the top in the cover's underside")
+									assert(top < lidZ(xc + dx, yy) + 0.5, tag .. ": the top under the cover's top")
 								end
 							end
 							assert(hgt > 0, tag .. ": a height")
@@ -11158,6 +9472,63 @@ assert(loadfile(root .. "/tests/target_tests.lua"))(test, eq, near, root, {
 assert(loadfile(root .. "/tests/settings_tests.lua"))(test, eq, near, root, {
 	rampGeo = rampGeo, medianGeo = medianGeo, medianCap = medianCap,
 	script = script, medianScript = median, defaultCap = defaultCap, defaultParams = defaultParams,
+})
+
+-- 1.5.0 dropped the ground slope params. A save made by 1.4.x may still
+-- remember them, values from a stated slope and the Auto's 1000-range
+-- included; the menus no longer declare them, so putting back must skip
+-- them without counting them as found or changed.
+test("menu memory 1.5.0: remembered rtr_ground_* values are skipped; the other keys still go back", function()
+	memory.reset()
+	local side, bottom = rampWindows("ramp")
+	local saved = { rtr_ground_along = 1000, rtr_ground_across = -8, rtr_street = 5, constructOpt78 = 20 }
+	local found, changed = memory.restore({ side, bottom }, saved)
+	eq(found, 2, "only the keys a window has")
+	eq(changed, 2)
+	eq(side.defs.rtr_street.value, 5); eq(bottom.defs.constructOpt78.value, 20)
+	for _, w in ipairs({ side, bottom }) do
+		eq(w.defs.rtr_ground_along, nil); eq(w.defs.rtr_ground_across, nil)
+	end
+	-- only ground keys saved: nothing found, so the restore waits and then
+	-- gives up as for any key the windows lack
+	memory.reset()
+	side, bottom = rampWindows("ramp")
+	local st = memStore({ token = "t-old", v = memory.VERSION, ramp = { rtr_ground_along = 1003, rtr_ground_across = 4 } })
+	eq(memory.onAction("ramp", { side, bottom }, st), "waiting")
+	eq(#side.calls + #bottom.calls, 0, "no changeParam for a ground key")
+	-- what is recorded afterwards no longer holds the ground keys
+	for _ = 1, memory.RESTORE_TRIES do memory.onAction("ramp", { side, bottom }, st) end
+	eq(st.data.ramp.rtr_ground_along, nil); eq(st.data.ramp.rtr_ground_across, nil)
+	memory.reset()
+end)
+
+-- The cursor's lines were the max grade, the floor, and under Auto the
+-- ground the Auto read. With the ground options gone a proposal carrying
+-- old ground params (a 1.4.x ramp re-placed) gets the two lines only, and
+-- none of them speaks of the ground.
+test("cursor lines 1.5.0: old ground params add no line; Auto still states its length", function()
+	local m = loadProposal()
+	for _, p in ipairs({
+		{ constructOpt56 = 3, constructOpt78 = 16, rtr_ramp_length = 60, rtr_ground_along = 10, rtr_ground_across = -5 },
+		{ constructOpt56 = 3, constructOpt78 = 16, rtr_ramp_length = 0, rtr_ground_along = 1000, rtr_ground_across = 1000 },
+	}) do
+		local out = m.getProposalStrings(rampProposal(nil, p), {})
+		eq(#out, 3, "base's line, the grade, the floor")
+		for _, l in ipairs(out) do
+			assert(not l:lower():find("ground", 1, true) and not l:find("地面", 1, true), l)
+		end
+		if p.rtr_ramp_length == 0 then assert(out[2]:find("m)", 1, true), "Auto states its length: " .. out[2]) end
+	end
+end)
+
+------------------------------------------------------------------------
+-- 1.5.0: the shape from the snap point's height alone, the ground cut or
+-- filled to it (tests/ground_removal_tests.lua)
+------------------------------------------------------------------------
+assert(loadfile(root .. "/tests/ground_removal_tests.lua"))(test, eq, near, root, {
+	rampGeo = rampGeo, medianGeo = medianGeo, medianCap = medianCap,
+	script = script, median = median, defaultCap = defaultCap,
+	sameValue = sameValue, copy = copy, with = with, SIDE_REFS = SIDE_REFS,
 })
 
 print(string.format("\n%d passed, %d failed", passes, failures))

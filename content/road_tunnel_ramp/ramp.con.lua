@@ -13,7 +13,7 @@ local geometry = require "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
 -- adjustments. Only the grade target and depth have construction keys
 -- (ramp_geometry.lua LENGTH_KEY); the step script walks their numbers one
 -- option at a time (why there). The scripts find every param by key, in
--- either window (menu_memory.lua, ground_auto.lua), and a save keeps values
+-- either window (menu_memory.lua), and a save keeps values
 -- by key, so the order is the menu's alone.
 local STEP_SCRIPT = "road_tunnel_ramp::/road_tunnel_ramp/param_step.script@stepNumbersFn"
 
@@ -26,16 +26,6 @@ local function metres(lo, hi, step)
 	for k = 0, math.floor((hi - lo) / step + 0.5) do
 		local n = lo + k * step
 		values[#values + 1] = n == math.floor(n) and string.format("%dm", n) or string.format("%.1fm", n)
-		numbers[#numbers + 1] = n
-	end
-	return values, numbers
-end
-
--- Ground grade options in whole percent, signed ("-3%", "0%", "+3%").
-local function percents(lo, hi)
-	local values, numbers = {}, {}
-	for n = lo, hi do
-		values[#values + 1] = n == 0 and "0%" or string.format("%+d%%", n)
 		numbers[#numbers + 1] = n
 	end
 	return values, numbers
@@ -70,19 +60,6 @@ local approachValues, approachNumbers = metres(geometry.APPROACH_MIN, geometry.A
 -- since 2026-11-26 before that). A ramp placed with a half (16.5m) keeps
 -- it: its params hold the number itself, which updateFn reads as it is.
 local depthValues, depthNumbers = metres(13, 25, 1)
-local gradeValues, gradeNumbers = percents(-20, 20)
--- Auto last (ground_auto.lua, why its number there). The GUI writes the
--- slope it measures where the ramp is placed into the param while Auto is
--- chosen; the slider still shows Auto, the nearest
--- option to AUTO + slope. When nothing is measured (or the menu does
--- not keep the value) Auto builds level ground.
--- Initial setting Auto (the user, 2026-12-11): the GUI measures where the
--- proposal places the ramp (its transf), so a ramp snapped to a street end
--- gets the slope of the ground it is built on, not of the ground under the
--- cursor.
-gradeValues[#gradeValues + 1] = _("rtr_ground_auto")
-gradeNumbers[#gradeNumbers + 1] = geometry.GROUND_AUTO
-local groundAutoIndex = #gradeNumbers
 local coverValues, coverNumbers = metres(geometry.LID_MIN, geometry.LID_MAX, 1)
 local runoutValues, runoutNumbers = metres(geometry.RUNOUT_MIN, geometry.RUNOUT_MAX, 10)
 return {
@@ -231,30 +208,6 @@ return {
 			defaultIndex = 1,
 			-- Changeable after placement in the settings panel, for the same
 			-- reason as rtr_street.
-		},
-		{
-			-- Slope of the ground the ramp is built on, so the walls, coping,
-			-- lid and the banks beside them follow it instead of staying level
-			-- with the road end (they floated on the downhill side). The
-			-- measured slope is shown under the build cursor. 1% steps keep
-			-- the plane within 0.5m of a 100m ramp's ends; +-20% covers the
-			-- hills a 13-25m deep ramp can still get under.
-			key = "rtr_ground_along",
-			name = _("rtr_ground_along_name"),
-			tooltip = _("rtr_ground_along_tooltip"),
-			uiType = "Slider",
-			values = gradeValues,
-			numbers = gradeNumbers,
-			defaultIndex = groundAutoIndex,
-		},
-		{
-			key = "rtr_ground_across",
-			name = _("rtr_ground_across_name"),
-			tooltip = _("rtr_ground_across_tooltip"),
-			uiType = "Slider",
-			values = gradeValues,
-			numbers = gradeNumbers,
-			defaultIndex = groundAutoIndex,
 		},
 		{
 			-- A chosen length is built as it is, with the standard shape,

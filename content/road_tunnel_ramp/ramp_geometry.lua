@@ -15,10 +15,10 @@
 -- loaded, so a changed copy may need a game restart to be picked up [guess].
 --
 -- M.spec(cap, p)  reads the full-width ramp's menu into a spec
--- M.layout(spec)  the dimensions (and the height functions) of the body
+-- M.layout(spec)  the dimensions (and the road's height) of the body
 -- M.build(spec)   the construction result, and the layout it used
 -- A spec: street = { ref, width, oneWay, descent }, count, L, D, curvature,
--- direction, side, approach, gx, gy, wall (one of M.WALLS), lidLength (the
+-- direction, side, approach, wall (one of M.WALLS), lidLength (the
 -- portal cover's whole length; nil counts as M.LID_DEFAULT), tunnelRef,
 -- tunnelHeight, tramLanes / tramPower (M.tramRef; nil lanes: no track),
 -- handOver (nil counts as true), approachDepotStyle (read
@@ -33,8 +33,6 @@ local M = {}
 
 -- The Auto lengths (tools/auto_length.py writes it from the measured table).
 local auto = require "road_tunnel_ramp::/road_tunnel_ramp/auto_length.lua"
--- The ground slope sliders' Auto (its value carries the measured slope).
-local groundAuto = require "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua"
 local tunnelType = require "road_tunnel_ramp::/road_tunnel_ramp/tunnel_type.lua"
 
 -- The retaining wall's cross-section, per side, measured from the street
@@ -235,14 +233,13 @@ M.APPROACH_MIN, M.APPROACH_MAX, M.APPROACH_DEFAULT = 6, 50, 20
 -- and keeps 30m. Not modifiable after placing, as the length is not.
 M.RUNOUT_KEY = "rtr_runout"
 M.RUNOUT_MIN, M.RUNOUT_MAX, M.RUNOUT_DEFAULT = 10, 100, 30
--- The ground over the tunnel's first HOLD_AHEAD past the portal is held
--- over the tunnel roof whatever the lid's length: 1.0.0's lid reached that
--- far, and on downhill ground too steep for the ramp (the portal at the
--- descent's foot) it was all that kept the stub, from the portal on, under
--- ground. With a shorter lid the lift is found over the same run and the
--- ground past the lid is filled to the lifted plane (holdFace in M.build):
--- without it the stub came out of the ground by 0.55m (16m deep, 4% down)
--- to 24m (20% down) [review 2026-11-26, offline layout].
+-- The ground over the tunnel past the lid is held over the tunnel roof up
+-- to HOLD_AHEAD past the portal (1.0.0's lid reached that far) or the
+-- runout's end, whichever is further (holdFace in M.build): on downhill
+-- ground the stub came out of the ground by 0.55m (16m deep, 4% down) to
+-- 24m (20% down) past a shorter lid [review 2026-11-26, offline layout].
+-- The shape no longer follows the ground (1.5.0), so the ground is filled
+-- up to it there instead, as the lid support does under the lid.
 M.HOLD_AHEAD = 30
 
 -- Tram track (rtr_tram, rtr_tram_wire; both constructions). The user:
@@ -370,9 +367,6 @@ M.autoLengthFor = auto.lengthFor
 -- longer ramp, so P (longer) reaches it, and Auto stays where it was.
 M.AUTO_GENTLE = -1
 
--- The ground slope sliders' Auto (ground_auto.lua, why its number there).
-M.GROUND_AUTO = groundAuto.AUTO
-
 local function lengthNumber(p)
 	if type(p) ~= "table" then return nil end
 	local v = p[M.OLD_KEYS[M.LENGTH_KEY]]
@@ -491,10 +485,7 @@ end
 -- [measured 2026-12-08 rtr131s, REPORT.md]. Leaving all three out up to
 -- x = 3 cleared it, and the same cut on an unchanged centre added none
 -- [measured, the same]. The coping and parapet stand on the wall, so they
--- go with it rather than float over the gap. The flat approach's walls
--- (x < 0, stated slope only) keep theirs: they stay beside the approach
--- street as laid (spec.approachAs), where they stood beside that node
--- before [guess: the e2e placed on level ground, without them].
+-- go with it rather than float over the gap.
 M.SEAM_X = 3
 -- Under this a piece cut at SEAM_X is left out with the rest: a segment
 -- ending just past it (portalX or lidA a hair over a multiple of the
@@ -571,16 +562,16 @@ function M.portalRing(tunnelRef)
 end
 
 -- The panel under the cover (portal_under_panel_): the lid's underside is
--- 10-11m over the road at the portal (cover, lift in M.layout) and the
+-- 10-11m over the road at the portal (cover in M.layout) and the
 -- frame's top lower, so the earth face behind the frame showed in a band
 -- between them (the user: 「トンネルの上部と断面、謎の地面が少し見えていて
 -- 見栄えが悪いです。ここに天板と同素材のコンクリートで覆う」). A wall-model
 -- panel stands on the frame's top, from wall face to wall face, up into
 -- the cover. Per tunnel type: face, how far the frame's front at its top
 -- stands before portalX; top, its top over the road; under, the lowest z
--- at which the frame is still solid at the panel's front, all across (the
--- panel's foot dips below the top on a cross slope and must stay in the
--- frame).
+-- at which the frame is still solid at the panel's front, all across
+-- (kept from when the panel's foot dipped below the top on a stated cross
+-- slope, 1.0.0-1.4.1; the level panel no longer reads it).
 -- tunnel_a_car [source: build 40460, tunnel.zip tunnel/a_car/msh
 -- tunnel_a_car_startportal_{rgt,rep}.001_lod0.msh: the front at x -2.15 ..
 -- -2.226, top 9.596; rep (over the road) solid at the front from 7.02 (the
@@ -598,7 +589,7 @@ M.PORTAL_PANEL = {
 -- The panel's front stands SETBACK behind the frame's front (so it never
 -- shows before it, the wall caps' 0-3cm cut included), THICK deep; its
 -- foot SINK into the frame's top (as PORTAL_CAP_SINK), its ends EXTRA into
--- the walls beside it, its top up to lidZ (0.3m into the 0.8m cover).
+-- the walls beside it, its top up to the level top (0.3m into the 0.8m cover).
 M.PANEL_SETBACK, M.PANEL_THICK, M.PANEL_SINK, M.PANEL_EXTRA = 0.2, 0.3, 0.3, 0.1
 
 function M.portalPanel(tunnelRef)
@@ -609,14 +600,9 @@ end
 
 -- The panel's pieces across a span of width: at most 4m long, as the walls'
 -- segments (wallSegLen) and the cover's pieces (COVER_PIECE), so its
--- concrete shows at their scale, and short enough that the foot's
--- dip on the cross slope, |gy| per metre along a piece, stays within
--- maxDip. (A safeguard: the menu's cross slopes, 20% at most, dip a 4m
--- piece 0.8m, under either frame's maxDip of 2m and more.)
-function M.panelAcross(width, gy, maxDip)
-	local n = math.max(1, math.ceil(width / 4 - 1e-9))
-	if maxDip > 0 then n = math.max(n, math.ceil(math.abs(gy) * width / maxDip - 1e-9)) end
-	return n
+-- concrete shows at their scale.
+function M.panelAcross(width)
+	return math.max(1, math.ceil(width / 4 - 1e-9))
 end
 
 function M.spec(cap, p)
@@ -665,13 +651,10 @@ function M.spec(cap, p)
 		-- does, when its own menu's value is missing).
 		wall = M.WALLS[math.floor(value(p, "rtr_wall", M.WALL_THICK, 1, #M.WALLS) + 0.5)],
 		lidLength = M.lidLengthOf(p),
-		-- Ground plane (see ground in M.layout): along = % rise toward
-		-- the tunnel, across = % rise to the right when facing it, so
-		-- gy (rise toward local +Y, the left) takes the opposite sign.
-		-- Auto (ground_auto.lua) carries the slope measured while placing;
-		-- the slopeOf clamp is value()'s (+-20, not a number: 0).
-		gx = groundAuto.slopeOf(p, "rtr_ground_along") / 100,
-		gy = -groundAuto.slopeOf(p, "rtr_ground_across") / 100,
+		-- (rtr_ground_along / rtr_ground_across, the ground slope 1.0.0-1.4.1
+		-- laid the body on, are not read: the shape no longer follows the
+		-- ground, the ground is cut and filled to it, as for a street.
+		-- A ramp placed with them is rebuilt as on level ground.)
 		-- rtr_tunnel (tunnel_type.lua, the settings panel): the con's when missing
 		tunnelRef = tunnelType.refOf(p, cap.tunnelRef),
 		tunnelHeight = cap.tunnelHeight or 10.55,
@@ -710,9 +693,11 @@ end
 -- run along x, lidB = lidA + lidLength), coverA / coverB (the lid's
 -- terrain faces' run, 0.25m past each end), runoutEnd (x of the
 -- underground runout's end, at z = -D),
--- and the height functions (ground, roadZ, lidZ, surface).
+-- and the road's height (profile, roadZ). The ground around is level with
+-- the snap point (z 0) all over: the shape is set by the height it joins
+-- at only, and the terrain faces cut or fill the ground to it.
 function M.layout(s)
-	for _, k in ipairs({ "L", "D", "count", "approach", "gx", "gy", "curvature", "direction", "side", "tunnelHeight" }) do
+	for _, k in ipairs({ "L", "D", "count", "approach", "curvature", "direction", "side", "tunnelHeight" }) do
 		assert(type(s[k]) == "number", "ramp_geometry: spec." .. k .. " must be a number")
 	end
 	assert(type(s.street) == "table" and type(s.street.width) == "number", "ramp_geometry: spec.street.width must be a number")
@@ -721,8 +706,7 @@ function M.layout(s)
 		assert(type(s.wall[k]) == "number", "ramp_geometry: spec.wall." .. k .. " must be a number")
 	end
 	local street = s.street
-	-- The descent's street and wall (M.descentWall); the flat approach keeps
-	-- the chosen street and s.wall (approachWall below).
+	-- The descent's street and wall (M.descentWall).
 	local descent = street.descent
 	if descent then
 		assert(type(descent.width) == "number" and descent.width <= street.width and type(descent.ref) == "string",
@@ -732,7 +716,6 @@ function M.layout(s)
 	local w = M.descentWall(s.wall, extra)
 	local g = {}
 	local L, D, count, approach = s.L, s.D, s.count, s.approach
-	local gx, gy = s.gx, s.gy
 	local tunnelHeight = s.tunnelHeight
 	local lidLength = s.lidLength
 	if lidLength == nil then lidLength = M.LID_DEFAULT end
@@ -764,14 +747,6 @@ function M.layout(s)
 	-- centreline in by extra / 2, so its outer face and everything past it
 	-- (the coping's outer edge, the cover, the banks) stay where they were.
 	local outer = halfSpread + (halfWidth - extra) + w.centre
-	-- The flat approach's walls (on a stated slope only) stand beside the
-	-- chosen street, sidewalks and all: s.wall as before. s.approachAs (a
-	-- spec: its street and wall) puts them beside another street instead:
-	-- median_geometry's placed centre changed after placement, whose
-	-- approach street is the world's and stays as wide as it was laid.
-	local aSpec = s.approachAs or s
-	local aWall = aSpec.wall
-	local outerA = halfSpread + aSpec.street.width * 0.5 + aWall.centre
 	-- Outer edge of the coping, and of the portal cover with it.
 	-- The cover used to reach outer + 4, 1.6m past the coping, and
 	-- the ground showed in the notch between the two bands in front
@@ -826,20 +801,14 @@ function M.layout(s)
 		for k = 1, count do flows[k] = street.oneWay and want or 1 end
 	end
 
-	-- Ground plane. The body is placed at the height of the road end
-	-- it snaps to (Z), and everything used to be level with it, so on
-	-- sloped ground the walls, coping and lid floated on the downhill
-	-- side. The player states the slope instead (the build cursor
-	-- shows the measured one): along = % rise toward the tunnel,
-	-- across = % rise to the right when facing the tunnel (local +X
-	-- is the ramp direction, local +Y its left side). The plane
-	-- passes through the snap point, the one place where the ground
-	-- is known to be at Z. 0/0 reproduces the old level layout.
-	local ySnap = ys[snapIdx]
-	local function ground(x, y)
-		return gx * (x + approach) + gy * (y - ySnap)
-	end
-	local sloped = gx ~= 0 or gy ~= 0
+	-- The body is placed at the height of the road end it snaps to (Z)
+	-- and is level with it across and around: the walls, coping and lid
+	-- top at Z, whatever the ground does. 1.0.0-1.4.1 tilted them onto a
+	-- ground slope the player stated (rtr_ground_*), which left the side
+	-- streets cut into 5m pieces and walls beside the approach street;
+	-- the user: 「道路と同じように、ふたがあるべきところが地面と合わなければ
+	-- 掘割になってくれればいいんですが」 (2026-12-14). The terrain faces
+	-- (M.build) cut or fill the ground to the shape instead.
 
 	-- Vertical profile f(t) ∈ [0,1], with f(0)=0 and f(1)=1. Five
 	-- shapes blend the straight line, cubic smoothstep, and quintic
@@ -863,89 +832,32 @@ function M.layout(s)
 	end
 
 	-- Portal t: the first point where the earth cover above the roof
-	-- exceeds one tunnel height (same heuristic the rail mod uses).
-	-- The cover is measured from the ground plane on the lower edge
-	-- of the portal cover slab (copingOut + 0.25 out), so a downhill or
-	-- cross slope pushes the portal on until the whole slab has it.
+	-- exceeds one tunnel height (same heuristic the rail mod uses),
+	-- the cover measured from the level top (z 0).
 	local roof = math.max(7, tunnelHeight + 1)
 	local cover = math.min(D * 0.85, roof)
 	local lidEdge = copingOut + 0.25  -- = roofHalf + 0.25 below
-	local function coverAt(t)
-		local z = profile(t)
-		local x = L * t
-		return math.min(ground(x, -lidEdge), ground(x, lidEdge)) - z
-	end
 	local lo, hi = 0, 1
-	if gx < 0 then
-		-- Downhill the cover can peak and shrink again, so bisection
-		-- alone could land on a later crossing: bracket the first one.
-		-- If it never gets deep enough the portal sits at the foot.
-		local steps, found = 200, false
-		for k = 1, steps do
-			if coverAt(k / steps) >= cover then
-				lo, hi, found = (k - 1) / steps, k / steps, true
-				break
-			end
-		end
-		if not found then lo, hi = 1, 1 end
-	end
 	for _ = 1, 40 do
 		local m = (lo + hi) * 0.5
-		if coverAt(m) < cover then lo = m else hi = m end
+		if -profile(m) < cover then lo = m else hi = m end
 	end
-	-- Steep uphill ground can give the cover at once; keep 8m of open
-	-- trench so the walls and the lid (from portalX - 6) stay on the
-	-- ramp side of x = 0.
+	-- Keep 8m of open trench so the walls and the lid (from portalX - 6)
+	-- stay on the ramp side of x = 0.
 	local portal = math.max((lo + hi) * 0.5, 8 / L)
 	local portalX = L * portal
 
-	-- Height the walls, coping and shoulders follow: the ground plane,
-	-- but never below the road. Near the mouth on a downhill slope
-	-- the road is still above the ground, and walls cut to the plane
-	-- there would sit below the trench floor fill.
 	local function roadZ(x)
 		return (profile(math.max(0, math.min(1, x / L))))
 	end
-	-- The portal cover lies on the ground plane, but must never sink
-	-- into the tunnel: on downhill ground steeper than the ramp can
-	-- get under, the plane runs through it. Then the plane is lifted
-	-- as a whole (lift) until the ground under the cover is 0.6m over
-	-- the tunnel roof (just under the cover at the portal, so level
-	-- ground, where the cover is met exactly, never trips it),
-	-- checked from the portal to the cover's end or HOLD_AHEAD past the
-	-- portal, whichever is further (with the faces' 0.25m margin), so a
-	-- shorter cover is lifted as 1.0.0's 36m one was. The walls, coping and banks
-	-- ramp up to it from the trench start, an embankment instead of
-	-- a lid floating over the walls.
 	local roofHalf = copingOut
 	-- lidB = lidA + lidLength, written from the portal as 1.0.0's
 	-- portalX + 30 and portalX + 30.25 were, so 36 gives them to the bit
 	local ahead = lidLength - M.LID_BEHIND
 	local lidA, lidB = portalX - M.LID_BEHIND, portalX + ahead
 	local coverA, coverB = portalX - 6.25, portalX + (ahead + 0.25)
-	local lidClear = math.min(cover, tunnelHeight + 0.6) - 0.01
-	local lift = 0
-	-- (holdB is lidB for 1.0.0's 36m lid, so its lift stays to the bit)
-	local holdB = math.max(lidB, portalX + M.HOLD_AHEAD)
-	for k = 0, 10 do
-		local x = portalX + (holdB + 0.25 - portalX) * k / 10
-		for _, y in ipairs({ -roofHalf - 0.25, roofHalf + 0.25 }) do
-			lift = math.max(lift, roadZ(x) + lidClear - ground(x, y))
-		end
-	end
-	-- Lifted as a whole: the lid and the faces under it stay one flat
-	-- slab parallel to the ground.
-	local function lidZ(x, y)
-		return ground(x, y) + lift
-	end
-	-- 0 at the trench start (no step to the approach), full from
-	-- the front of the cover's margin on.
-	local function lifted(x, y)
-		return ground(x, y) + lift * math.max(0, math.min(1, x / (portalX - 6.25)))
-	end
-	local function surface(x, y)
-		return math.max(lifted(x, y), roadZ(x))
-	end
+	-- The run past the lid whose ground is held over the tunnel (M.HOLD_AHEAD)
+	local holdB = math.max(lidB, portalX + M.HOLD_AHEAD, L + runout)
 	-- The trench floor's faces reach floorOuter, the shoulders' banks
 	-- shoulderOut: side streets laid beside the walls meet that terrain.
 	local floorOuter = outer + w.floor
@@ -953,13 +865,12 @@ function M.layout(s)
 
 	g.L, g.D, g.count, g.approach, g.runout = L, D, count, approach, runout
 	g.runoutEnd = L + runout
-	g.gx, g.gy, g.sloped = gx, gy, sloped
 	g.tunnelHeight = tunnelHeight
 	g.halfWidth, g.pitch, g.ys, g.halfSpread = halfWidth, pitch, ys, halfSpread
 	g.flows, g.snapIdx = flows, snapIdx
 	g.outer, g.copingOut, g.roofHalf, g.lidEdge = outer, copingOut, roofHalf, lidEdge
 	g.cover, g.portal, g.portalX = cover, portal, portalX
-	g.lidA, g.lidB, g.lift = lidA, lidB, lift
+	g.lidA, g.lidB = lidA, lidB
 	g.lidLength, g.coverA, g.coverB = lidLength, coverA, coverB
 	g.holdB = holdB
 	g.floorOuter, g.shoulderOut = floorOuter, shoulderOut
@@ -968,15 +879,7 @@ function M.layout(s)
 	g.descentRef = descent and descent.ref or street.ref
 	-- the wall's inner face (I) beside the descent
 	g.wallInner = outer - w.half
-	g.approachWall = {
-		wall = aWall, outer = outerA, floorOuter = outerA + aWall.floor,
-		shoulderIn = outerA + aWall.shoulderIn, copingOut = outerA + aWall.copingOut,
-		-- (the banks beside the approach end where the descent's do, or,
-		-- beside another street, where that street's ramp's did)
-		shoulderOut = s.approachAs and M.layout(s.approachAs).shoulderOut or shoulderOut,
-	}
-	g.ground, g.profile, g.roadZ = ground, profile, roadZ
-	g.lidZ, g.lifted, g.surface = lidZ, lifted, surface
+	g.profile, g.roadZ = profile, roadZ
 	return g
 end
 
@@ -1021,12 +924,11 @@ function M.build(s)
 	local edgeTT = nil
 	local tunnelRef = s.tunnelRef
 	local L, D, count, approach, runout = g.L, g.D, g.count, g.approach, g.runout
-	local gy, sloped = g.gy, g.sloped
 	local ys, flows, snapIdx = g.ys, g.flows, g.snapIdx
 	local outer, copingOut, roofHalf, lidEdge = g.outer, g.copingOut, g.roofHalf, g.lidEdge
 	local wall = g.wall
 	local portal, portalX, lidA, lidB = g.portal, g.portalX, g.lidA, g.lidB
-	local profile, roadZ, lidZ, surface = g.profile, g.roadZ, g.lidZ, g.surface
+	local profile, roadZ = g.profile, g.roadZ
 	local Z = 0
 
 	local function node(x, y, z, dx, dy, dz)
@@ -1187,45 +1089,21 @@ function M.build(s)
 	local seamGap = s.seamGap and true or false
 
 	-- Walls along both sides of the surface trench.
-	-- transf columns: local x along the segment (its z component
-	-- shears the segment so the top follows the surface), local y
+	-- transf columns: local x along the segment, local y
 	-- perpendicular (scaled wall.scale: 2.667 for the thick ~1.2m
 	-- wall, 2.222 for the thin 1.0m one), local z
-	-- up (scaled by height, so the top sits 30cm above the surface).
-	-- On a stated slope the approach street gets walls too: the
-	-- plane meets the road at the snap point but not at x = 0, so
-	-- without them the trench walls would start with a bare end face
-	-- over a cut (uphill) or a fill (downhill).
-	-- side: { outer, wall }, the descent's (g) or the flat approach's
-	-- (g.approachWall), whose wall is the thinner one beside the sidewalk.
+	-- up (scaled by height, so the top sits 30cm above the top level).
+	-- side: { outer, wall }, the descent's (g) or a strip of it.
 	-- above: the base at the road + above instead (the cap over the portal
-	-- ring), lower by the same shear as the full wall's so it stays in it.
+	-- ring).
 	local function walls(x0, x1, segments, prefix, side, gap, above)
 		local outer, wall = side.outer, side.wall
-		-- The box's top is level across, 0.3m over the surface at its
-		-- centreline, 0.02m into the coping, which is tilted with the
-		-- ground. A wall thickened for the descent (wall.extra) is up to
-		-- 3.5m across, and on a steep cross slope a level top came out over
-		-- the coping on the uphill side (0.12m at 20%, review 2026-11-26).
-		-- Such a wall's top follows the coping's underside instead: 0.02m
-		-- into it at the wall's centreline, and sheared across by the
-		-- coping's own tilt (copingAt, the formula copings() lays it with),
-		-- so it stays inside the coping all across, also where the surface
-		-- bends from the plane to the road's level. Its base starts lower by
-		-- the drop over half the wall, so the downhill face still reaches
-		-- 1.5m under the road. The others keep their level top, to the bit.
-		local function copingAt(x, wallSide)
-			local inside, outside = outer - wall.copingIn, side.copingOut
-			local mid = wallSide * (inside + outside) * 0.5
-			local width = outside - inside
-			local tilt = (surface(x, mid + width * 0.5) - surface(x, mid - width * 0.5)) / width
-			return surface(x, mid) + 0.28 + tilt * (wallSide * outer - mid), tilt
-		end
-		local function topAt(x, wallSide)
-			if not wall.extra then return surface(x, wallSide * outer) + 0.3, 0 end
-			local z, tilt = copingAt(x, wallSide)
-			return z + 0.02, tilt
-		end
+		-- The box's top is 0.3m over the level top, 0.02m into the coping
+		-- (whose underside is at 0.28; a wall thickened for the descent,
+		-- wall.extra, is written as the coping's underside + 0.02, as it
+		-- was when it followed a tilted coping, so it stays to the bit).
+		local top = 0.3
+		if wall.extra then top = 0.28 + 0.02 end
 		for _, wallSide in ipairs({ -1, 1 }) do
 			for i = 0, segments - 1 do
 				for _, piece in ipairs(pieces(x0 + (x1 - x0) * i / segments, x0 + (x1 - x0) * (i + 1) / segments, gap)) do
@@ -1236,16 +1114,10 @@ function M.build(s)
 					local len = math.sqrt(dx * dx + dy * dy)
 					local za = roadZ(xa)
 					local zb = roadZ(xb)
-					local topA = topAt(xa, wallSide)
-					local rise = topAt(xb, wallSide) - topA
-					local _, tilt = topAt((xa + xb) * 0.5, wallSide)
-					-- The shear also tilts the base; start it lower when the
-					-- top rises so both ends stay 1.5m under the road.
-					local bottom = math.min(za, zb) + (above or -1.5) - math.max(0, rise) - math.abs(tilt) * wall.half
-					local height = topA - bottom
-					-- stacked in n boxes of one height (M.stackCount); all take
-					-- the same shear, so each box's top runs along the next one's
-					-- base over the whole piece
+					-- (both ends 1.5m under the road's lower end)
+					local bottom = math.min(za, zb) + (above or -1.5)
+					local height = top - bottom
+					-- stacked in n boxes of one height (M.stackCount)
 					-- (a cap left with no height over the ring is left out)
 					local n = height > 0 and M.stackCount(height) or 0
 					local h = height / math.max(1, n)
@@ -1253,8 +1125,8 @@ function M.build(s)
 						sub.models[#sub.models + 1] = {
 							id = wallModel,
 							transf = {
-								dx, dy, rise, 0,
-								-wall.scale * dy / len, wall.scale * dx / len, tilt * wall.scale, 0,
+								dx, dy, 0, 0,
+								-wall.scale * dy / len, wall.scale * dx / len, 0, 0,
 								0, 0, h, 0,
 								a[1], a[2], Z + bottom + h * (k - 1), 1,
 							},
@@ -1265,8 +1137,6 @@ function M.build(s)
 			end
 		end
 	end
-	local approachSegments = math.max(1, math.ceil(approach / wallSegLen))
-	local approachSide = g.approachWall
 	-- The walls end at the portal ring's face (M.PORTAL_RING), the cap
 	-- over the ring runs on to portalX as one piece (2.15m).
 	local ring = M.portalRing(tunnelRef)
@@ -1303,20 +1173,17 @@ function M.build(s)
 			walls(wallEnd, portalX, 1, "portal_cap_wall_", g, seamGap, ring.top - M.PORTAL_CAP_SINK)
 		end
 	end
-	if sloped then walls(-approach, 0, approachSegments, "approach_wall_", approachSide) end
 
 	-- Concrete coping on top of the wall, hiding the seam where the
-	-- descending terrain meets the wall face. rise (z over the
-	-- segment) and tilt (z per metre toward the segment's left)
-	-- shear the slab onto a sloped surface.
-	local function slab(a, b, width, bottom, thickness, tag, rise, tilt, model)
+	-- descending terrain meets the wall face.
+	local function slab(a, b, width, bottom, thickness, tag, model)
 		local dx, dy = b[1] - a[1], b[2] - a[2]
 		local len = math.sqrt(dx * dx + dy * dy)
 		sub.models[#sub.models + 1] = {
 			id = model,
 			transf = {
-				dx, dy, rise or 0, 0,
-				-dy / len * width / 0.45, dx / len * width / 0.45, (tilt or 0) * width / 0.45, 0,
+				dx, dy, 0, 0,
+				-dy / len * width / 0.45, dx / len * width / 0.45, 0, 0,
 				0, 0, thickness, 0,
 				a[1], a[2], Z + bottom, 1,
 			},
@@ -1333,15 +1200,11 @@ function M.build(s)
 			for i = 0, segments - 1 do
 				for _, piece in ipairs(pieces(x0 + (x1 - x0) * i / segments, x0 + (x1 - x0) * (i + 1) / segments, gap)) do
 					local xa, xb = piece[1], piece[2]
-					local sa = surface(xa, mid)
-					local xm = (xa + xb) * 0.5
 					slab(
 						node(xa, mid, 0, 1, 0, 0)[1],
 						node(xb, mid, 0, 1, 0, 0)[1],
-						width, sa + 0.28, 0.25,
+						width, 0.28, 0.25,
 						string.format("%s%d_%d", prefix, sign, i),
-						surface(xb, mid) - sa,
-						(surface(xm, mid + width * 0.5) - surface(xm, mid - width * 0.5)) / width,
 						stripModel
 					)
 				end
@@ -1352,7 +1215,6 @@ function M.build(s)
 	-- would share their outer side faces (z-fighting), and the
 	-- coping's top, 3cm over the cover's, would show as a strip on it.
 	copings(0, lidA, math.max(1, math.ceil(lidA / wallSegLen)), "coping_", g, seamGap)
-	if sloped then copings(-approach, 0, approachSegments, "approach_coping_", approachSide) end
 
 	-- The thin wall's parapet: a wall-type barrier on the coping, its
 	-- inner face over the wall's, its top wall.parapet.top over the
@@ -1367,15 +1229,11 @@ function M.build(s)
 			for i = 0, segments - 1 do
 				for _, piece in ipairs(pieces(x0 + (x1 - x0) * i / segments, x0 + (x1 - x0) * (i + 1) / segments, gap)) do
 					local xa, xb = piece[1], piece[2]
-					local sa = surface(xa, mid)
-					local xm = (xa + xb) * 0.5
 					slab(
 						node(xa, mid, 0, 1, 0, 0)[1],
 						node(xb, mid, 0, 1, 0, 0)[1],
-						pp.thickness, sa + copingTop, pp.top - copingTop,
+						pp.thickness, copingTop, pp.top - copingTop,
 						string.format("%s%d_%d", prefix, sign, i),
-						surface(xb, mid) - sa,
-						(surface(xm, mid + pp.thickness * 0.5) - surface(xm, mid - pp.thickness * 0.5)) / pp.thickness,
 						stripModel
 					)
 				end
@@ -1384,17 +1242,15 @@ function M.build(s)
 	end
 	if wall.parapet then
 		parapets(0, lidA, math.max(1, math.ceil(lidA / wallSegLen)), "parapet_", g, seamGap)
-		if sloped then parapets(-approach, 0, approachSegments, "approach_parapet_", approachSide) end
 	end
 
 	-- Portal top cover: a rigid slab across the portal tangent so
 	-- the heightmap below the cover can be driven down (LESS face
-	-- below) and the surface seam at the portal is hidden. It lies
-	-- on the (lifted, see lift in M.layout) ground plane like the coping.
+	-- below) and the surface seam at the portal is hidden. Its top is
+	-- 0.5m over the level top (z 0), the coping's 0.53.
 	-- Laid in pieces of at most M.COVER_PIECE along and coverAcross(W)
 	-- across (portal_top_cover_<i>_<j>, i along from lidA, j across from
-	-- -roofHalf): lidZ is a plane, so the pieces lie in the one slab's
-	-- plane and meet edge to edge. The end edges are the slab's own (lidA,
+	-- -roofHalf), level, so they meet edge to edge. The end edges are the slab's own (lidA,
 	-- lidB, -roofHalf, roofHalf), and one piece across is the slab as it
 	-- was (centred on y 0, width roofHalf * 2).
 	local coverXs, coverN = M.pieces(lidA, lidB, M.COVER_PIECE)
@@ -1411,9 +1267,9 @@ function M.build(s)
 			slab(
 				node(xa, yc, -D, 1, 0, 0)[1],
 				node(xb, yc, -D, 1, 0, 0)[1],
-				yb - ya, lidZ(xa, yc) - 0.3, 0.8,
+				yb - ya, -0.3, 0.8,
 				string.format("portal_top_cover_%d_%d", i, j),
-				lidZ(xb, yc) - lidZ(xa, yc), gy, slabModel
+				slabModel
 			)
 		end
 	end
@@ -1421,36 +1277,31 @@ function M.build(s)
 	-- The panel under the cover (M.PORTAL_PANEL): wall-model pieces across
 	-- from one wall's inner face to the other's (PANEL_EXTRA into each), a
 	-- PANEL_THICK slab of them PANEL_SETBACK behind the frame's front. The
-	-- top follows lidZ (the cover's underside + 0.3), sheared across by the
-	-- cover's own tilt; the foot takes the same shear, so it starts lower
-	-- by the piece's rise and its high end meets the frame's top - SINK,
-	-- its low end at most maxDip under that (M.panelAcross), still in the
-	-- frame. Stacked in boxes like the walls (M.stackCount).
+	-- top is the level top (z 0, the cover's underside + 0.3), the foot
+	-- the frame's top - SINK. Stacked in boxes like the walls
+	-- (M.stackCount).
 	local panel = M.portalPanel(tunnelRef)
 	if panel then
 		local xc = portalX - panel.face + M.PANEL_SETBACK + M.PANEL_THICK * 0.5
 		-- The frame stands at the road's height at the portal; whether it
 		-- pitches with the grade is not known (【推測】), so the lower of
 		-- the road there and under the panel keeps the foot in the frame.
-		local base = math.min(roadZ(xc), roadZ(portalX)) + panel.top - M.PANEL_SINK
-		local maxDip = panel.top - M.PANEL_SINK - panel.under
+		local bottom = math.min(roadZ(xc), roadZ(portalX)) + panel.top - M.PANEL_SINK
 		local half = outer - wall.half + M.PANEL_EXTRA
-		local n = M.panelAcross(half * 2, gy, maxDip)
+		local n = M.panelAcross(half * 2)
 		local scale = M.PANEL_THICK / 0.45
 		for j = 1, n do
 			local ya = half * (2 * (j - 1) - n) / n
 			local yb = half * (2 * j - n) / n
 			local len = yb - ya
-			local rise = lidZ(xc, yb) - lidZ(xc, ya)
-			local bottom = base - math.max(0, rise)
-			local height = lidZ(xc, ya) - bottom
+			local height = -bottom
 			local k = height > 0 and M.stackCount(height) or 0
 			local h = height / math.max(1, k)
 			for m = 1, k do
 				sub.models[#sub.models + 1] = {
 					id = wallModel,
 					transf = {
-						0, len, rise, 0,
+						0, len, 0, 0,
 						-scale, 0, 0, 0,
 						0, 0, h, 0,
 						xc, ya, Z + bottom + h * (m - 1), 1,
@@ -1482,19 +1333,14 @@ function M.build(s)
 			{ xa,  floorOuter, Z + za - 0.25 },
 		}
 	end
-	-- Faces are counter-clockwise seen from above. A face on the
-	-- surface is level in old saves' 0/0 case and tilted otherwise.
-	local function face(height, x0, x1, y0, y1, dz)
+	-- Faces are counter-clockwise seen from above, level at z.
+	local function face(x0, x1, y0, y1, z)
 		return {
-			{ x0, y0, Z + height(x0, y0) + dz },
-			{ x1, y0, Z + height(x1, y0) + dz },
-			{ x1, y1, Z + height(x1, y1) + dz },
-			{ x0, y1, Z + height(x0, y1) + dz },
+			{ x0, y0, Z + z },
+			{ x1, y0, Z + z },
+			{ x1, y1, Z + z },
+			{ x0, y1, Z + z },
 		}
-	end
-	-- Beside and past the lid the shoulders rise with it.
-	local function lidSurface(x, y)
-		return math.max(surface(x, y), lidZ(x, y))
 	end
 	-- Shoulders run from the coping to well past it (the old 2.35m
 	-- strip gave a 1:1 bank right at the wall), along the trench and
@@ -1508,34 +1354,26 @@ function M.build(s)
 	local shoulders = {}
 	local trenchSegments = math.max(1, math.ceil(coverA / wallSegLen))
 	for _, sign in ipairs({ -1, 1 }) do
-		local function strip(height, x0, x1, y0, y1)
+		local function strip(x0, x1, y0, y1)
 			if sign == 1 then
-				shoulders[#shoulders + 1] = face(height, x0, x1, y0, y1, 0)
+				shoulders[#shoulders + 1] = face(x0, x1, y0, y1, 0)
 			else
-				shoulders[#shoulders + 1] = face(height, x0, x1, -y1, -y0, 0)
-			end
-		end
-		-- Along the approach walls (stated slope only), so the
-		-- banks run on to the snap point.
-		if sloped then
-			for i = 0, approachSegments - 1 do
-				strip(surface, -approach + approach * i / approachSegments,
-					-approach + approach * (i + 1) / approachSegments, approachSide.shoulderIn, approachSide.shoulderOut)
+				shoulders[#shoulders + 1] = face(x0, x1, -y1, -y0, 0)
 			end
 		end
 		for i = 0, trenchSegments - 1 do
-			strip(surface, coverA * i / trenchSegments, coverA * (i + 1) / trenchSegments, inner, outside)
+			strip(coverA * i / trenchSegments, coverA * (i + 1) / trenchSegments, inner, outside)
 		end
-		strip(lidSurface, coverA, coverB, lidEdge, outside)
+		strip(coverA, coverB, lidEdge, outside)
 	end
-	shoulders[#shoulders + 1] = face(lidSurface, coverB, coverB + (outside - lidEdge), -outside, outside, 0)
-	local coverFace = face(lidZ, coverA, coverB, -lidEdge, lidEdge, -0.55)
+	shoulders[#shoulders + 1] = face(coverB, coverB + (outside - lidEdge), -outside, outside, 0)
+	local coverFace = face(coverA, coverB, -lidEdge, lidEdge, -0.55)
 	-- Lid support leaves out the open trench mouth under the lid's
 	-- front 6m, which the floor faces cut down.
 	local lidSupport = {
-		face(lidZ, portalX, coverB, -lidEdge, lidEdge, -0.55),
-		face(lidZ, coverA, portalX, inner, lidEdge, -0.55),
-		face(lidZ, coverA, portalX, -lidEdge, -inner, -0.55),
+		face(portalX, coverB, -lidEdge, lidEdge, -0.55),
+		face(coverA, portalX, inner, lidEdge, -0.55),
+		face(coverA, portalX, -lidEdge, -inner, -0.55),
 	}
 	-- Gentle banks: slopeLow is the fill side (embankment from below),
 	-- slopeHigh the cut side, as for the street types' embankments.
@@ -1545,30 +1383,17 @@ function M.build(s)
 		{ type = "LESS",    faces = { coverFace }, slopeLow = 100, slopeHigh = 100, optional = true },
 		{ type = "GREATER", faces = lidSupport,   slopeLow = 100,  slopeHigh = 100, optional = true },
 	}
-	-- Past a lid shorter than HOLD_AHEAD, the ground over the tunnel up to
-	-- holdB is filled to the lifted plane itself (lidZ: there is no slab to
-	-- make room for, unlike the lid support's - 0.55), so it meets the end
-	-- bank's height and keeps lidClear (about 0.6m) over the roof, with
-	-- gentle banks as an embankment (review, 2026-11-26). Only when lifted: unlifted, the plane is over
-	-- the roof by lidClear on that run already. Last of the body's lists
-	-- (after the sloped approach's face), so their numbers stay; the 36m
-	-- lid has none.
+	-- Past the lid, the ground over the tunnel up to holdB (M.HOLD_AHEAD,
+	-- the runout's end at least) is filled up to the lid support's height
+	-- where it is lower, so on downhill ground the stub stays under ground
+	-- (plan review 2026-12-14: with the ground no longer followed, 1.4.1's
+	-- lift, which filled it on a stated downhill slope only, never comes).
+	-- Gentle banks as an embankment. On level or rising ground it changes
+	-- nothing (GREATER). Last of the body's lists, so their numbers stay.
 	local holdB = g.holdB + 0.25
-	-- The approach street stays level at Z (it has to meet the road
-	-- it snaps to), so on a stated slope its ground between the
-	-- approach walls is cut or filled to the trench floor level.
-	if sloped then
-		table.insert(sub.terrainAlignmentLists, {
-			type = "EQUAL",
-			faces = { { { -approach, -approachSide.floorOuter, Z - 0.25 }, { 0, -approachSide.floorOuter, Z - 0.25 },
-			            { 0, approachSide.floorOuter, Z - 0.25 }, { -approach, approachSide.floorOuter, Z - 0.25 } } },
-			slopeLow = 0.45, slopeHigh = 1, optional = true,
-		})
-	end
-
-	if g.lift > 0 and holdB > coverB + 1e-9 then
+	if holdB > coverB + 1e-9 then
 		sub.terrainAlignmentLists[#sub.terrainAlignmentLists + 1] = {
-			type = "GREATER", faces = { face(lidZ, coverB, holdB, -lidEdge, lidEdge, 0) },
+			type = "GREATER", faces = { face(coverB, holdB, -lidEdge, lidEdge, -0.55) },
 			slopeLow = 0.45, slopeHigh = 1, optional = true,
 		}
 	end

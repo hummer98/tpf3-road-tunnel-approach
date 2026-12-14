@@ -197,8 +197,7 @@ M.FIT_EPS = 1e-6
 -- read from the same params on both sides. Within: the chosen centre,
 -- walls and all, and spec.laid the spec the side streets were laid from
 -- (build keeps the ground under them, and the strip a narrower centre
--- frees, at their height; the flat approach's walls stay beside the
--- approach street as laid). Past it: the centre laid beside, as if not
+-- frees, at their height). Past it: the centre laid beside, as if not
 -- changed, and spec.refused the centre asked for (median.script.lua logs
 -- it). Unplaced, or no record: the chosen centre, as before.
 -- Narrowed (the built centre's wall comes in: its inner face, which the
@@ -222,9 +221,6 @@ function M.spec(cap, p)
 		end
 		s.laid = was
 		if now.wallInner < before.wallInner - M.FIT_EPS then s.seamGap = true end
-		-- The approach street too is the world's, as wide as laid: its
-		-- walls (stated slope only) stay beside it.
-		s.approachAs = was
 	end
 	return s
 end
@@ -235,8 +231,8 @@ end
 -- The run is the walls' and the lid's together, from the trench start
 -- (x = 0, where the walls start) to the lid's far end (lidB = portalX - 6
 -- + lidLength, rtr_cover_length), so it follows the length, the depth, the
--- curvature, the slopes, the cover length and the centre and wall (they
--- move the portal) by itself (the user,
+-- curvature, the cover length and the centre and wall (they move the
+-- portal) by itself (the user,
 -- 2026-11-24: 「側道の長さは、擁壁部＋蓋と同じ長さに自動的に調整される
 -- ようにしてください」). Not from the snap point: the approach in front is
 -- where the player lays the fork. Not on along the runout: it is
@@ -250,6 +246,8 @@ function M.layout(spec, p)
 	local y = g.copingOut + E.side.width * 0.5 + M.GAP
 	return {
 		g = g,
+		-- The spec the approach street was laid with (sideGround's x < 0).
+		approachSpec = spec,
 		entry = entry,
 		street = E.street,
 		side = { ref = E.side[sideSide], width = E.side.width, lanes = E.side.lanes },
@@ -264,24 +262,14 @@ function M.layout(spec, p)
 	}
 end
 
--- Height of the body's banks at (x, y) beside the trench, where the side
--- street's inner edge lies: the shoulders' faces (ramp_geometry.build), on
--- the ground plane but never below the road near the mouth, lifted with the
--- lid on downhill ground too steep for the ramp, out to the faces' end past
--- the lid; the plane beyond.
-local function bankZ(g, x, y)
-	local coverA, coverB = g.coverA, g.coverB
-	local coverEnd = coverB + (g.shoulderOut - g.lidEdge)
-	if x > coverEnd then return g.ground(x, y) end
-	local z = g.surface(x, y)
-	if x >= coverA then z = math.max(z, g.lidZ(x, y)) end
-	return z
-end
-M.bankZ = bankZ
-
--- Longest piece of a side street where it has to follow the banks: 5m
--- keeps the curve within 0.35m of them between nodes (tests).
-M.PIECE = 5
+-- The side streets' ground faces (sideGround) are laid in pieces of at
+-- most GROUND_PIECE along x. The street itself is one edge each side,
+-- level at the snap point's height, whatever the ground: 1.0.0-1.4.1
+-- laid it in 5m pieces following the banks on a stated slope, and each
+-- took its own click to remove (the user, 2026-12-14: 「側道がものすごい
+-- 細切れになってて撤去がめっちゃ大変なんですけど」). The faces keep the 5m
+-- pieces they had on level ground, so they stay as they were to the bit.
+M.GROUND_PIECE = 5
 
 local function sideEdge(r, lay, a, b, toward)
 	-- One-way: traffic in edge direction, so the side away from the
@@ -324,11 +312,8 @@ M.GROUND_PAD = 0.5
 -- cover), the same build's unless the centre changed after placement.
 -- laidG (the centre narrowed after placement only): the layout the side
 -- streets were laid beside. The strip between the new body's coping (or
--- cover) and laidG's then gets faces of its own, from the body's banks'
--- height at its inner edge (bankZ, as its shoulders hold the ground) to
--- the street's at its outer one: flat at the street's height across, it
--- rose over the new coping on the uphill side of a cross slope (by 0.9m
--- and more at 20%; review, 2026-12-08).
+-- cover) and laidG's then gets faces of its own, at the level top (z 0,
+-- as the body's shoulders hold the ground) as the street is.
 local function sideGround(lay, g, ySign, xs, zs, n, laidG)
 	local b = lay.y + lay.side.width * 0.5 + M.GROUND_PAD
 	-- Beside the portal cover the body's LESS face (the cover's) reaches
@@ -358,23 +343,26 @@ local function sideGround(lay, g, ySign, xs, zs, n, laidG)
 		local xm = (xa + xb) * 0.5
 		-- (two covers' ends on one x: no face between)
 		if xb - xa > 1e-9 then
-			-- (beside the approach street, x < 0, from its walls' coping
-			-- line: the approach stays as laid when the centre changes,
-			-- ramp_geometry approachAs, so a strip from the new body's
-			-- coping would lie under the old approach's coping)
+			-- (beside the approach street, x < 0, from the coping line
+			-- 1.0.0-1.4.1 laid beside it: the new body's spread, the street
+			-- and wall as laid, since the approach stays as laid when the
+			-- centre changes; summed in its order so the faces stay to the
+			-- bit)
 			local function inner(h)
-				if xm < 0 then return h.approachWall.copingOut end
+				if xm < 0 then
+					local as = lay.approachSpec
+					return g.halfSpread + as.street.width * 0.5 + as.wall.centre + as.wall.copingOut
+				end
 				return (xm > h.coverA and xm < h.coverB) and h.lidEdge or h.copingOut
 			end
 			local a = inner(g)
 			if laidG then
 				local c = inner(laidG)
 				if c > a + 1e-6 then
-					local sa, sb = bankZ(g, xa, ySign * a), bankZ(g, xb, ySign * a)
 					if ySign > 0 then
-						faces[#faces + 1] = { { xa, a, sa }, { xb, a, sb }, { xb, c, zb }, { xa, c, za } }
+						faces[#faces + 1] = { { xa, a, 0 }, { xb, a, 0 }, { xb, c, zb }, { xa, c, za } }
 					else
-						faces[#faces + 1] = { { xa, -c, za }, { xb, -c, zb }, { xb, -a, sb }, { xa, -a, sa } }
+						faces[#faces + 1] = { { xa, -c, za }, { xb, -c, zb }, { xb, -a, 0 }, { xa, -a, 0 } }
 					end
 					a = c
 				end
@@ -413,68 +401,24 @@ function M.build(spec, p)
 	if spec.placed then sideEdge = function() end end
 	for _, ySign in ipairs({ -1, 1 }) do
 		local y = ySign * lay.y
-		local yIn = ySign * (lay.y - lay.side.width * 0.5)
-		-- On the ground plane, which the walls and lid follow: a side
-		-- street level with the snap point would float or sink by metres
-		-- at its far end on a stated slope. Where the banks beside the
-		-- trench rise over the plane (downhill: kept at the road near the
-		-- mouth, lifted with the lid when the ramp cannot get under), the
-		-- plane would bury the street's inner edge in them by metres
-		-- (review, 2026-11-24): there the street follows the banks' height
-		-- at its inner edge, in pieces of at most PIECE.
-		-- The extension (x0 < 0) has nodes of its own up to the trench
-		-- start, so the run from there on is split as without it (x0 = 0
-		-- builds as before) and a following street keeps its node at the
-		-- kink there.
-		local m = x0 < 0 and math.ceil(-x0 / M.PIECE) or 0
-		local n = m + math.max(1, math.ceil(x1 / M.PIECE))
-		local xs, zs, follow = {}, {}, false
+		-- One straight edge each side, level at the snap point's height
+		-- (z 0, as the walls and the lid are), from x0 to x1: the ground is
+		-- cut or filled to it (sideGround), not the street laid on the
+		-- ground (M.GROUND_PIECE).
+		local dx = x1 - x0
+		sideEdge(r, lay, { { x0, y, 0 }, { dx, 0, 0 } }, { { x1, y, 0 }, { dx, 0, 0 } }, lay.toward[ySign])
+		-- The ground faces' pieces: the extension (x0 < 0) has its own up
+		-- to the trench start, so the run from there on is split as
+		-- without it (x0 = 0 builds as before).
+		local m = x0 < 0 and math.ceil(-x0 / M.GROUND_PIECE) or 0
+		local n = m + math.max(1, math.ceil(x1 / M.GROUND_PIECE))
+		local xs, zs = {}, {}
 		for i = 0, n do
-			local x
-			if i < m then x = x0 * (m - i) / m
-			else x = x1 * (i - m) / (n - m) end
-			xs[i], zs[i] = x, math.max(g.ground(x, y), bankZ(g, x, yIn))
-			if zs[i] - g.ground(x, y) > 1e-9 then follow = true end
+			if i < m then xs[i] = x0 * (m - i) / m
+			else xs[i] = x1 * (i - m) / (n - m) end
+			zs[i] = 0
 		end
-		if not follow then
-			-- one straight edge on the plane (along x only)
-			local za, zb = g.ground(x0, y), g.ground(x1, y)
-			local dx, dz = x1 - x0, zb - za
-			sideEdge(r, lay, { { x0, y, za }, { dx, 0, dz } }, { { x1, y, zb }, { dx, 0, dz } }, lay.toward[ySign])
-			-- (the ground in PIECE-long faces along the same straight line:
-			-- za..zb is linear in x, so their heights are the edge's)
-			for _, f in ipairs(sideGround(lay, body, ySign, xs, (function()
-				local t = {}
-				for i = 0, n do t[i] = za + dz * (xs[i] - x0) / dx end
-				return t
-			end)(), n, laidG)) do ground[#ground + 1] = f end
-		else
-			for _, f in ipairs(sideGround(lay, body, ySign, xs, zs, n, laidG)) do ground[#ground + 1] = f end
-			-- each node's tangent from the banks' own slope there, so the
-			-- pieces meet with one tangent and bend with the descent's
-			-- banks between nodes (a slope from the chords left the curve
-			-- half a metre under them, tests); at a kink (the trench start,
-			-- the lid's edges) the gentler side's, 0 where they slope
-			-- opposite ways
-			local function h(x) return math.max(g.ground(x, y), bankZ(g, x, yIn)) end
-			local e = 0.01
-			local slope = {}
-			for i = 0, n do
-				local x = xs[i]
-				local dl, dr = (h(x) - h(x - e)) / e, (h(x + e) - h(x)) / e
-				if math.abs(dl - dr) < 1e-3 then slope[i] = (dl + dr) * 0.5
-				elseif dl * dr <= 0 then slope[i] = 0
-				elseif math.abs(dl) < math.abs(dr) then slope[i] = dl
-				else slope[i] = dr end
-			end
-			for i = 0, n - 1 do
-				local dx = xs[i + 1] - xs[i]
-				sideEdge(r, lay,
-					{ { xs[i], y, zs[i] }, { dx, 0, slope[i] * dx } },
-					{ { xs[i + 1], y, zs[i + 1] }, { dx, 0, slope[i + 1] * dx } },
-					lay.toward[ySign])
-			end
-		end
+		for _, f in ipairs(sideGround(lay, body, ySign, xs, zs, n, laidG)) do ground[#ground + 1] = f end
 	end
 	-- After the body's lists, so the side streets' ground is the last word
 	-- where it meets the shoulders' faces [guess: a later list wins where

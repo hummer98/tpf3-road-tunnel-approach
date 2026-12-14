@@ -82,16 +82,6 @@ function M.isOwnKey(key)
 end
 local isOwnKey = M.isOwnKey
 
--- The ground slope sliders' Auto (ground_auto.lua AUTO, BAND, KEYS;
--- written out so this file loads on its own, a test ties them). While Auto
--- is chosen the GUI writes each measured slope into the param (1003.7 for
--- +3.7%); remembered as it is, every cursor move would rewrite the save
--- data, and the slope would be put back for another place. Kept as plain
--- Auto instead.
-local GROUND_AUTO, GROUND_BAND = 1000, 500
-local GROUND_KEYS = { rtr_ground_along = true, rtr_ground_across = true }
-M.GROUND_AUTO, M.GROUND_BAND, M.GROUND_KEYS = GROUND_AUTO, GROUND_BAND, GROUND_KEYS
-
 -- A plain {key = number} of our entries of t (anything else dropped: the
 -- save data may come back with strings for numbers, or other fields).
 function M.plainValues(t)
@@ -100,7 +90,6 @@ function M.plainValues(t)
 	for k, v in pairs(t) do
 		local n = tonumber(v)
 		if isOwnKey(k) and finite(n) then
-			if GROUND_KEYS[k] and n >= GROUND_AUTO - GROUND_BAND then n = GROUND_AUTO end
 			out[k] = n
 		end
 	end

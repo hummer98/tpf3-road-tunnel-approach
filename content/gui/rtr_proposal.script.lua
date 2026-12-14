@@ -1,4 +1,4 @@
--- The grade and ground slope lines, and the 40456 tooltip port: build 40456
+-- The grade and tunnel floor lines, and the 40456 tooltip port: build 40456
 -- names a script in the action (getProposalStringsScript, "file.script@fn")
 -- that the engine calls with only (proposal, proposalData), in a Lua state
 -- of its own (pier spike e2e 2026-12-04: nothing the GUI set was seen
@@ -114,8 +114,6 @@ end
 -- through the same mapping as median_geometry.centreOf (one of its CENTRES
 -- 1, 2, 3, 8, else the cars-only 8), so Auto looks up the street it
 -- builds; on the ramp, missing: grade.lua's 3.
--- The two ground slopes too (the tail of the ground line, and the GUI's
--- Auto measurement, gui/rtr_grade.script.lua, which reads p through here).
 local function rampParams(source, grade)
 	local params = source.params
 	local p = {}
@@ -128,8 +126,6 @@ local function rampParams(source, grade)
 	p[rampLengthKey] = readParam(params, rampLengthKey)
 	p.rtr_runout = readParam(params, "rtr_runout")
 	p.rtr_approach = readParam(params, "rtr_approach")
-	p.rtr_ground_along = readParam(params, "rtr_ground_along")
-	p.rtr_ground_across = readParam(params, "rtr_ground_across")
 	if grade.isMedian(readList(source.constructions)) then
 		local n = tonumber(p.rtr_street)
 		if n and n == n then n = math.floor(n + 0.5) end
@@ -146,22 +142,6 @@ M.rampParams = rampParams
 local function paramsRead(p, grade)
 	return p[grade.LENGTH_KEY] ~= nil or p[grade.RAMP_LENGTH_KEY or "rtr_ramp_length"] ~= nil
 end
-
--- ground_auto.lua, loaded on first use as grade.lua is (same reason). Not
--- loadable: no Auto tail, the ground line stays.
-local GROUND_AUTO = "road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua"
-local groundAutoModule
-local function getGroundAuto()
-	if groundAutoModule == nil then
-		local ok, g = false, "no require"
-		if type(require) == "function" then ok, g = pcall(require, GROUND_AUTO) end
-		if not (ok and type(g) == "table") and type(ug_require) == "function" then ok, g = pcall(ug_require, GROUND_AUTO) end
-		groundAutoModule = ok and type(g) == "table" and g or false
-		if not groundAutoModule then report("nogroundauto", function() return "cannot load " .. GROUND_AUTO .. ": " .. tostring(g) end) end
-	end
-	return groundAutoModule or nil
-end
-M.getGroundAuto = getGroundAuto
 
 local function gradeLine(source)
 	if not M.isRamp(source) then return nil end
@@ -187,98 +167,13 @@ local function gradeLine(source)
 	return grade.formatLine(label(), grade.maxGrade(p), tail)
 end
 
--- Base height leaves out terrain alignments (the preview's own cut, the
--- road it snaps to), which would otherwise feed the entered slope back.
-local function heightFn()
-	local terrain = api.engine.terrain
-	return terrain.getBaseHeightAt or terrain.getHeightAt
-end
-
--- The ground slope (along, across; grade.fitGround) where proposal places
--- the ramp of source: the samples of grade.groundSamples, turned and moved
--- by the proposal's transf (the snapped spot and heading, not the cursor's).
--- Returns along, across, where { x, y, angle } (the origin and heading,
--- radians); or nil, why ("no proposal", "no grade", "no params",
--- "notransf", "badtransf: <i>", "height failed: …", "no fit") and where
--- when the transf was read. The ground line and the ground slopes' Auto
--- (rtr_grade.script.lua, through ground_auto.lua M.observe) both use it, so
--- both read the same ground. Nothing reported here: each caller says why
--- in its own words.
-function M.measureGround(source, proposal)
-	if proposal == nil then return nil, "no proposal" end
-	local grade = getGrade()
-	if grade == nil then return nil, "no grade" end
-	local p = rampParams(source, grade)
-	if not paramsRead(p, grade) then return nil, "no params" end
-	-- Nothing to place yet (cursor off the map): not a failure.
-	local okSize, size = pcall(function() return proposal.toAdd_native:size() end)
-	if okSize and type(size) == "number" and size < 1 then return nil, "no proposal" end
-	local ok, transf = pcall(function() return proposal.toAdd_native:at(1).transf end)
-	if not ok or transf == nil then return nil, "notransf" end
-	-- Mat4f is column-major with 1-based __index (see the altitude
-	-- tooltip): 1,2 = local +x, 5,6 = local +y, 13,14 = origin.
-	local m = {}
-	for _, i in ipairs({ 1, 2, 5, 6, 13, 14 }) do
-		local okI, v = pcall(function() return transf[i] end)
-		m[i] = okI and v or nil
-		if type(m[i]) ~= "number" or m[i] ~= m[i] then return nil, "badtransf: " .. i end
-	end
-	local where = { x = m[13], y = m[14], angle = math.atan2 and math.atan2(m[2], m[1]) or math.atan(m[2], m[1]) }
-	local heightAt = heightFn()
-	local pts = grade.groundSamples(p)
-	local zs = {}
-	local okH, errH = pcall(function()
-		for i, pt in ipairs(pts) do
-			local x, y = pt[1], pt[2]
-			zs[i] = heightAt(api.type.Vec2f.new(m[13] + x * m[1] + y * m[5], m[14] + x * m[2] + y * m[6]))
-		end
-	end)
-	if not okH then return nil, "height failed: " .. tostring(errH), where end
-	local along, across = grade.fitGround(pts, zs)
-	if not along then return nil, "no fit", where end
-	return along, across, where
-end
-
-local function groundLine(source, proposal)
-	local grade = getGrade()
-	local along, across = M.measureGround(source, proposal)
-	if not along then
-		-- across is why: only a failure is reported; nothing to place, no
-		-- params (gradeLine reports it) or no grade.lua (reported on load)
-		-- are not
-		local why = across
-		if why == "notransf" then
-			report("notransf", "ground line: proposal transf not readable, line skipped")
-		elseif type(why) == "string" and why:find("^badtransf") then
-			report("badtransf", "ground line: transf[" .. (why:gsub("^badtransf: ", "")) .. "] is not a number, line skipped")
-		elseif type(why) == "string" and why:find("^height failed") then
-			-- the same key and words as an error thrown out of here
-			report("grounderr", "ground line failed: " .. why:gsub("^height failed: ", ""))
-		end
-		return nil
-	end
-	local p = rampParams(source, grade)
-	local line = grade.formatGroundLine(text("rtr_ground_line", "Ground slope: along {along}, across {across}"), along, across)
-	-- Under Auto, the slopes the proposal's params carry, i.e. what this
-	-- ramp is built with: next to the ground read at the same spot, they
-	-- show whether the menu has the measured value yet (the GUI writes it
-	-- one step after the proposal) or did not keep it (0.0%).
-	local ga = getGroundAuto()
-	if ga and ga.anyAuto(p) then
-		line = line .. grade.formatGroundLine(text("rtr_ground_auto_tail", " (Auto: along {along}, across {across})"),
-			ga.slopeOf(p, "rtr_ground_along"), ga.slopeOf(p, "rtr_ground_across"))
-	end
-	return line
-end
-
 -- The tunnel floor: the elevation of the road where the ramp's tunnel ends
 -- (grade.tunnelFloor: the proposal's origin height, D below it, tilted by
 -- the transf), and the depth. Asked for by the user through 統括
 -- (2026-12-11: 「設置時のツールチップに、トンネル側の高さの行を 1 行追加して
 -- ください。ramp と median の両方です。」), to line the tunnel up with what
--- it is to meet. Separate from the ground line and ground_auto: it reads no
--- terrain. Nothing to place or no transf: no line, not reported (the ground
--- line reports the transf).
+-- it is to meet. It reads no terrain. Nothing to place or no transf: no
+-- line, not reported.
 local function floorLine(source, proposal)
 	if proposal == nil then return nil end
 	local grade = getGrade()
@@ -315,12 +210,6 @@ function M.lines(source, proposal)
 	end
 	if not line then return nil end
 	local out = { line }
-	local okGround, ground = pcall(groundLine, source, proposal)
-	if not okGround then
-		report("grounderr", "ground line failed: " .. tostring(ground))
-	elseif ground then
-		out[#out + 1] = ground
-	end
 	local okFloor, floor = pcall(floorLine, source, proposal)
 	if not okFloor then
 		report("floorerr", "floor line failed: " .. tostring(floor))

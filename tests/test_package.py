@@ -77,6 +77,9 @@ class PackageTest(unittest.TestCase):
                      "content/rtr_median_close.script.lua",
                      "content/road_tunnel_ramp/median_close.lua"):
             self.assertNotIn(gone, names)
+        # the ground slopes' Auto went with the ground slope settings
+        # (1.5.0): the shape no longer reads the ground
+        self.assertNotIn("content/road_tunnel_ramp/ground_auto.lua", names)
         # the wall mesh and material borrowed from Enivia's Railway Tunnel
         # Approach went (2026-11-24): the mod's own box replaces them
         # (concrete.mdl stays by name, on the box: tests/test_wall_models.py)

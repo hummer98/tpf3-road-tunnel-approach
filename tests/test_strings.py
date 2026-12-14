@@ -156,8 +156,7 @@ class StringsTest(unittest.TestCase):
                              s[lang]["rtr_street_town_medium"], lang)
         self.assertIn("初期設定", s["ja"]["rtr_median_street_tooltip"])
         self.assertIn("(initial setting)", s["en"]["rtr_median_street_tooltip"])
-        for key in ("rtr_median_entry_tooltip", "rtr_median_description",
-                    "rtr_median_ground_along_tooltip"):
+        for key in ("rtr_median_entry_tooltip", "rtr_median_description"):
             # no green median, split or centre-lanes option any more
             for word in ("Split", "Centre lanes", "green", "Medium Street piece"):
                 self.assertNotIn(word, s["en"][key], key)
@@ -170,6 +169,11 @@ class StringsTest(unittest.TestCase):
                     "rtr_median_street_tooltip"):
             self.assertNotIn("тоннел", s["ru"][key], key)
         self.assertNotIn("路面電車", "".join(s["ja"].values()))
+        # the ground slope settings, their Auto and the cursor's ground
+        # line went in 1.5.0: the shape no longer reads the ground
+        for lang in LANGS:
+            for key in s[lang]:
+                self.assertNotIn("ground", key, "%s: %s" % (lang, key))
 
     def test_car_only_street_label_and_tooltip(self):
         # entry 8: its label gives the width (8m since 2026-11-24: its own

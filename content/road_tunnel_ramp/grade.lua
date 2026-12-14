@@ -2,13 +2,12 @@
 -- tests can check them against the edges ramp.script.lua emits).
 local M = {}
 
--- The approach's range from ramp_geometry.lua (APPROACH_MIN ..), so the
--- samples start where the built approach does. Loaded under pcall: this
--- file also runs in build 40456's proposal script state, where a mod's
--- require is untried. Same order as rtr_proposal.script.lua getGrade:
--- require, then ug_require when require is missing or fails. Without
--- either the samples keep 1.2.2's reading, 2..50m (only the slope line's
--- sampling moves).
+-- ramp_geometry.lua for the Auto length (autoLengthFor), so the line
+-- reads the length that is built. Loaded under pcall: this file also runs
+-- in build 40456's proposal script state, where a mod's require is
+-- untried. Same order as rtr_proposal.script.lua getGrade: require, then
+-- ug_require when require is missing or fails. Without either Auto takes
+-- the grade formula (lengthOf).
 local GEOMETRY = "road_tunnel_ramp::/road_tunnel_ramp/ramp_geometry.lua"
 local okGeometry, geometry = false, nil
 if type(require) == "function" then okGeometry, geometry = pcall(require, GEOMETRY) end
@@ -201,8 +200,7 @@ end
 -- road there, and the depth it is built at. The descent's road is laid at
 -- the construction's origin height minus the profile (ramp_geometry.lua:
 -- node() adds nothing to z, the approach's edges run at z 0, the runout's
--- at z -D with D at least tunnelHeight + 2; the ground slope options move
--- the walls and the terrain, not the road), so the tunnel's end lies
+-- at z -D with D at least tunnelHeight + 2), so the tunnel's end lies
 -- D below the origin. transf: the construction's Mat4f as numbers by
 -- index (column-major, 1-based: 3 / 7 / 11 the z of local x / y / z, 15
 -- the origin's z); only 15 is needed, the rest tilt the point when given.
@@ -260,64 +258,7 @@ function M.formatGentle(template)
 	return (template:gsub("{grade}", string.format("%d", math.floor(M.GENTLE_GRADE * 100 + 0.5))))
 end
 
--- Points (x along the ramp from its trench start, y to its left; the
--- construction's own frame) where the ground is sampled for the slope
--- line: the approach and the descent, the centre line and 10m each side.
--- The median approach places its centre as the full-width ramp places its
--- street (the same snap point and approach), so both sample alike.
-function M.groundSamples(p)
-	local L = M.lengthOf(p)
-	local approach = geometry
-		and value(p, "rtr_approach", geometry.APPROACH_DEFAULT, geometry.APPROACH_MIN, geometry.APPROACH_MAX)
-		or value(p, "rtr_approach", 20, 2, 50)
-	local pts = {}
-	for i = 0, 8 do
-		local x = -approach + (L + approach) * i / 8
-		for _, y in ipairs({ -10, 0, 10 }) do pts[#pts + 1] = { x, y } end
-	end
-	return pts
-end
-
--- Least-squares plane z = c + bx*x + by*y through the samples, returned
--- in the build menu's convention: along = % rise toward the tunnel (+x),
--- across = % rise to the right facing the tunnel (-y). nil when the
--- points don't span a plane.
-function M.fitGround(pts, zs)
-	local n, sx, sy, sxx, syy, sxy, sz, sxz, syz = 0, 0, 0, 0, 0, 0, 0, 0, 0
-	for i, pt in ipairs(pts) do
-		local x, y, z = pt[1], pt[2], zs[i]
-		if type(z) ~= "number" or z ~= z then return nil end
-		n = n + 1
-		sx, sy, sz = sx + x, sy + y, sz + z
-		sxx, syy, sxy = sxx + x * x, syy + y * y, sxy + x * y
-		sxz, syz = sxz + x * z, syz + y * z
-	end
-	-- Cramer's rule on the normal equations [n sx sy; sx sxx sxy; sy sxy syy].
-	local function det(a, b, c, d, e, f, g, h, k)
-		return a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g)
-	end
-	local d = det(n, sx, sy, sx, sxx, sxy, sy, sxy, syy)
-	if math.abs(d) < 1e-9 then return nil end
-	local bx = det(n, sz, sy, sx, sxz, sxy, sy, syz, syy) / d
-	local by = det(n, sx, sz, sx, sxx, sxz, sy, sxy, syz) / d
-	return bx * 100, -by * 100
-end
-
-local function signedPercent(v)
-	-- No "-0.0%" for a level ground.
-	if math.abs(v) < 0.05 then return "0.0%" end
-	return string.format("%+.1f%%", v)
-end
-
--- template holds {along} and {across}, e.g. "Ground: along {along}, ...".
-function M.formatGroundLine(template, along, across)
-	local a = signedPercent(along):gsub("%%", "%%%%")
-	local c = signedPercent(across):gsub("%%", "%%%%")
-	return (template:gsub("{along}", a):gsub("{across}", c))
-end
-
--- This mod's constructions that take the ground slope options and so get
--- the cursor lines: the full-width ramp and the median approach (same
+-- This mod's constructions that get the cursor lines: the full-width ramp and the median approach (same
 -- length / depth / curvature / approach params and clamps up to 100m).
 local OWN = { "road_tunnel_ramp/ramp.con", "road_tunnel_ramp/median.con" }
 
