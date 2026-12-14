@@ -48,7 +48,7 @@ Start a new game with this mod.
   small streets, after the side street), to go on with it from the ramp or
   from the centre of the median approach.
 - Up to three streets side by side. With the one-way highways this builds a
-  divided road (2) or a 2+1 layout (3), each direction on the
+  divided road (2 streets) or a 2+1 layout (3 streets), each direction on the
   correct side for the traffic side you pick.
 - Pick how steep the descent may be (Max grade, five steps from Very gentle
   10% to Very steep) and the depth, both in the bottom bar; the ramp length
