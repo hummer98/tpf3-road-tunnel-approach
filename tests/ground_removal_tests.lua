@@ -318,3 +318,33 @@ test("ground removal U4: old params with rtr_ground_* (a ramp placed on a stated
 		assert(same, why)
 	end
 end)
+
+-- Goal 7: the one-sided side streets' outer border is the highway's (no
+-- curb on the wall side); the sidewalk's curb and inner border stay the
+-- town's. Values as in base's highway.street.lua (40460,
+-- street/highway/highway.street.lua: mat/new_highway_border.mtl, { 24, 0.4 }).
+test("ground removal goal 7: the median side streets' street and junction borders are the highway's; the sidewalk's stay", function()
+	local HIGHWAY = "::/infrastructure/street/highway/mat/new_highway_border.mtl"
+	local dir = root .. "/content/road_tunnel_ramp/streets/"
+	for _, n in ipairs({ "median_side_r", "median_side_l", "median_c_side_r", "median_c_side_l" }) do
+		local saved = data
+		data = nil
+		assert(loadfile(dir .. n .. ".street.lua"))()
+		local d = data()
+		data = saved
+		for _, k in ipairs({ "streetBorder", "junctionBorder" }) do
+			eq(d.materials[k].name, HIGHWAY, n .. " " .. k)
+			eq(d.materials[k].size[1], 24, n .. " " .. k .. " size"); eq(d.materials[k].size[2], 0.4, n .. " " .. k .. " size")
+		end
+		eq(d.materials.sidewalkCurb.name, "::/infrastructure/street/town/mat/new_town_sw_curb.mtl", n .. " curb")
+		eq(d.materials.sidewalkBorderInner.name, "::/infrastructure/street/town/mat/new_town_sw_in.mtl", n .. " inner border")
+		-- every template of this side street (plain, tram, electrified
+		-- tram) draws with this style, so all of them get the border
+		for _, suffix in ipairs({ "", "_tram", "_tram_electrified" }) do
+			local f = assert(io.open(dir .. n .. suffix .. ".street_template.lua"))
+			local src = f:read("*a")
+			f:close()
+			assert(src:find('streetStyle = "road_tunnel_ramp::/road_tunnel_ramp/streets/' .. n .. '.street"', 1, true), n .. suffix .. " style")
+		end
+	end
+end)

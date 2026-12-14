@@ -2982,9 +2982,14 @@ test("median: the side streets' styles are town_new.street with their street ass
 			near(st.assets.trash.offsetOrth, fromLeft(0.4), 1e-9, tag .. ": the bin at the outer edge")
 			for k, a in pairs(st.assets) do eq(a.oneSideOnly, true, tag .. ": " .. k .. " one side only") end
 			if base then
-				-- everything else as town_new's, with its paths written out
+				-- everything else as town_new's, with its paths written out,
+				-- but the road's outer borders: the highway's since 1.5.0
+				-- (tests/ground_removal_tests.lua, goal 7)
+				local HIGHWAY_BORDER = { streetBorder = true, junctionBorder = true }
 				for k, m in pairs(base.materials) do
-					eq(st.materials[k].name, m.name and abs(m.name) or nil, tag .. ": material " .. k)
+					if not HIGHWAY_BORDER[k] then
+						eq(st.materials[k].name, m.name and abs(m.name) or nil, tag .. ": material " .. k)
+					end
 				end
 				for k, a in pairs(base.assets) do
 					local b = st.assets[k]

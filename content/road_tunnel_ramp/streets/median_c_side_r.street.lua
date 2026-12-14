@@ -39,9 +39,13 @@ return {
 			name = "::/infrastructure/street/town/mat/town_new_street_paving.mtl",
 			size = { 6.0, 6.0 }
 		},		
+		-- The road's outer border is the highway's, a curbless shoulder,
+		-- so the wall side has no curb (1.5.0, PLAN goal 7); the sidewalk's
+		-- curb and inner border below stay the town's. Name and size as in
+		-- base's highway.street.lua.
 		streetBorder = {
-			name = "::/infrastructure/street/town/mat/new_town_border.mtl",
-			size = { 24.0, 3.0 }
+			name = "::/infrastructure/street/highway/mat/new_highway_border.mtl",
+			size = { 24, 0.4 }
 		},			
 		streetLane = {
 			name = "::/infrastructure/street/town/mat/town_new_streetlane.mtl",
@@ -113,8 +117,8 @@ return {
 			name = "::/infrastructure/street/shared/mat/tram_cable.mtl"
 		},
 		junctionBorder = {
-			name = "::/infrastructure/street/town/mat/new_town_border.mtl",
-			size = { 24.0, 3.0 }
+			name = "::/infrastructure/street/highway/mat/new_highway_border.mtl",
+			size = { 24, 0.4 }
 		},	
 	},
 	assets = {
