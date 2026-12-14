@@ -48,7 +48,7 @@ Start a new game with this mod.
   small streets, after the side street), to go on with it from the ramp or
   from the centre of the median approach.
 - Up to three streets side by side. With the one-way highways this builds a
-  divided road (Double) or a 2+1 layout (Triple), each direction on the
+  divided road (2) or a 2+1 layout (3), each direction on the
   correct side for the traffic side you pick.
 - Pick how steep the descent may be (Max grade, five steps from Very gentle
   10% to Very steep) and the depth, both in the bottom bar; the ramp length
@@ -93,7 +93,7 @@ In the order of the build menu. Max grade, Underground depth, Parallel streets a
 |---|---|---|
 | Max grade | 10% (very gentle), 15% (gentle), 20% (normal), 28% (steep), Shortest (very steep), stepped with O / P. The target for the steepest grade of the descent; with Ramp length on Auto it sets the length | 20% |
 | Underground depth | 13–25 m in 1 m steps (13 m keeps earth above the tunnel roof) | 16 m |
-| Parallel streets | Single, Double, Triple (2 m between carriageways) | Single |
+| Parallel streets | 1, 2, 3 (2 m between carriageways) | 1 |
 | Traffic direction | Into tunnel / Out of tunnel: one-way highways only; picks which way traffic flows on the street that snaps | Into tunnel |
 | Street type | One-Lane Highway (one-way, 9 m), Small Country Road (14 m), Small Street (16 m), Two-Lane Highway (one-way, 18 m), Medium Country Road (22 m), Medium Street (24 m), Large Street (32 m), Two lanes, motor vehicles only (no sidewalk, 8 m) | Small Street |
 | Tram track | None / Both / Right / Left: a tram track on the flat approach, the descent and the tunnel stub, on the same lane all the way. Both: the outer lane of each direction, as the base game's tram streets have it (on a one-way highway: its outer lane). Right / Left: only the lane on that side, facing the tunnel (on a one-way highway, facing the way its traffic runs); which lane that is follows Traffic side. On a street with sidewalks the game lays the flat approach's track in both directions' outer lanes, so right after the build the mod lays the approach again with the track on the chosen side only (it is an ordinary street once built). If the game refuses that, the approach keeps both, and the other side's track can be taken off with the street tool | None |

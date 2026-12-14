@@ -2,6 +2,7 @@
 import gettext
 import json
 import os
+import re
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,6 +59,43 @@ class StringsTest(unittest.TestCase):
                          ("入口", "出口"))
         self.assertEqual((s["en"]["rtr_direction_down"], s["en"]["rtr_direction_up"]),
                          ("In", "Out"))
+
+    def test_count_values_fit_the_bottom_bar(self):
+        # BUG.md RTA-1 follow-up: Parallel streets is in the same bottom bar
+        # (fixed 50 px per value), and "Double" / "Single" showed as
+        # "Doubl" / "Singl" (en, MEDIUM and LARGE font). The title "Parallel
+        # streets" names the unit, so the Latin and Cyrillic values are the
+        # bare digits; ja / ko / zh keep 1本, 1개, 1 条 (a digit and one wide
+        # character, spaces aside). The traffic direction tooltip explains
+        # the 2 and 3 layouts by these labels, never by the old words
+        s = load_strings()
+        wide = ("ja", "ko", "zh_CN", "zh_TW")
+        old = ("Single", "Double", "Triple", "Einfach", "Doppelt", "Dreifach",
+               "Simple", "Doble", "Singola", "Doppia", "Tripla", "Enkel",
+               "Dubbel", "Drievoudig", "Jedna", "Dwie", "Trzy", "Uma", "Duas",
+               "Três", "Одна", "Две", "Три")
+        for lang in LANGS:
+            values = [s[lang]["rtr_count_%d" % n] for n in (1, 2, 3)]
+            for n, value in enumerate(values, 1):
+                self.assertTrue(value.startswith(str(n)), "%s: %s" % (lang, value))
+                if lang in wide:
+                    self.assertLessEqual(len(value.replace(" ", "")), 2,
+                                         "%s: %s" % (lang, value))
+                else:
+                    self.assertEqual(value, str(n), lang)
+            self.assertEqual(len(set(values)), 3, lang)
+            tip = s[lang]["rtr_direction_tooltip"]
+            # "(2 = ..., 3 = 2+1 ...)": the label as a key, not the 2 of "2+1"
+            for value in values[1:]:
+                self.assertRegex(tip, r"[(（,、，]\s*%s\s*[=—]" % re.escape(value),
+                                 "%s: %s" % (lang, value))
+            # case-sensitive: es "doble sentido" / fr "double sens" are not labels
+            for word in old:
+                self.assertNotRegex(tip, r"\b%s\b" % word, "%s: %s" % (lang, word))
+        self.assertEqual([s["ja"]["rtr_count_%d" % n] for n in (1, 2, 3)],
+                         ["1本", "2本", "3本"])
+        self.assertIn("(2 = both directions of a divided highway, 3 = 2+1",
+                      s["en"]["rtr_direction_tooltip"])
 
     def test_median_side_streets_are_joined_by_the_player(self):
         # 2026-11-24: 「中央導入路パターンは、側道接続は離散/合流共にユーザーに

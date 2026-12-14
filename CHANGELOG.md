@@ -90,6 +90,10 @@ The first public release is 1.0.0 (`revision` 10000).
   In / Out** (ja 入口 / 出口, short words in every language): the bottom
   bar gives each value a fixed 50 px, so the long names were cut to the
   same "Tunn…". The tooltip says which is which in most languages.
+- **Parallel streets values renamed from Single / Double / Triple to
+  1 / 2 / 3** (ja / ko / zh keep 1本, 1개, 1 条 and so on): the bottom bar
+  cut them to "Singl" / "Doubl"; the title Parallel streets gives the unit.
+  The Traffic direction tooltip names the 2 and 3 layouts by the new labels.
 - **O / P now step the Max grade, not the length**: P makes the ramp
   steeper (so shorter with Auto), where in 1.4 it made it longer.
 - **Slope curvature removed**: new ramps always have the Normal shape;
