@@ -34,16 +34,6 @@ The first public release is 1.0.0 (`revision` 10000).
   elevation of the tunnel floor where the tunnel stub ends and the depth
   ("Tunnel floor: elevation 34.0 m (depth 18 m)"), to line up your own
   tunnel with it.
-- **Ground slope "Auto"**, the last option of the two ground slope sliders
-  and now their initial setting (both constructions): while the build
-  cursor moves, the slope of the ground where the ramp is placed (also
-  where it snaps to a street end; the fit the "Ground slope" line shows) is
-  written into the two settings in 0.1% steps, so a ramp on a hillside no longer needs the
-  values copied by hand. The line
-  ends with the slopes the ramp is built with ("(Auto: along +6.0%, across
-  -4.0%)"); where the ground cannot be read, Auto builds level ground (0%).
-  A placed ramp keeps the slope it was built with. The build menu's memory
-  keeps Auto as Auto, not the last measured slope.
 - The cars-only street (two lanes, no sidewalk, 8 m; the full-width
   ramp's eighth street type and the median approach's centre) is in the
   street menu as **Motor vehicle street (two lanes, no sidewalk, 8m)**,
@@ -71,8 +61,24 @@ The first public release is 1.0.0 (`revision` 10000).
   changes; the trench, cover and depth stay.
 
 ### Changed
-- The ground slope sliders start on Auto instead of 0%, and their tooltips
-  explain it (all languages).
+- **The ramp's shape no longer follows the ground's slope**: on any ground
+  it is laid from the height of the point it is placed at (the street end
+  it snaps to), exactly as 1.4 laid it with both ground slopes at 0%, and
+  the ground is cut or filled to it as for an ordinary street: a trench
+  where the ground is higher, an embankment where it is lower. Past the
+  portal cover the ground over the tunnel stub is filled up where it is
+  lower, so on downhill ground the stub stays under ground (both
+  constructions).
+- **No walls beside the approach street**: on sloped ground 1.4 also stood
+  retaining walls and coping beside the flat approach street from the snap
+  point; the approach is now an ordinary street with nothing beside it.
+- **Median Tunnel Approach: one straight side street per side** on any
+  ground, level with the snap point, so a side street is one piece to
+  bulldoze (on downhill ground 1.4 laid it in 5 m pieces).
+- **The side streets' wall-side edge is the highway's curbless border**
+  (`new_highway_border.mtl`): no curb along the coping. The sidewalk keeps
+  the town street's curb (the four one-sided-sidewalk side streets, with
+  or without tram track).
 - **Street type, Tram track and Catenary left the game's own settings list
   of a placed ramp**: that list rebuilt the ramp on every click, with no
   confirm and no price; the settings panel replaces it.
@@ -102,6 +108,15 @@ The first public release is 1.0.0 (`revision` 10000).
 - The build menu's memory from 1.4 keeps a remembered length (moved to the
   settings window's slider; a remembered Auto stays Auto); the Max grade
   starts on Normal.
+
+### Removed
+- **The two ground slope settings** (Ground slope along and across, since
+  1.0.0) and the **ground slope line** under the build
+  cursor, in both constructions. A ramp placed with a ground slope set gets
+  the level shape when it is rebuilt (by the settings panel, for example),
+  and a median approach's old side streets may then not meet it: **re-place
+  ramps that were placed on a slope.** The build menu's remembered ground
+  slopes are ignored.
 
 ### Fixed
 - **Approach length starts at 6 m**: a 4 m approach (the slider's first

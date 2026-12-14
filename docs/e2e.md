@@ -170,8 +170,8 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 
 | 建設物 | 下のバー | 設定ウィンドウ |
 |---|---|---|
-| 全幅のランプ | 最大勾配・地下深度・並列車道数・進行方向 | 道路種類・トラム線路・架線・地面の縦断勾配・地面の横断勾配・ランプの長さ・手前の道路の長さ・地下トンネル長・ポータル天蓋の長さ・擁壁の幅・通行区分 |
-| 中央のランプ | 最大勾配・地下深度・進行方向 | 入口の道・中央の道・トラム線路・架線・地面の縦断勾配・地面の横断勾配・ランプの長さ・手前の道路の長さ・側道の延長・地下トンネル長・ポータル天蓋の長さ・擁壁の幅・通行区分 |
+| 全幅のランプ | 最大勾配・地下深度・並列車道数・進行方向 | 道路種類・トラム線路・架線・ランプの長さ・手前の道路の長さ・地下トンネル長・ポータル天蓋の長さ・擁壁の幅・通行区分 |
+| 中央のランプ | 最大勾配・地下深度・進行方向 | 入口の道・中央の道・トラム線路・架線・ランプの長さ・手前の道路の長さ・側道の延長・地下トンネル長・ポータル天蓋の長さ・擁壁の幅・通行区分 |
 
 このコミットで変えたのは順番と置き場所だけで、鍵・選択肢・初期設定は 1.5.0（188126e）と同じです（単体テストで
 1.5.0 の値と照らしている）。セーブは値を鍵で持つので、前の版のセーブの読み方は変わりません。
@@ -220,12 +220,12 @@ tf3ctl.py --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_
 
 ## トンネル底の行（1.5.0）
 
-配置カーソルの下、地面の勾配の行の後に 1 行（ランプと中央のランプ）。
+配置カーソルの下、勾配の行の後に 1 行（ランプと中央のランプ）。
 「Tunnel floor: elevation 34.0 m (depth 18 m)」「トンネル底: 標高 34.0 m（深さ 18 m）」。
 標高は `grade.lua` の `M.tunnelFloor`: 提案の建設物の transf（`[15]` が原点の z、
 `[3]`・`[11]` が x 軸・z 軸の z 成分）から、底のトンネルの先（x = 長さ ＋ 地下トンネル長、
 深さ `max(深さ, 12.55)` の下）の z。小数 1 桁、深さは整数なら整数で出す。
-transf や長さが読めないときは行を出さない（勾配の行・地面の行には影響しない）。
+transf や長さが読めないときは行を出さない（勾配の行には影響しない）。
 
 | 読むもの | 方法 | 合格 |
 |---|---|---|
@@ -233,211 +233,19 @@ transf や長さが読めないときは行を出さない（勾配の行・地�
 | 設置した後 | 底のトンネルの先の接続点の高さを `eval` で読む | 行に出た標高と 0.1 m 以内 |
 | 13 言語 | 英語と日本語で 1 回ずつ | キーのまま・`{elevation}` のままでない |
 
-## 地面の勾配の自動（Unreleased）
+## 地面に合わせない形（1.5.0）
 
-`rtr_ground_along` / `rtr_ground_across` のスライダーの最後の段「Auto」「自動」で、
-2 つのスライダーの初期設定（2026-12-11 ユーザーの判断「はい」）。値の形は `content/road_tunnel_ramp/ground_auto.lua`:
+形は接続点の高さだけで決まる（地面の勾配 0%/0% の形）。地面は削るか盛る。
+単体テストは `tests/ground_removal_tests.lua`。ゲームでしか見られないもの:
 
-- 1000 = 自動で、まだ測っていない（`updateFn` は 0% で建てる）。
-- 1000 + 勾配（0.1% 刻み、±20% で切る）= 自動で測った値（1003.7 = +3.7%、996 = −4%）。
-- 500 以上を自動と読む（`BAND`）。表の段は −20〜20 と 1000 だけ。スライダーは
-  いちばん近い段（1000 = 自動）を出したままになる【推測】。
-
-マウスの下では測らない（ユーザー「マウスカーソルを根拠に計算するのはどうみてもアンチパターン」）。
-道路の端に吸い付いたランプは、カーソルの下でなく道路の端に、道路の向きで置かれるため。
-前の版は 0.25 秒ごとの `react.onStepTimer` の中でマウスを読んでいたが、そこは Main Pool の
-worker で、`api.gui.mouse.getTerrainPosition` と `setGuiSaveData` が
-"API is currently restricted" を出した【計測 40460、2026-12-11】。
-
-流れ:
-
-1. ランプか中央のランプの建設の道具を持つと、GUI の状態
-   （`content/gui/rtr_grade.script.lua`）が、アクションの `getProposalStringsFn` を包む
-   （`watchProposals`。Fn のある 40444 と 40459〜40460。40456 には Fn が無く【ソース】（40457・40458 は資料が無く【推測】で同じ）、
-   自動は測らず平らに建つ（`groundwatch` が 1 回出ることがある）。返す行は元の Fn のもので、こちらの行は足さない。
-   元の Fn が nil なら `{}`）。この Fn は GUI のスレッドで提案ごとに 1 回呼ばれる
-   （引数 `(proposal, proposalData, proposalStringsInput, strings, params)`、返した行は
-   スクリプトの行の後ろに足される【ソース】builtin.d.tl 1420〜1422、40459）。
-2. 包んだ Fn は、提案の 1 つ目の建設物の `transf` の原点（[13], [14]）と向き
-   （atan2([2], [1])）で、勾配の行と同じ標本と当てはめ
-   （`rtr_proposal.script.lua` の `measureGround`）で縦断・横断を測り、`ground_auto.observe` に渡す。
-   地面の高さは `getBaseHeightAt`（無ければ `getHeightAt`）。
-3. 0.25 秒ごとの `react.onStepTimer` は、`react.enqueueJoin` で 1 歩を積むだけ
-   （積んだ歩が走るまで次は積まない。8 回の tick（約 2 秒）走らなければ、捨てられたとみて積み直し、
-   `ground auto: a queued step did not run, queued again` を 1 回出す）。積んだ歩はメインのスレッドで走り
-   （construction.tl 4369 が同じ使い方【ソース】）、`ground_auto.step` が最後の測った値を読む。
-4. 自動の段のキーだけ、値が 0.1% 以上変わったときに `changeParam` で 1000 + 勾配を
-   書く（同じ値は送り直さない）。書いた値が 3 回続けて読み戻せないとき（送った値が毎回ちがっても数える）は
-   送るのをやめ、理由に `not kept` を残す（手で段を選び直すと数え直す）。送った後に
-   `constructionSetSuppressCallout` を出す。記録は `setGuiSaveData` で書く（どれもメインのスレッド）。
-5. 配置カーソルの下の「地面の勾配」の行は、同じ位置で測った地面の後ろに、
-   params が持つ値（建てる勾配）を「(Auto: along +6.0%, across -4.0%)」と足す。
-   測った値を書いても、標本は長さと手前の道路の長さだけで決まり、高さは提案の削りを含まない
-   `getBaseHeightAt` なので、同じ `transf` の提案は同じ値を測り、送り直しは起きない【ソース】。
-6. 設置したランプの params には測った値（1003.7 など）が残り、建て直しても
-   同じ勾配のまま。建設メニューの記憶は 500 以上を 1000 に戻して覚える
-   （別の場所で前の勾配を使わない）。
-7. ランプでない道具に持ち替えたとき、ランプの種類が変わったとき（ランプ ↔ 中央のランプ）は、
-   最後に測った値を捨てる（次のランプの提案を測るまで送らない）。同じ種類の描き直し
-   （`changeParam` のたびに起きる【ソース】construction.tl 1891、40460）では捨てない。
-
-### 読み方（読むだけ）
-
-GUI の状態の `eval` で、最後に書いた記録を読む。ゲームを変える命令を先に送る必要は無い。
-GUI のセーブデータ `road_tunnel_ramp.ground` に書くのは、`auto`・`sentAlong`・`sentAcross`・`reason` の
-どれかが変わったときだけ書く（坂の地面では、カーソルを動かすと送る値が変わるので、最大で 1 秒に 4 回書く。
-平らな所や送る値が同じ間は書かない）。書くときは、そのときの
-最新の `src`・`x`・`y`・`angle`・`along`・`across`・`steps`・`sends`・`measures` も一緒に書く。guiUpdate の
-`rtr_menu_memory.script.lua` が 30 フレームごとに `mirror` へ写す。測る側（メニューの
-状態）と `mirror`（guiUpdate の状態）は別の Lua の状態なので、間はセーブデータだけで
-つながる。そのため数の項目は「最後に書いたとき」の値で、送る値が変わらないままカーソルを動かしても変わらない:
-
-```sh
-python3 <Steam>/userdata/<your id>/3493540/local/mods/remote_probe_1/tools/tf3ctl.py \
-  --owner <担当> eval 'return require("road_tunnel_ramp::/road_tunnel_ramp/ground_auto.lua").mirror'
-```
-
-| 項目 | 意味 |
-|---|---|
-| `auto` | 自動の段のキーの数（0〜2） |
-| `src` | 測った値の出どころ。`proposal`（提案の `transf`）。まだ 1 度も測っていない歩・自動でない歩では無い |
-| `x`, `y` | 最後に書いたときの、提案の建設物の原点（`transf` の [13], [14]） |
-| `angle` | 同じく向き（atan2([2], [1])、ラジアン） |
-| `along`, `across` | 同じく測った勾配（%） |
-| `sentAlong`, `sentAcross` | 最後に `changeParam` で書いた値（1003.7 など。書いた後の記録にも残る） |
-| `steps`, `sends`, `measures` | 最後に書いたときの、歩の回数・送った回数・提案を測った回数の合計（道具を持ち直してもゲームの起動からの数のまま） |
-| `reason` | 送らなかった理由（下）。送れたときは無い |
-| `error` | セーブデータが読めなかったときの文 |
-
-`reason`:
-
-| 値 | 意味 |
-|---|---|
-| `not auto` | 2 つとも数の段（自動でない） |
-| `no measurement: none yet` | 自動だが、この道具でまだ提案を測っていない |
-| `no measurement: no proposal` | 置く物が無い（カーソルが地図の外・UI の上） |
-| `no measurement: notransf` / `no measurement: badtransf: <i>` | 提案の `transf` が読めない／その要素が数でない |
-| `no measurement: height failed: …` | 地面の高さの API がエラーを出した |
-| `no measurement: no fit` / `no measurement: no params` / `no measurement: no grade` | 高さが数でない／ランプの params が読めない／grade.lua が読めない |
-| `height unreadable` | 測った勾配が数でない |
-| `not kept: <キー> read back … after 3 sends of …` | GUI の `changeParam` が表に無い値を受けず、段の値に戻した（下の「後ろの手」） |
-| `changeParam failed: …` | `changeParam` がエラーを出した |
-
-ログ（`grep -F '[road_tunnel_ramp]'`。どれも種類ごとに 1 回だけ）:
-
-| 行 | 意味 |
-|---|---|
-| `ground auto: first measurement from the proposal: along=<a> across=<c>` | 提案から初めて測れた（正常。ゲームの起動から 1 回） |
-| `ground auto: no measurement from the proposal: <理由>` | 測れなかった（理由は上の `no measurement:` の後ろ。`no proposal` は出さない） |
-| `ground auto: enqueueJoin failed: …` | 歩をメインのスレッドに積めない |
-| `ground auto: step failed: …` | 歩がエラーを出した（次の歩は積み直す） |
-| `ground auto: a queued step did not run, queued again` | 積んだ歩が 8 回の tick の間走らなかった（react がまとめて捨てたなど）。積み直した |
-| `ground auto: measuring the proposal failed: …` / `ground auto: getProposalStringsFn not readable: …` | 包んだ Fn の中のエラー／Fn を読めない |
-| `ground auto: cannot load: …`、`ground auto: <フックのエラー>`、`ground auto: read port could not start`、提案のスクリプトの `cannot load …ground_auto.lua` | 読み込み・組み込みの失敗 |
-| `ground line: proposal transf not readable, line skipped` / `ground line: transf[<i>] is not a number, line skipped` / `ground line failed: …` | 勾配の行の側の同じ失敗 |
-
-診断の行（`grep -F 'ground auto diag:'`。原因の切り分け用、`ground_auto.lua` の `M.diag`・`M.diagNote`）:
-状態が前の行と変わったときだけ 1 行、`note timer set` / `note step skipped` も含めて 40 行で
-`stopped after 40 lines` を出して止まる（ゲームを起動し直すと数え直し）。
-頭は `auto=<n> reason=<理由> write=<ok|failed: …> restricted=<呼び出し>`。
-比べる状態は、カーソルを動かしても変わらないものだけ（auto・reason・restricted・write と、キーごとの
-`kind`・窓・Auto か・選択肢・エラー文）。その歩で送ったか・`curIsTarget`・`backIsTarget`・`resends`・
-数（value・cp・cur・back・target、測った勾配・位置）・`calloutErr` は `values` 以降に出すだけで、
-カーソルを動かすだけでは行は出ない。
-`kind`: `tracking`（追従している）／`missed`（前に送った値が次の歩で消えていた）／`gaveUp`（3 回で
-あきらめた）／`callFailed`（changeParam が例外）／`backOff`（送った直後に別の値を読んだ = changeParam が
-何もせずに戻った）／`hand`（Auto でない）／`none`（どの窓にもキーが無い）。
-読み方:
-- `kind=callFailed`・`reason=changeParam failed:`・`callErr=` → (a) changeParam の例外
-- `kind=missed` → `kind=gaveUp`・`reason=not kept:` → (b) メニューが値を保たない。
-  送った直後の `backIsTarget` は保たれたかの証拠にならない（changeParam は getParamByKey が読む欄を
-  その場で書く）。保たれたかは次の歩の `cur`（`kind=missed`）で見る
-- `auto=0 reason=not auto` と `kind=hand`・`n=`・`last=`・`cpAuto=`、または `kind=none`・`findErr=`
-  → (c) step が自動を見ていない。窓に getCurrentParams があるのに `cp=-` なら、そのキーはアクションに渡っていない（Hidden）
-- `restricted=<呼び出し>`（terrain height・<key>.changeParam・<key>.getParamByKey・
-  setGuiSaveData など）と `write=failed:` → (d) その呼び出しが断られた。callout の抑止の失敗は
-  `values` の `calloutErr=`
-- `reason=no measurement: none yet` が続く → 包んだ Fn が呼ばれていない（ログの first measurement も出ない）
-- `note timer set` が出て step の行が 1 行も出ない → タイマーが発火していないか、積んだ歩が走っていない。
-  `note step skipped: no ramp action` → 歩は走ったが、ランプの道具を持っていない
-
-### (A) 手動ゲーム内確認
-
-e2e でできない理由: 建設の道具を持つのも、カーソルを地図の上で動かすのも、
-`build-tool`（aom-probe だけ）とクリックが要る。(B) が通れば (A) は要らない。
-
-1. 斜面のある地図を読み込む（山の斜面か川岸。台帳 ~/tf3_research/aom_testmaps/LEDGER.md の傾斜地のセーブ）。
-2. 道路のメニューから Road Tunnel Ramp（全幅）を選ぶ（新しいセーブで初めて開く）。建設メニューの
-   2 つの地面の勾配が「自動」（英語では「Auto」）になっていること。ツールチップに自動の説明があること。
-3. 斜面の上でカーソルをゆっくり動かす。配置カーソルの下の行が
-   「地面の勾配: 縦断 +x%、横断 +y%（自動: 縦断 +x%、横断 +y%）」になり、
-   止めて 1 秒以内に 2 組の値がそろうこと。
-4. 道路の端に吸い付かせて、同じく 1 秒以内に 2 組の値がそろうこと（吸い付いた位置と向きで測る）。
-5. そのまま設置する。擁壁・笠石・ポータル天蓋が斜面に沿い、下り側で浮かないこと。
-   同じ場所に縦断・横断を 0% にして建てたときより、地面とのずれが小さいこと。
-6. 測っている間の建設メニューの地面の勾配のスライダーの表示が何か（「自動」のままか、
-   ほかの段か）を見る（設置後の設定ウィンドウには地面の勾配は出ない: postConstructionModifiable
-   でない）。設置したランプの設定ウィンドウで道路の種類を変えて建て直しても、
-   擁壁と笠石が斜面に沿ったまま（0% の形に戻らない）こと。
-7. 地面の勾配の片方を 5% にして動かし、もう片方だけ値が変わること。
-8. 中央のランプで 2〜5 を繰り返す。
-9. その間の eval（上の 1 行）を 2〜3 回打ち、`src = "proposal"`、`reason` が無く、`sends` と
-   `measures` が増え、`along` / `across` が行の値と合うこと。
-
-### (B) aom-probe の e2e（build-tool）
-
-試験用の地図（傾斜地）で、aom-probe が占有のゲームで行う:
-
-1. `tf3ctl build-tool --res road_tunnel_ramp/ramp.con --menu road`（`--template` は
-   メニューの札の番号。要らなければ付けない）で道具を持つ。
-2. `pointer 0.5,0.5` → 3 秒待つ → eval で `mirror` を読む。
-   合格: `auto = 2`、`src = "proposal"`、`reason` が無い、`measures > 0`、`sends > 0`、
-   `sentAlong` / `sentAcross` が 1000 ± 20 の中で `1000 + along`・`1000 + across` を 0.1 に丸めた値。
-   ログに `ground auto: first measurement from the proposal` が 1 行あり、
-   `enqueueJoin failed`・`step failed`・`queued again`・`restricted=` が無いこと。
-3. `pointer` を勾配のちがう斜面の別の点（0.4,0.5 と 0.6,0.5 など）に動かし、同じく読む。
-   合格: 点ごとに `sentAlong` / `sentAcross` が変わり、そのとき `x`, `y`, `along`, `across` も
-   変わり、`sends` が増える（勾配が 0.1% の丸めで同じ点どうしでは、記録は書き直されない）。
-   回転を 0 以外（π/2 と π/4。回転の変え方は aom-probe に聞く）にして同じ点で読み、
-   `angle` がその回転になり、`along` / `across` が配置カーソルの下の行の初めの値と合うこと。
-4. `frame --out <png>` で配置カーソルの下の行に「(Auto: …)」が出て、`along` / `across`
-   と同じ数であること。
-5. 道路の端に吸い付く点に `pointer` → 読む。`x`, `y`, `angle` が吸い付いた位置と道路の向き
-   （カーソルの点でなく）で、`sentAlong` / `sentAcross` が行の初めの値と合うこと。
-6. 平らな所で `pointer` → 読む。`along`, `across` が 0 に近く、`sentAlong` が 1000 前後。
-7. 中央のランプ（`road_tunnel_ramp/median.con`）で 2〜4。
-8. `build-tool --close`。設置まで見るなら、(A) の 5（クリックが要る）。
-
-結果で決めること:
-
-| 見たもの | 決めること |
-|---|---|
-| `reason` に `not kept` が出る | GUI の `changeParam` が表に無い値を受けない。後ろの手（0.1% 刻みの表）に切り替える |
-| 2〜5 が合う | このまま出す |
-| `reason = no measurement: none yet` のまま・`measures = 0` | 包んだ `getProposalStringsFn` が呼ばれていない。包む所（getActionParams のフック）を考え直す |
-| `restricted=` か `enqueueJoin failed` が出る | メインのスレッドでも断られる。書く所を考え直す |
-| 設置したランプの勾配が `sentAlong` と違う（`placed_read.lua` の params、建設物の `params.rtr_ground_along`） | 設置の命令が params を写していない。後ろの手 |
-
-### 後ろの手（0.1% 刻みの表）
-
-`changeParam` が表に無い値を受けないときは、スライダーの表を −20.0〜+20.0% の
-0.1% 刻み（401 段）＋自動にし、測った値はいちばん近い段の番号で送る。
-変えるのは `ground_auto.lua` の `encode` / `decode`（と `ramp.con.lua` / `median.con.lua`
-の表を作る行）だけで、測る所・送る所・記録はそのまま。手で選ぶスライダーが細かく
-なりすぎるのが欠点（段送りで 1% 動かすのに 10 回）。
-
-### ゲームでは未確認のこと（【推測】）
-
-| こと | 読むもの |
-|---|---|
-| GUI の `changeParam` が表に無い値（1003.7）をそのまま params に残す（建設の命令で送った表に無い値は `updateFn` に届いた【計測、rta150】） | `reason` に `not kept` が無いこと |
-| 包んだ `getProposalStringsFn` が、40460 の GUI で提案ごとに呼ばれる（40459 のソースでは呼ばれる【ソース】builtin.d.tl 1420〜1422） | `measures` が増えること、ログの first measurement |
-| `react.enqueueJoin` で積んだ歩では `changeParam`・`setGuiSaveData`・`getParamByKey` が断られない | 診断の行に `restricted=` と `write=failed:` が無いこと |
-| 提案の 1 つ目の建設物の `transf` が、置くランプの原点と向き（吸い付いたときも） | (B) の 5、置いた後の建設物の `transf` |
-| 送った後に情報のコールアウトが出ない（2 つのスライダーは location が無く、`changeParam` が `constructionOpenCalloutFromParams` を出す【ソース】construction.tl 1862〜、40459。送った後に `constructionSetSuppressCallout` を出している） | (A) の 3 でカーソルを動かす間、建設メニューの横に何もちらつかないこと。(B) の 3 の後の `frame` |
-| 設置したランプを設定ウィンドウで建て直しても、params の 1003.7 が 1000（0%）に丸められない | 道路の種類を変える建て直しの前後で、建設物の `params.rtr_ground_along` と形（`frame`） |
-| `react.onStepTimer` が、建設の道具の描画ごとに登録し直しても 0.25 秒ごとに 1 回動く | `steps` の増え方（1 秒に 4 前後） |
-| 自動のスライダーが測った値（1003.7）を受けた後も「自動」を出す | (A) の 2 と 6、`frame` |
+| 読むもの | 方法 | 合格 |
+|---|---|---|
+| 置き方 | 平らな所・上り坂・下り坂（−5% と −10% くらい）に、全幅のランプと中央のランプを 1 つずつ | 4 か所とも置ける |
+| 側道 | `tf3ctl around` で中央のランプの側道の辺を数える。撤去を 1 本ずつ | 片側 1 本。撤去は 1 本につき 1 回 |
+| 地面 | `frame` で擁壁の始まり（x = 0）・ポータル天蓋の脇・手前の道路の脇・側道の外側 | 地面のすき間・壁の端のむき出し・浮きが無い。x = 0 の両脇で手前の道路と擁壁の端の間に段が無い |
+| トンネル | 下り坂で、天蓋の先の地面を `frame` | 底のトンネルの筒が地面から出ていない |
+| 側道の縁 | 側道に寄った `frame` | 歩道の側の縁石はそのまま、擁壁の側に縁石が無い（高速道路の縁） |
+| 古いセーブ | 1.4.1 で勾配つきで置いた中央のランプのセーブを読み込む | 落ちない |
 
 ## 設定のパネルとトンネルの種類（Unreleased）
 
@@ -561,5 +369,5 @@ tf3ctl event road_tunnel_ramp.settings_confirm --param '{"entity":<id>,"rtr_stre
 | 命令の callback の中からの state の書き込みが効く | 印が付いたとき・断られたときのどちらも、`rtr_tram` が 3 か 4 のランプで線路が選んだ側だけになること |
 | 設定ウィンドウでの建て直しが通る（印の付いたランプ。全幅のランプは道路の種類、中央のランプはトラム線路と架線を変える） | 建て直しの後に `placed_read.lua` で `marked` が true のままで、`starts[].joined` に辺があること。建て直しが断られたときはゲームの画面にエラーが出る（`frame`）。建て直しは、設定ウィンドウと同じ形の置き換え（params を写して上書き → createProposalReplaceConstruction → makeWorldBuildProposalCmd(p,nil,false,true)。gui/gui/construction/construction.tl 1281–1296、build 40456）を `eval` で送って起こす（rtr130 の e2e と同じ送り方。~/tf3_research/mod_keeper/rtr130_20261208/REPORT.md）。その前後をこの表の口で読む |
 | トラム線路の設定を変えた後の、手前の道路の線路 | `approach_lanes.lua` に手前の道路の辺（`starts[].joined`）と建設物の id を入れ、レーンごとの `TRAM` / `ELECTRIC_TRAM` を読む。README のとおり、なし→線路では線路は増えず、線路→なしでは残り、右か左にして両側に線路が残っていれば反対側だけ外れる |
-| 中央のランプで、中央の道を側道にぶつからない道に変えると、擁壁ごと建て直し、側道と擁壁の間の地面が側道の高さのまま。狭めたときは、擁壁・笠石・壁高欄が手前の道路との継ぎ目から 3 m 奥で始まる。側道にぶつかる道を選ぶと建て直しは設置したときの中央のままで、ログに 1 行出る。設定ウィンドウの中央の道の表示は、選んだ値のまま残る（updateFn は保存される params を直せない【ソース】） | `placed_read.lua` の `rtr_street` と `rtr_placed_street`、建設物の辺の種類（中央の道の種類）、`frame`（擁壁・地面・傾斜地の手前の擁壁が手前の道路の脇のまま。狭めたときは継ぎ目から 3 m の範囲に擁壁・笠石・壁高欄が無いこと）、`grep -F '[road_tunnel_ramp] median: centre street'` の行 |
+| 中央のランプで、中央の道を側道にぶつからない道に変えると、擁壁ごと建て直し、側道と擁壁の間の地面が側道の高さのまま。狭めたときは、擁壁・笠石・壁高欄が手前の道路との継ぎ目から 3 m 奥で始まる。側道にぶつかる道を選ぶと建て直しは設置したときの中央のままで、ログに 1 行出る。設定ウィンドウの中央の道の表示は、選んだ値のまま残る（updateFn は保存される params を直せない【ソース】） | `placed_read.lua` の `rtr_street` と `rtr_placed_street`、建設物の辺の種類（中央の道の種類）、`frame`（擁壁・地面。狭めたときは継ぎ目から 3 m の範囲に擁壁・笠石・壁高欄が無いこと）、`grep -F '[road_tunnel_ramp] median: centre street'` の行 |
 | 設定ウィンドウでの建て直しの後も、中央のランプの側道の地面と、プレイヤーがトラム線路ツールで敷いた側道の線路が残る | 中央のランプの側道の辺を `approach_lanes.lua` で建て直しの前後に読み、`TRAM` / `ELECTRIC_TRAM` が同じこと。地面は `frame`（印の建て直しは設置の直後に自動で走るので、ツールで敷くのはその後になる） |

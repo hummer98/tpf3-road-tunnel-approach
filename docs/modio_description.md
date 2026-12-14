@@ -19,7 +19,7 @@ Snap it to the end of a street. It lays a flat approach street, the descent in a
 - Street type, tram track, catenary and the tunnel type (rock, or concrete from 1970) can be changed after placement in the **Approach settings** panel of the placed ramp's window. Nothing changes until you press **Confirm**, which shows the price: what the game charges for the rebuild, charged once. If the game refuses the rebuild, the panel says why and nothing is charged. Only the ramp itself is rebuilt; the flat approach is an ordinary street once built and keeps its street type; a Tram track change does not lay track there (lay it with the Tram Track Tool).
 - Max grade in five steps, from Very gentle (10%) to Very steep (the shortest length the game accepts), and underground depth 13–25 m in 1 m steps, both in the bottom bar: the ramp length then follows by itself (Auto, the shortest length that keeps the grade for the depth, up to 400 m), or pick 40–100 m in the settings window; approach length 6–50 m, retaining wall 1.5 m (with a parapet) or 3.4 m, traffic side and direction.
 - Portal cover length 12–24 m (18 m initially; it starts 6 m in front of the portal). The mod setting **Initial portal cover length** picks the value new ramps start on.
-- Ground slope along and across (−20 to +20%, or Auto, initially: the slope of the ground where the ramp is placed): the walls, coping and cover follow sloped ground. The steepest grade and length of the settings, the measured slope of the ground under the cursor, and the tunnel floor's elevation and depth (to line up your own tunnel) are shown under the build cursor.
+- On sloped ground the ramp keeps its flat-ground shape from the height of the point it snaps to, and the ground is cut or filled to it. The steepest grade and length of the settings and the tunnel floor's elevation and depth (to line up your own tunnel) are shown under the build cursor.
 
 ### Median Tunnel Approach: only the centre goes down
 
@@ -27,11 +27,11 @@ A tunnel approach across a whole town street leaves no street for houses to fron
 
 - Entry street: 2, 4 or 6 lanes (one lane in each side street with 2 and 4, two with 6).
 - Centre street: two lanes for motor vehicles only (initial setting), Small Street, Country Road or One-Lane Highway.
-- The side streets are as long as the walls and the portal cover together, so they follow the ramp length, depth and slopes. **Side street extension** (0–50 m, 3 m initially) runs them on in front of the walls, beside the approach street. Once built they are ordinary streets: the town builds houses on their outer side, none on the wall side.
+- The side streets are as long as the walls and the portal cover together, so they follow the ramp length and depth. **Side street extension** (0–50 m, 3 m initially) runs them on in front of the walls, beside the approach street. Once built they are ordinary streets: the town builds houses on their outer side, none on the wall side.
 - **You draw the fork and the merge yourself.** I wanted this to be one piece that joins a four-lane street cleanly at both ends. I tried every way I could find and the game would not have it. Sorry: this part is yours to draw. Nothing joins the side streets to the road: draw an S-curve from the road out to each side street's near end, and join their far ends back past the portal cover. The street menu has the one-lane side street for this: **Side street (one-way, one sidewalk)**, with the small streets. Draw it the way its traffic runs and its sidewalk is on the right, the outside of the trench with right-hand traffic. (With entry 6 the side streets have two lanes; join them with an ordinary street.)
 - Tram track, catenary, the centre street and the tunnel type can be changed after placement, as on the full-width ramp. The centre street can be changed to any street whose walls and copings stay off the side streets; if one would reach them, the panel says so and cannot confirm it. When it is narrowed, the ground freed beside the walls is graded from the copings up to the side streets, and the walls, copings and parapets start 3 m in from where the approach street meets the trench.
 - Tram track on the side streets: after placement, the Tram Track Tool can lay a track on the side streets, on the lane next to the sidewalk, with or without catenary. The Tram track setting itself lays none there.
-- Retaining wall, max grade, ramp length, approach length (30–50 m, room for the fork), depth, traffic side, traffic direction (highway centre) and ground slope as on the full-width ramp.
+- Retaining wall, max grade, ramp length, approach length (30–50 m, room for the fork), depth, traffic side, traffic direction (highway centre) as on the full-width ramp.
 
 ### Notes
 
@@ -58,7 +58,7 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 - 道路種類・トラム線路・架線・トンネルの種類（岩、または 1970 年からコンクリート）は、設置した後でも、設置したランプのウィンドウの **進入路の設定** で変えられます。**確定** を押すまで何も変わらず、ボタンに費用が出ます（ゲームが建て直しにかける費用で、その額を 1 回だけ払います）。ゲームが建て直しを断ったときは、理由を出し、費用はかかりません。建て直すのはランプだけです。手前の平らな道路は建設後ふつうの道路で、道路の種類は残ります。トラム線路の設定を変えても手前の道路には線路が付かないので、トラム線路ツールで敷いてください。
 - 最大勾配（非常にゆるい 10% から非常に急（ゲームが受け付ける最短の長さ）までの5段階）と地下深度 13〜25 m（1 m 刻み）を下のバーで選ぶと、ランプの長さが自動で決まります（深さに対してその勾配に収まる最短の長さ、最長 400 m）。設定ウィンドウで 40〜100 m を選ぶこともできます。手前の道路の長さ 6〜50 m、擁壁 1.5 m（壁高欄付き）か 3.4 m、通行区分、進行方向。
 - ポータル天蓋の長さ 12〜24 m（初期設定 18 m。天蓋は坑口の 6 m 手前から始まります）。MOD の設定「天蓋の長さの初期値」で、新しく設置するときの値を選べます。
-- 地面の縦断・横断勾配（−20〜+20%、または自動。初期設定は自動で、ランプを設置する位置の地面の勾配を使います）：傾斜地で擁壁・笠石・天蓋が地面に沿います。いまの設定での最大勾配と長さ、カーソルの下の地面の勾配、トンネル底の標高と深さ（自分のトンネルの高さ合わせに）を、配置カーソルの下に出します。
+- 傾斜地でも、吸い付いた位置の高さから平らな地面と同じ形で建て、地面をそこまで削るか盛ります。いまの設定での最大勾配と長さ、トンネル底の標高と深さ（自分のトンネルの高さ合わせに）を、配置カーソルの下に出します。
 
 ### 道路中央の地下進入路：中央だけを下ろす
 
@@ -66,11 +66,11 @@ License: MIT. Source code: https://github.com/hummer98/tpf3-road-tunnel-approach
 
 - 入口の道：2・4・6 車線（2 と 4 では側道が各1車線、6 では各2車線）。
 - 中央の道：2車線の車専用（初期設定）、街道（小）、田舎道（小）、1車線高速道路。
-- 側道は擁壁とポータル天蓋を合わせた長さで建ち、ランプの長さ・深さ・勾配に合わせて伸び縮みします。建設後はふつうの道路になり、町は側道の外側に建物を建てます。擁壁の側には建ちません。
+- 側道は擁壁とポータル天蓋を合わせた長さで建ち、ランプの長さ・深さに合わせて伸び縮みします。建設後はふつうの道路になり、町は側道の外側に建物を建てます。擁壁の側には建ちません。
 - **分かれ目と合流は自分で引きます。**本当は、4車線の道の前後にそのままきれいにつながる、ひとまとまりの形にしたかったのですが、どうやってもできませんでした。すみませんが、ここは自分で引いてください。 側道はどこにもつながっていません。道路から各側道の手前の端へ S 字に道を引き、天蓋の先で遠い端どうしを道路に戻してください。そのための1車線の側道が、道路のメニューの「街道（小）」の並びにあります：**側道（片側歩道の一方通行）**。車の進む向きに引くと歩道が右に来て、右側通行では掘り割りの外側になります（入口 6 の側道は2車線なので、ふつうの道路でつないでください）。
 - トラム線路・架線・中央の道・トンネルの種類は、全幅のものと同じく、設置した後でも変えられます。中央の道は、擁壁と笠石が側道にぶつからない道なら、どれにでも変えられます。側道にぶつかる道を選んだときは、パネルが理由を出し、確定できません。狭めると、擁壁の脇に空いた地面は、笠石の脇から側道の高さまでならし、擁壁・笠石・壁高欄は手前の道路との継ぎ目から 3 m 奥で始まります。
 - 側道のトラム線路：設置した後で、トラム線路ツールで側道に線路を敷けます。線路は歩道の隣の車線に付き、架線のあり・なしを選べます。トラム線路の設定では、側道に線路は付きません。
-- 擁壁・最大勾配・ランプの長さ・手前の道路の長さ（30〜50 m。分かれ目を引く余地）・地下深度・通行区分・進行方向（中央が高速道路のとき）・地面の勾配は、全幅のものと同じです。
+- 擁壁・最大勾配・ランプの長さ・手前の道路の長さ（30〜50 m。分かれ目を引く余地）・地下深度・通行区分・進行方向（中央が高速道路のとき）は、全幅のものと同じです。
 
 ### 注意
 
