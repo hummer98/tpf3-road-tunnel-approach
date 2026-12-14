@@ -37,9 +37,18 @@ The first public release is 1.0.0 (`revision` 10000).
 - The cars-only street (two lanes, no sidewalk, 8 m; the full-width
   ramp's eighth street type and the median approach's centre) is in the
   street menu as **Motor vehicle street (two lanes, no sidewalk, 8m)**,
-  with the small streets after the side street, to go on with the same
-  street from the ramp. Its name and description in every language now
-  name the street rather than the tunnel approach.
+  with the country roads after the small country road, with the country
+  road's icon, to go on with the same street from the ramp. Its name and
+  description in every language now name the street rather than the
+  tunnel approach.
+- **Country-look side streets**: a Median Tunnel Approach whose centre is
+  a highway, a country road or the cars-only street lays side streets in
+  the country road's look (white edge lines, no curb, a flat sidewalk),
+  the same width and lanes as the town ones; a town street centre keeps
+  the town side streets. The right-hand one is in the street menu with
+  the country roads as **Side street (country, one-way, one sidewalk)**,
+  to join them by hand. The type is the one laid at the first build: a
+  placed ramp whose centre is changed keeps its side streets.
 
 - **Approach settings panel** in a placed ramp's window (both
   constructions; click the ramp or the tunnel stub under it): Street type
@@ -79,6 +88,10 @@ The first public release is 1.0.0 (`revision` 10000).
   the wall side; the sidewalk side has none either (the four
   one-sided-sidewalk side streets, with or without tram track). Their
   outer border is the highway's (`new_highway_border.mtl`).
+- **The country, highway and cars-only ramp streets are marked as country
+  roads** (`country = true`, as the base country roads and highways), as
+  are their country-look side streets, so the ramp, its side streets and
+  the roads they meet carry the same mark.
 - **The side streets have no street lights**: where a side street meets
   the town street, the light on the inside of the curve stood in the
   crossing, on the town street's tram track. Fireplugs and bins stay.
