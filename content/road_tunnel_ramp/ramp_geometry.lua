@@ -243,17 +243,23 @@ M.RUNOUT_MIN, M.RUNOUT_MAX, M.RUNOUT_DEFAULT = 10, 100, 30
 M.HOLD_AHEAD = 30
 -- The ground on the approach street just in front of the trench start
 -- (x = -APPROACH_CUT .. 0, across the street) is cut down to the street
--- (M.build, the last list). Every body face starts at x = 0, and the
--- approach street's own terrain seems not to reach its node there [guess],
--- so on ground
--- rising toward the ramp a ridge of the old ground stayed across the
--- street: 1.1 / 2.2 / 4.2m over it on a 5 / 10 / 20% slope, x -4.3 to
--- +1.3, highest at -2; none on level ground or a falling slope [measured
--- 2026-12-14, placed ramp, tf3ctl]. A face moves only the heightmap's
--- points inside it, 4m apart [source: tf3_kb terrain.md, 4m base grid],
--- 5.7m along a diagonal heading: 8m holds at least one row of them past
--- the ridge's far foot whatever the heading, and stays on the street
--- (at most the approach's length).
+-- (M.build, after the body's other lists). Every body face starts at
+-- x = 0, and every edge is laid with alignTerrain false, the approach
+-- street too; whatever shapes that street's ground once it is the
+-- world's seems not to reach its node at x = 0 [guess: who aligns a
+-- handed-over street's ground is not recorded], so on ground rising
+-- toward the ramp a ridge of the old ground stayed across the street:
+-- 1.1 / 2.2 / 4.2m over it on a 5 / 10 / 20% slope, x -4.3 to +1.3,
+-- highest at -2; none on level ground or a falling slope [measured
+-- 2026-12-14, placed ramp, tf3ctl]. The heightmap's points are 4m apart
+-- [source: tf3_kb terrain.md, 4m base grid], 5.7m along a diagonal
+-- heading: 8m holds at least one row of them past the ridge's far foot
+-- whatever the heading [guess: that a face sets the points inside it],
+-- and stays on the street (at most the approach's length).
+-- Known limit: the full-width ramp keeps no record of the street it was
+-- placed with (the median's rtr_placed_street), so after a street change
+-- in the settings panel the cut is the new street's width, not that of
+-- the street left in the world.
 M.APPROACH_CUT = 8
 
 -- Tram track (rtr_tram, rtr_tram_wire; both constructions). The user:

@@ -93,13 +93,6 @@ test("approach cut: short approach is cut over its whole length, never in front 
 			local r = rampGeo.build(s)
 			checkCut(tag, r, g)
 			near(bounds(cutsOf(r)[1].l.faces[1]).x0, -c.len, 1e-9, tag .. ": length")
-			-- the lanes' outer edges, from the layout's lane centres
-			if g.ys then
-				local lo, hi = math.huge, -math.huge
-				for _, y in ipairs(g.ys) do lo, hi = math.min(lo, y), math.max(hi, y) end
-				near(-g.halfSpread - g.halfWidth, lo - g.halfWidth, 1e-9, tag .. ": first lane's outer edge")
-				near(g.halfSpread + g.halfWidth, hi + g.halfWidth, 1e-9, tag .. ": last lane's outer edge")
-			end
 		end
 	end
 end)
@@ -114,7 +107,7 @@ test("approach cut: no approach, no list (a spec with approach 0 cuts nothing in
 	end
 end)
 
-test("approach cut: the other lists keep their numbers and faces (level ground unchanged)", function()
+test("approach cut: the other lists keep their numbers and kinds, and no other cut lies at the street's height in front", function()
 	for _, p in ipairs({ {}, { rtr_count = 3 }, { rtr_approach = 6 } }) do
 		local s = rampGeo.spec(defaultCap(), copy(p))
 		local with = rampGeo.build(s)

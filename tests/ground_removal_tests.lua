@@ -118,7 +118,7 @@ local function checkHold(hold, g, name)
 	end
 end
 
-test("ground removal U1: the full-width ramp builds what 90c8a94 built at 0% / 0%, to the bit, whatever the ground params; only goal 8's list is new", function()
+test("ground removal U1: the full-width ramp builds what 90c8a94 built at 0% / 0%, to the bit, whatever the ground params; only goal 8's list and the approach cut are new", function()
 	local n = 0
 	for bi, base in ipairs(RAMP_BASES) do
 		local old = oldRampBuild(base)
