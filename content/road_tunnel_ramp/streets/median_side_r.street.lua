@@ -28,10 +28,12 @@ return {
 			name = "::/infrastructure/street/town/mat/town_new_street_paving.mtl",
 			size = { 6.0, 6.0 }
 		},		
-		-- The road's outer border is the highway's, a curbless shoulder,
-		-- so the wall side has no curb (1.5.0, PLAN goal 7); the sidewalk's
-		-- curb and inner border below stay the town's. Name and size as in
-		-- base's highway.street.lua.
+		-- The road's outer border is the highway's, a curbless shoulder
+		-- (1.5.0, PLAN goal 7); the sidewalk's inner border below stays the
+		-- town's. Name and size as in base's highway.street.lua. This alone
+		-- did not take the curb off the wall side (the user's in-game
+		-- screenshot, 2026-12-14); taken to be sidewalkCurb's, below
+		-- (a guess until the in-game check).
 		streetBorder = {
 			name = "::/infrastructure/street/highway/mat/new_highway_border.mtl",
 			size = { 24, 0.4 }
@@ -94,9 +96,13 @@ return {
 			-- name = "::/infrastructure/street/town/mat/new_medium_sidewalk_border_outer.mtl",		
 			-- size = { 8.0, 0.41602 }
 		-- },
+		-- No curb: a curb stood on the wall side too, where there is no
+		-- sidewalk, and a style has no way to draw sidewalkCurb on one
+		-- side only. Both sides go without, to try (the user, 2026-12-14:
+		-- 「1をやってみましょう」); the in-game check is whether the wall
+		-- side's curb goes and the sidewalk's 0.15 m step still draws
+		-- whole. Empty, as the town descents' styles write it.
 		sidewalkCurb = {
-			name = "::/infrastructure/street/town/mat/new_town_sw_curb.mtl",
-			size = { 24, .35 }
 		},
 		-- sidewalkWall = {
 			-- name = "::/infrastructure/street/town/mat/new_medium_sidewalk_wall.mtl",

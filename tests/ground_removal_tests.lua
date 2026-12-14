@@ -338,11 +338,15 @@ test("ground removal U4: old params with rtr_ground_* (a ramp placed on a stated
 	end
 end)
 
--- Goal 7: the one-sided side streets' outer border is the highway's (no
--- curb on the wall side); the sidewalk's curb and inner border stay the
--- town's. Values as in base's highway.street.lua (40460,
--- street/highway/highway.street.lua: mat/new_highway_border.mtl, { 24, 0.4 }).
-test("ground removal goal 7: the median side streets' street and junction borders are the highway's; the sidewalk's stay", function()
+-- Goal 7: the one-sided side streets' outer border is the highway's;
+-- the sidewalk's inner border stays the town's. Values as in base's
+-- highway.street.lua (40460, street/highway/highway.street.lua:
+-- mat/new_highway_border.mtl, { 24, 0.4 }). The highway border alone did
+-- not take the curb off the wall side (the user's in-game screenshot,
+-- 2026-12-14), so the styles also draw no sidewalkCurb at all, on either
+-- side: an empty block, as this mod's town descents' styles write it
+-- (the user, 2026-12-14: 「1をやってみましょう」).
+test("ground removal goal 7: the median side streets' street and junction borders are the highway's; no curb; the inner border stays", function()
 	local HIGHWAY = "::/infrastructure/street/highway/mat/new_highway_border.mtl"
 	local dir = root .. "/content/road_tunnel_ramp/streets/"
 	for _, n in ipairs({ "median_side_r", "median_side_l", "median_c_side_r", "median_c_side_l" }) do
@@ -355,7 +359,9 @@ test("ground removal goal 7: the median side streets' street and junction border
 			eq(d.materials[k].name, HIGHWAY, n .. " " .. k)
 			eq(d.materials[k].size[1], 24, n .. " " .. k .. " size"); eq(d.materials[k].size[2], 0.4, n .. " " .. k .. " size")
 		end
-		eq(d.materials.sidewalkCurb.name, "::/infrastructure/street/town/mat/new_town_sw_curb.mtl", n .. " curb")
+		local curb = d.materials.sidewalkCurb
+		assert(type(curb) == "table", n .. " sidewalkCurb block")
+		eq(next(curb), nil, n .. " sidewalkCurb empty (no curb on either side)")
 		eq(d.materials.sidewalkBorderInner.name, "::/infrastructure/street/town/mat/new_town_sw_in.mtl", n .. " inner border")
 		-- every template of this side street (plain, tram, electrified
 		-- tram) draws with this style, so all of them get the border

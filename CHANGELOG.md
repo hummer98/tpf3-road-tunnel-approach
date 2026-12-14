@@ -75,10 +75,10 @@ The first public release is 1.0.0 (`revision` 10000).
 - **Median Tunnel Approach: one straight side street per side** on any
   ground, level with the snap point, so a side street is one piece to
   bulldoze (on downhill ground 1.4 laid it in 5 m pieces).
-- **The side streets' wall-side edge is the highway's curbless border**
-  (`new_highway_border.mtl`): no curb along the coping. The sidewalk keeps
-  the town street's curb (the four one-sided-sidewalk side streets, with
-  or without tram track).
+- **The side streets have no curb**, so none stands along the coping on
+  the wall side; the sidewalk side has none either (the four
+  one-sided-sidewalk side streets, with or without tram track). Their
+  outer border is the highway's (`new_highway_border.mtl`).
 - **The side streets have no street lights**: where a side street meets
   the town street, the light on the inside of the curve stood in the
   crossing, on the town street's tram track. Fireplugs and bins stay.
