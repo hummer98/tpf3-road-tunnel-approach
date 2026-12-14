@@ -68,9 +68,11 @@ test("approach cut: the whole approach, LESS at the approach street's height, ac
 		{ rtr_count = 3, rtr_street = 8 },
 		{ rtr_tram = 2 },
 		{ rtr_placed = 1 },
-		{ rtr_placed = 1, rtr_hand_over = 0 },
+		{ rtr_placed = 1, rtr_approach_hand_over = 0 },
+		{ rtr_approach_hand_over = 2 },
 	}) do
 		local tag = "ramp " .. tostring(p.rtr_count or 1) .. " " .. tostring(p.rtr_approach) .. " placed " .. tostring(p.rtr_placed)
+			.. " hand over " .. tostring(p.rtr_approach_hand_over)
 		local s = rampGeo.spec(defaultCap(), copy(p))
 		local g = rampGeo.layout(s)
 		local r = rampGeo.build(s)

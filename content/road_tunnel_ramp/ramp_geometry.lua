@@ -255,12 +255,18 @@ M.HOLD_AHEAD = 30
 -- ramp) left the rest of the approach buried under rising ground before
 -- placement. The user, 2026-12-14: 「置いたら治るんですが、プレビューでは
 -- 盛り上がったまま」. So the cut covers the approach's whole length
--- (rtr_approach, 6-50m; the median's at least 30m), which the placed
--- ramp's ground already is: placed, nothing changes.
+-- (rtr_approach, 6-50m; the median's at least 30m), where the placed
+-- ramp's street already is level: placed, the street should not change
+-- [guess: not measured after this change; the banks beside the street,
+-- slopeHigh 1 here, may differ from the street type's own]. With the
+-- approach kept in the construction (rtr_approach_hand_over 0 / 2, e2e
+-- only) the placed ground is cut too, where it was left before.
 -- Known limit: the full-width ramp keeps no record of the street it was
 -- placed with (the median's rtr_placed_street), so after a street change
 -- in the settings panel the cut is the new street's width, not that of
--- the street left in the world.
+-- the street left in the world: a wider street cuts a band beside the
+-- handed-over one over the approach's whole length (8m before), where
+-- the town may have built.
 
 -- Tram track (rtr_tram, rtr_tram_wire; both constructions). The user:
 -- 「今は設置時にトラム路線を指定できますか？」「高架線 あり・なし／トラム
