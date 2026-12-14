@@ -94,7 +94,7 @@ In the order of the build menu. Max grade, Underground depth, Parallel streets a
 | Max grade | 10% (very gentle), 15% (gentle), 20% (normal), 28% (steep), Shortest (very steep), stepped with O / P. The target for the steepest grade of the descent; with Ramp length on Auto it sets the length | 20% |
 | Underground depth | 13–25 m in 1 m steps (13 m keeps earth above the tunnel roof) | 16 m |
 | Parallel streets | 1, 2, 3 (2 m between carriageways) | 1 |
-| Traffic direction | Into tunnel / Out of tunnel: one-way highways only; picks which way traffic flows on the street that snaps | Into tunnel |
+| Traffic direction | In / Out: one-way highways only; picks which way traffic flows on the street that snaps | In |
 | Street type | One-Lane Highway (one-way, 9 m), Small Country Road (14 m), Small Street (16 m), Two-Lane Highway (one-way, 18 m), Medium Country Road (22 m), Medium Street (24 m), Large Street (32 m), Two lanes, motor vehicles only (no sidewalk, 8 m) | Small Street |
 | Tram track | None / Both / Right / Left: a tram track on the flat approach, the descent and the tunnel stub, on the same lane all the way. Both: the outer lane of each direction, as the base game's tram streets have it (on a one-way highway: its outer lane). Right / Left: only the lane on that side, facing the tunnel (on a one-way highway, facing the way its traffic runs); which lane that is follows Traffic side. On a street with sidewalks the game lays the flat approach's track in both directions' outer lanes, so right after the build the mod lays the approach again with the track on the chosen side only (it is an ordinary street once built). If the game refuses that, the approach keeps both, and the other side's track can be taken off with the street tool | None |
 | Catenary | Yes / No: the overhead wire over the tram track; without it only trams that need no wire can run. No effect without a track | Yes |
@@ -309,7 +309,7 @@ In the order of the build menu. Max grade, Underground depth and Traffic directi
 |---|---|---|
 | Max grade | 10% (very gentle) to Shortest (very steep), as on the full-width ramp | 20% |
 | Underground depth | 13–25 m in 1 m steps | 16 m |
-| Traffic direction | Into tunnel / Out of tunnel; the highway centre only | Into tunnel |
+| Traffic direction | In / Out; the highway centre only | In |
 | Entry street | 2 (Small Street, 16 m) / 4 (Medium Street, 24 m) / 6 (Large Street, 32 m) | 4 |
 | Centre street | One-lane highway (one-way, 9 m), Country Road (small, 14 m), Small Street (16 m), two lanes for motor vehicles only (8 m) | Motor vehicles only |
 | Tram track | None / Both / Right / Left: on the centre's flat approach, descent and tunnel stub, as on the full-width ramp. The side streets get none from this setting; lay it on them after placement with the Tram Track Tool | None |
@@ -501,7 +501,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 | 最大勾配 | 10%（非常にゆるい）・15%（ゆるい）・20%（ふつう）・28%（急）・最短（非常に急）。O／P で切り替えます。下り坂のいちばん急な所の勾配の目標で、ランプの長さが自動のとき、長さがこれで決まります | 20% |
 | 地下深度 | 13〜25 m、1 m 刻み（13 m あればトンネルの天井の上に土が残ります） | 16 m |
 | 並列車道数 | 1本・2本・3本（車道の間は 2 m） | 1本 |
-| 進行方向 | トンネルへ下る／トンネルから上る。一方通行の高速道路だけ。接続する車道の交通の向きを選びます | トンネルへ下る |
+| 進行方向 | 入口／出口。一方通行の高速道路だけ。接続する車道の交通の向きを選びます | 入口 |
 | 道路種類 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線高速道路（一方通行・18 m）、田舎道（中）（22 m）、街道（中）（24 m）、街道（大）（32 m）、2車線 車専用（歩道なし・8 m） | 街道（小） |
 | トラム線路 | なし／両方／右／左。手前の平らな道路・下り坂・底のトンネルに、同じ車線でトラムの線路を通します。両方：各方向の外側の車線（バニラのトラム線路付きの道路と同じ。一方通行の高速道路では外側の車線）。右・左：トンネルを向いて、その側の車線だけ（一方通行の高速道路では、車の進む向きに見て）。どの車線になるかは「通行区分」で決まります。歩道のある道路では、ゲームが手前の平らな道路の両方向の外側の車線に線路を付けるので、建設の直後に MOD が手前の道路を敷き直し、選んだ側の車線だけに線路を残します（手前の道路は建設後ふつうの道路です）。ゲームが敷き直しを断ったときは両方向に付いたままになり、要らない側の線路は道路のツールで外せます | なし |
 | 架線 | あり／なし。トラムの線路の上の架線。なしでは、架線の要らないトラムだけが走れます。線路がないときは効きません | あり |
@@ -570,7 +570,7 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 |---|---|---|
 | 最大勾配 | 10%（非常にゆるい）〜最短（非常に急）（全幅のランプと同じ） | 20% |
 | 地下深度 | 13〜25 m、1 m 刻み | 16 m |
-| 進行方向 | トンネルへ下る／トンネルから上る。中央が高速道路のときだけ | トンネルへ下る |
+| 進行方向 | 入口／出口。中央が高速道路のときだけ | 入口 |
 | 入口の道 | 2（「街道（小）」16 m）／4（「街道（中）」24 m）／6（「街道（大）」32 m） | 4 |
 | 中央の道 | 1車線高速道路（一方通行・9 m）、田舎道（小）（14 m）、街道（小）（16 m）、2車線 車専用（歩道なし・8 m） | 車専用 |
 | トラム線路 | なし／両方／右／左。中央の道の手前の平らな道路・下り坂・底のトンネルに、全幅のランプと同じく通します。側道にはこの設定では付きません。設置した後で、トラム線路ツールで敷きます | なし |
