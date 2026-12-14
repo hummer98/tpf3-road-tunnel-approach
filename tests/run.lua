@@ -300,7 +300,7 @@ end
 -- only GREATER one with slopeLow 0.45), so the frozen builds still compare
 -- to the bit; the list itself is checked in tests/ground_removal_tests.lua.
 -- The approach cut after it (LESS, slopeLow 0.45: the cover's LESS has
--- 100; ramp_geometry APPROACH_CUT, 2026-12-14) is new the same way and is
+-- 100; ramp_geometry, after HOLD_AHEAD, 2026-12-14) is new the same way and is
 -- taken out with it; checked in tests/approach_cut_tests.lua.
 local function isNewList(l)
 	return (l.type == "GREATER" or l.type == "LESS") and l.slopeLow == 0.45
@@ -985,14 +985,14 @@ test("terrain: subconstruction carries floor (EQUAL), shoulders (EQUAL), cover (
 	local lists = r.subconstructions[1].terrainAlignmentLists
 	-- 1.5.0: the shape no longer follows the ground, so the hold face past
 	-- the lid (goal 8) is always there as the fifth list, and the cut on
-	-- the approach street at the seam (APPROACH_CUT) the sixth
+	-- the approach street over its whole length the sixth
 	eq(#lists, 6, "six terrain alignment lists")
 	eq(lists[1].type, "EQUAL", "first list is the trench floor")
 	eq(lists[2].type, "EQUAL", "second list keeps the shoulders at ground level")
 	eq(lists[3].type, "LESS",  "third list lowers the heightmap under the portal cover")
 	eq(lists[4].type, "GREATER", "fourth list holds the ground up to the portal cover")
 	eq(lists[5].type, "GREATER", "fifth list holds the ground over the tunnel past the lid")
-	eq(lists[6].type, "LESS", "sixth list cuts the approach street's ground at the seam")
+	eq(lists[6].type, "LESS", "sixth list cuts the approach street's ground")
 	for i, al in ipairs(lists) do
 		assert(al.optional == true, "list " .. i .. " must be optional so dense builds still succeed")
 		assert(#al.faces >= 1, "list " .. i .. " must have at least one face")

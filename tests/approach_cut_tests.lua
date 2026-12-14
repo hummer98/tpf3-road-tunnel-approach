@@ -1,10 +1,12 @@
--- 1.5.0: the approach street's ground at the seam (ramp_geometry
--- APPROACH_CUT). A ridge of soil stayed on the approach street just in front
+-- 1.5.0: the approach street's ground (ramp_geometry, the note after
+-- HOLD_AHEAD). A ridge of soil stayed on the approach street just in front
 -- of the trench start on ground rising toward the ramp (measured 2026-12-14:
 -- road 27.7m, ground up to 30.8m, x -4.3 .. +1.3; 1.1m at 5%, 2.2m at 10%,
 -- 4.2m at 20%; none on level ground or the other slope). The fix is one LESS
--- list at the street's height over its last metres, appended after the
--- body's other lists. Loaded by tests/run.lua.
+-- list at the street's height, appended after the body's other lists; first
+-- over the last 8m, then (the user, 2026-12-14: 「置いたら治るんですが、
+-- プレビューでは盛り上がったまま」) over the approach's whole length, as the
+-- placed ramp's handed-over street already is. Loaded by tests/run.lua.
 local test, eq, near, root, h = ...
 local rampGeo, medianGeo, medianCap = h.rampGeo, h.medianGeo, h.medianCap
 local defaultCap, copy = h.defaultCap, h.copy
@@ -26,8 +28,8 @@ local function bounds(f)
 	end
 	return b
 end
--- the face checked against the layout it must cover: x from the cut's
--- length in front of the trench start to it, across the street(s), at the
+-- the face checked against the layout it must cover: x from the approach
+-- street's far end (x = -approach) to the trench start, across the street(s), at the
 -- approach street's height (z 0, the snap point's), banks as the shoulders'
 local function checkCut(tag, r, g)
 	local cuts = cutsOf(r)
@@ -41,7 +43,7 @@ local function checkCut(tag, r, g)
 	eq(#f, 4, tag .. ": a quad")
 	local b = bounds(f)
 	local across = g.halfSpread + g.halfWidth
-	near(b.x0, -math.min(rampGeo.APPROACH_CUT, g.approach), 1e-9, tag .. ": from the cut's length in front")
+	near(b.x0, -g.approach, 1e-9, tag .. ": from the approach street's far end")
 	near(b.x1, 0, 1e-9, tag .. ": to the trench start, not past it")
 	near(b.y0, -across, 1e-9, tag .. ": the first street's outer edge")
 	near(b.y1, across, 1e-9, tag .. ": the last street's outer edge")
@@ -57,8 +59,8 @@ local function checkCut(tag, r, g)
 	return cuts[1].li
 end
 
-test("approach cut: 8m, LESS at the approach street's height, across the street, last of the ramp's lists", function()
-	eq(rampGeo.APPROACH_CUT, 8, "8m: a grid row (4m, 5.7m diagonal) past the 4.3m ridge")
+test("approach cut: the whole approach, LESS at the approach street's height, across the street, last of the ramp's lists", function()
+	eq(rampGeo.APPROACH_CUT, nil, "no fixed length left: the cut is the approach's")
 	for _, p in ipairs({
 		{},
 		{ rtr_approach = 30 },
@@ -77,24 +79,33 @@ test("approach cut: 8m, LESS at the approach street's height, across the street,
 	end
 end)
 
-test("approach cut: short approach is cut over its whole length, never in front of it; count 2 and 3 cover the lanes and the gaps", function()
-	for _, c in ipairs({
-		{ approach = rampGeo.APPROACH_MIN, len = rampGeo.APPROACH_MIN },
-		{ approach = 7, len = 7 },
-		{ approach = 8, len = 8 },
-		{ approach = 9, len = 8 },
-		{ approach = rampGeo.APPROACH_MAX, len = 8 },
-	}) do
+test("approach cut: over the approach's whole length, -approach .. 0, at the slider's ends and between; count 2 and 3 cover the lanes and the gaps", function()
+	-- 6 and 50 are the slider's ends (the user's preview bump was the part
+	-- of the 20m approach past 8m in front of the trench start)
+	eq(rampGeo.APPROACH_MIN, 6, "slider's low end")
+	eq(rampGeo.APPROACH_MAX, 50, "slider's high end")
+	for _, a in ipairs({ rampGeo.APPROACH_MIN, 7, 8, 9, 20, 30, rampGeo.APPROACH_MAX }) do
 		for count = 1, 3 do
-			local tag = string.format("approach %g count %d", c.approach, count)
-			local s = rampGeo.spec(defaultCap(), { rtr_approach = c.approach, rtr_count = count })
+			local tag = string.format("approach %g count %d", a, count)
+			local s = rampGeo.spec(defaultCap(), { rtr_approach = a, rtr_count = count })
 			local g = rampGeo.layout(s)
-			eq(g.approach, c.approach, tag .. ": approach")
+			eq(g.approach, a, tag .. ": approach")
 			local r = rampGeo.build(s)
 			checkCut(tag, r, g)
-			near(bounds(cutsOf(r)[1].l.faces[1]).x0, -c.len, 1e-9, tag .. ": length")
+			local b = bounds(cutsOf(r)[1].l.faces[1])
+			near(b.x0, -a, 1e-9, tag .. ": from x = -approach")
+			near(b.x1, 0, 1e-9, tag .. ": to x = 0")
 		end
 	end
+end)
+
+test("approach cut: the default 20m approach is cut over all 20m, past the 8m of 1.5.0's first cut", function()
+	local s = rampGeo.spec(defaultCap(), {})
+	local g = rampGeo.layout(s)
+	eq(g.approach, 20, "default approach")
+	local b = bounds(cutsOf(rampGeo.build(s))[1].l.faces[1])
+	near(b.x0, -20, 1e-9, "the whole approach")
+	assert(b.x0 < -8 - 1e-9, "past the old 8m")
 end)
 
 test("approach cut: no approach, no list (a spec with approach 0 cuts nothing in front)", function()

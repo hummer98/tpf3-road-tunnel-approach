@@ -241,26 +241,26 @@ M.RUNOUT_MIN, M.RUNOUT_MAX, M.RUNOUT_DEFAULT = 10, 100, 30
 -- The shape no longer follows the ground (1.5.0), so the ground is filled
 -- up to it there instead, as the lid support does under the lid.
 M.HOLD_AHEAD = 30
--- The ground on the approach street just in front of the trench start
--- (x = -APPROACH_CUT .. 0, across the street) is cut down to the street
--- (M.build, after the body's other lists). Every body face starts at
--- x = 0, and every edge is laid with alignTerrain false, the approach
--- street too; whatever shapes that street's ground once it is the
--- world's seems not to reach its node at x = 0 [guess: who aligns a
--- handed-over street's ground is not recorded], so on ground rising
--- toward the ramp a ridge of the old ground stayed across the street:
--- 1.1 / 2.2 / 4.2m over it on a 5 / 10 / 20% slope, x -4.3 to +1.3,
--- highest at -2; none on level ground or a falling slope [measured
--- 2026-12-14, placed ramp, tf3ctl]. The heightmap's points are 4m apart
--- [source: tf3_kb terrain.md, 4m base grid], 5.7m along a diagonal
--- heading: 8m holds at least one row of them past the ridge's far foot
--- whatever the heading [guess: that a face sets the points inside it],
--- and stays on the street (at most the approach's length).
+-- The ground on the whole approach street (x = -approach .. 0, across the
+-- street) is cut down to the street (M.build, after the body's other
+-- lists). Every edge is laid with alignTerrain false, the approach street
+-- too. Once placed, the approach is handed over as an ordinary street and
+-- its ground comes out level with it over its whole length [measured
+-- 2026-12-14, placed ramp on a 10% / 20% rising slope: the 20m approach
+-- at the street's height; +0.15m at 8m and +0.8m at 10m off the centre];
+-- that the game aligns a handed-over street's ground is a guess. In the
+-- preview nothing is handed over yet, so only the ramp's own lists shape
+-- the ground: 1.5.0's cut over the last 8m (a ridge of the old ground,
+-- 1.1 / 2.2 / 4.2m on a 5 / 10 / 20% slope, x -4.3 to +1.3 on the placed
+-- ramp) left the rest of the approach buried under rising ground before
+-- placement. The user, 2026-12-14: 「置いたら治るんですが、プレビューでは
+-- 盛り上がったまま」. So the cut covers the approach's whole length
+-- (rtr_approach, 6-50m; the median's at least 30m), which the placed
+-- ramp's ground already is: placed, nothing changes.
 -- Known limit: the full-width ramp keeps no record of the street it was
 -- placed with (the median's rtr_placed_street), so after a street change
 -- in the settings panel the cut is the new street's width, not that of
 -- the street left in the world.
-M.APPROACH_CUT = 8
 
 -- Tram track (rtr_tram, rtr_tram_wire; both constructions). The user:
 -- 「今は設置時にトラム路線を指定できますか？」「高架線 あり・なし／トラム
@@ -1417,18 +1417,19 @@ function M.build(s)
 			slopeLow = 0.45, slopeHigh = 1, optional = true,
 		}
 	end
-	-- The approach street's ground at the seam (M.APPROACH_CUT): LESS at
-	-- the street's height (z 0), across the street(s) from the outer edge
-	-- of the first to that of the last (and the gaps between), so it only
-	-- cuts: level ground and ground falling toward the ramp (below the
-	-- street there) are left as they were. Banks as the shoulders'. Added
-	-- after the body's other lists (2026-12-14), so their numbers stay.
+	-- The approach street's ground over its whole length (why: the note
+	-- after M.HOLD_AHEAD): LESS at the street's height (z 0), across the
+	-- street(s) from the outer edge of the first to that of the last (and
+	-- the gaps between), so it only cuts: level ground and ground falling
+	-- toward the ramp (below the street there) are left as they were.
+	-- Banks as the shoulders'. Added after the body's other lists
+	-- (2026-12-14), so their numbers stay.
 	-- With spec.laid (median_geometry.spec: the centre changed after
 	-- placement) the approach street is the one laid then, which stays the
 	-- world's, so its width is the laid spec's, as the side streets' ground
 	-- beside it is (median_geometry sideGround).
 	local ag = s.laid and M.layout(s.laid) or g
-	local cutA = -math.min(M.APPROACH_CUT, ag.approach)
+	local cutA = -ag.approach
 	if cutA < -1e-9 then
 		local across = ag.halfSpread + ag.halfWidth
 		sub.terrainAlignmentLists[#sub.terrainAlignmentLists + 1] = {

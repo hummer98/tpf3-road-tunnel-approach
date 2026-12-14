@@ -34,7 +34,7 @@ end
 -- Goal 8's list: GREATER under the tunnel past the cover, the only list
 -- with slopeLow 0.45 of that type (the lid support's is 100). Taken out
 -- of a copy of r; returned beside it.
--- The approach cut (ramp_geometry APPROACH_CUT, 2026-12-14) is new the
+-- The approach cut (ramp_geometry, after HOLD_AHEAD, 2026-12-14) is new the
 -- same way: the only LESS list with slopeLow 0.45 (the cover's is 100),
 -- taken out too and returned third (checked in approach_cut_tests.lua).
 local function isHold(l) return l.type == "GREATER" and l.slopeLow == 0.45 end
