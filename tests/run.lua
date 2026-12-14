@@ -2941,9 +2941,11 @@ test("median: the ground under each side street is held at its height, coping ed
 	end
 end)
 
-test("median: the side streets' styles are town_new.street with their street assets on the sidewalk's side only, the light town_old's post-top lamp", function()
+test("median: the side streets' styles are town_new.street with their street assets on the sidewalk's side only and no street light", function()
 	-- (the user, 2026-11-24: the lights both sides met over the 7.5m side
-	-- street as an arch; with oneSideOnly the offset runs from the left edge)
+	-- street as an arch, so the assets went one-sided; with oneSideOnly the
+	-- offset runs from the left edge. 2026-12-14: the light went, the test
+	-- after this one says why)
 	local zip = os.getenv("HOME") .. "/.local/share/Steam/steamapps/common/Transport Fever 3/base/content/infrastructure/street.zip"
 	local base
 	local fh = io.open(zip, "rb")
@@ -2971,21 +2973,17 @@ test("median: the side streets' styles are town_new.street with their street ass
 			local W, sw = laneWidth(t), nil
 			for _, lane in ipairs(t.laneConfigs) do if hasMode(lane, "PERSON") then sw = lane.width end end
 			local function fromLeft(fromOuter) return which == "right" and W - fromOuter or fromOuter end
-			-- (PN6, 2026-11-24: town_new's eu_c at the curb on the right-hand
-			-- sidewalk stood by the wall, its arm over the lane, an arch over
-			-- the coping: its pole is 2.8m behind its origin. The post-top
-			-- eu_a stands at its origin, on the sidewalk 0.6m in from the
-			-- curb on either side, as town_old puts it 2.4m in on 3m)
-			eq(st.assets.street_light.name, "::/assets/streets/street_light_eu_a.mdl", tag .. ": the post-top lamp")
-			near(st.assets.street_light.offsetOrth, fromLeft(sw - 0.6), 1e-9, tag .. ": the light on the sidewalk by the curb")
-			local o = st.assets.street_light.offsetOrth
-			if which == "right" then
-				assert(o > W - sw and o < W, tag .. ": the light inside the right-hand sidewalk")
-			else
-				assert(o > 0 and o < sw, tag .. ": the light inside the left-hand sidewalk")
+			eq(st.assets.street_light, nil, tag .. ": no street light")
+			-- (the outer edge is on the sidewalk: the fireplug and the bin
+			-- stand inside it)
+			for _, k in ipairs({ "fireplug", "trash" }) do
+				local o = st.assets[k].offsetOrth
+				if which == "right" then
+					assert(o > W - sw and o < W, tag .. ": the " .. k .. " inside the right-hand sidewalk")
+				else
+					assert(o > 0 and o < sw, tag .. ": the " .. k .. " inside the left-hand sidewalk")
+				end
 			end
-			eq(st.assets.street_light.offset, 6.0, tag .. ": town_old's spacing (offset)")
-			eq(st.assets.street_light.distance, 12.0, tag .. ": town_old's spacing (distance)")
 			near(st.assets.fireplug.offsetOrth, fromLeft(0.35), 1e-9, tag .. ": the fireplug at the outer edge")
 			near(st.assets.trash.offsetOrth, fromLeft(0.4), 1e-9, tag .. ": the bin at the outer edge")
 			for k, a in pairs(st.assets) do eq(a.oneSideOnly, true, tag .. ": " .. k .. " one side only") end
@@ -3000,12 +2998,11 @@ test("median: the side streets' styles are town_new.street with their street ass
 					end
 				end
 				for k, a in pairs(base.assets) do
-					local b = st.assets[k]
-					-- (the light: its own lamp and spacing, checked above)
-					local light = k == "street_light"
-					if not light then eq(b.name, abs(a.name), tag .. ": asset " .. k) end
-					for _, f in ipairs({ "offset", "distance", "prob", "randRot", "alignToElevation", "avoidFaceEdges", "placeOnBridge" }) do
-						if not (light and (f == "offset" or f == "distance")) then
+					-- (the light: none, checked above)
+					if k ~= "street_light" then
+						local b = assert(st.assets[k], tag .. ": asset " .. k .. " kept")
+						eq(b.name, abs(a.name), tag .. ": asset " .. k)
+						for _, f in ipairs({ "offset", "distance", "prob", "randRot", "alignToElevation", "avoidFaceEdges", "placeOnBridge" }) do
 							eq(b[f], a[f], tag .. ": asset " .. k .. " " .. f)
 						end
 					end
@@ -3015,6 +3012,57 @@ test("median: the side streets' styles are town_new.street with their street ass
 			end
 		end
 	end
+end)
+
+-- The user, 2026-12-14, after a side street's light stood in the merge
+-- crossing, on the town street's tram track, where the side street widens
+-- to the town street's two lanes: 「じゃあ街灯履は消してください」. Lights
+-- only: the fireplug and the bin stay. Base's highway and country styles
+-- have no assets at all (40461, street/highway, street/country).
+test("streets: no style of ours has a street light; the side streets keep their fireplug and bin", function()
+	local dir = root .. "/content/road_tunnel_ramp/streets/"
+	local lp = assert(io.popen(string.format("ls %q", dir)))
+	local styles, templates = {}, {}
+	for name in lp:lines() do
+		local stem = name:match("^(.+)%.street%.lua$")
+		if stem then styles[#styles + 1] = stem end
+		if name:match("%.street_template%.lua$") then templates[#templates + 1] = name end
+	end
+	lp:close()
+	table.sort(styles)
+	assert(#styles >= 6, "the style files found: " .. #styles)
+	local loaded = {}
+	for _, stem in ipairs(styles) do
+		local ok, st = H.engineLoad(dir .. stem .. ".street.lua", { data = false })
+		assert(ok, stem .. ": " .. tostring(st))
+		loaded[stem] = st
+		for k, a in pairs(st.assets or {}) do
+			assert(not tostring(k):find("light", 1, true), stem .. ": asset key " .. tostring(k))
+			assert(not tostring(a.name):find("street_light", 1, true), stem .. ": asset " .. tostring(k) .. " is a light: " .. tostring(a.name))
+		end
+	end
+	-- the four side streets' styles: the fireplug and the bin as before
+	for _, stem in ipairs({ "median_side_l", "median_side_r", "median_c_side_l", "median_c_side_r" }) do
+		local st = assert(loaded[stem], stem .. ": no style file")
+		eq(st.assets.fireplug and st.assets.fireplug.name, "::/assets/streets/fireplug_c.mdl", stem .. ": the fireplug stays")
+		eq(st.assets.trash and st.assets.trash.name, "::/assets/streets/trash_standing_c.mdl", stem .. ": the bin stays")
+		local n = 0
+		for _ in pairs(st.assets) do n = n + 1 end
+		eq(n, 2, stem .. ": the fireplug and the bin only")
+	end
+	-- every template of ours that names a style of ours (the tram copies
+	-- too) names one of the files checked above
+	local named = 0
+	for _, name in ipairs(templates) do
+		local ok, t = H.engineLoad(dir .. name, { data = false })
+		assert(ok, name .. ": " .. tostring(t))
+		local stem = type(t.streetStyle) == "string" and t.streetStyle:match("^road_tunnel_ramp::/road_tunnel_ramp/streets/(.+)%.street$")
+		if stem then
+			named = named + 1
+			assert(loaded[stem], name .. ": its style " .. stem .. " not checked")
+		end
+	end
+	assert(named >= 12, "templates naming a style of ours: " .. named)
 end)
 
 test("median: the 1.5m / 3.4m wall moves the side streets with the coping (1.9m each side) and changes the walls as on the ramp", function()

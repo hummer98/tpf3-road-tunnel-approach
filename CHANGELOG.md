@@ -79,6 +79,9 @@ The first public release is 1.0.0 (`revision` 10000).
   (`new_highway_border.mtl`): no curb along the coping. The sidewalk keeps
   the town street's curb (the four one-sided-sidewalk side streets, with
   or without tram track).
+- **The side streets have no street lights**: where a side street meets
+  the town street, the light on the inside of the curve stood in the
+  crossing, on the town street's tram track. Fireplugs and bins stay.
 - **Street type, Tram track and Catenary left the game's own settings list
   of a placed ramp**: that list rebuilt the ramp on every click, with no
   confirm and no price; the settings panel replaces it.

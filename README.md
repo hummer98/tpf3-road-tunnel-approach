@@ -241,8 +241,8 @@ yourself, with ordinary streets (see below).
   snap point). Once built they are ordinary streets of yours,
   free at both ends, and the town builds houses on their outer side; the
   wall side carries an invisible decoration that keeps house plots off it.
-  Street lights (post-top lamps, by the curb), fireplugs and bins stand on
-  the sidewalk's side only. Traffic side sets which way each one runs.
+  They have no street lights; fireplugs and bins stand on the sidewalk's
+  side only. Traffic side sets which way each one runs.
 - Entry street: the town street the approach stands for, by its lanes.
   **2** (Small Street, 16 m) and **4** (Medium Street, 24 m, initial
   setting): one lane in each side street (6.5 m: 1.5 m empty strip by the

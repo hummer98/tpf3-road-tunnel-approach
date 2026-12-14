@@ -68,8 +68,8 @@ return {
 		priority = 400,
 		roadType = "STREET",
 		sidewalkFillGroundTex = "::/infrastructure/street/shared/street_sidewalk_fill.gtex",
-		-- town_new.street with its street lights, fireplugs and bins on the
-		-- sidewalk's side only (the style file says why)
+		-- town_new.street without its street lights, its fireplugs and bins
+		-- on the sidewalk's side only (the style file says why)
 		streetStyle = "road_tunnel_ramp::/road_tunnel_ramp/streets/median_side_r.street",
 		builderAudioRes = "::/gui/construction/sound/buildoze_street.builder_audio",
 	}

@@ -1,35 +1,25 @@
 -- Street style of the median ramp's side street median_c_side_l.street_template
 -- (11.5m, sidewalk 1.75m on the left of travel): the base game's town_new.street
 -- (base/content/infrastructure/street.zip, street/town/town_new.street.lua)
--- with its paths written out, every street asset on the sidewalk's side
--- only, and town_old's post-top lamp (street_light_eu_a) for its light.
--- Why one side: town_new puts street lights both sides (oneSideOnly false,
--- offsetOrth 3.0), and on the 7.5m side street (as it was) their arms met
--- over the lane as an arch (the user, 2026-11-24: 「側道の街灯？が狭すぎて、
--- アーチ状になってしまっているようです。街灯を片側だけにしたりできますか？」).
--- The wall side has no sidewalk.
+-- with its paths written out, its fireplug and bin on the sidewalk's side
+-- only, and no street light.
+-- Why no light: where the side street meets the town street, it widens
+-- into the town street's lanes, and the light on the inside of that
+-- curve stood in the crossing, on the town street's tram track (the user's
+-- in-game check, 2026-12-14: 「じゃあ街灯履は消してください」; lights only,
+-- the fireplug and the bin stay). Base's highway and country styles have
+-- no assets at all (40461, street/highway, street/country). Before that,
+-- the light had been made one-sided (2026-11-24: town_new's lights both
+-- sides met over the lane as an arch) and town_old's post-top
+-- street_light_eu_a (town_new's eu_c stood 2.8m behind its origin).
 -- With oneSideOnly true, offsetOrth is read from the street's left edge
 -- (build direction) across its width [source: Bus Bay (mod.io 6437728)
 -- puts its one-sided curb at 26.75 / 5.25 from the left on its right /
 -- left bus bays; measured 2026-11-24 PN6: the fireplugs at 6.15 stood at
 -- the outer edge on both side streets, each laid in its travel direction].
--- Why eu_a, not town_new's eu_c: eu_c's pole stands 2.8m behind its origin
--- and its arm reaches 1.1 to 1.3m ahead, the model's +y [source: the lod0 mesh's
--- vertices, street_light_eu_c_lod0.msh.blob; town_new's 3.0 puts the pole
--- at the back of a 3m sidewalk, the head over the lane], and a one-sided
--- asset faces right of the build direction [guess, from PN6: with the
--- sidewalk on the right (median_side_r at 3.5) both side streets showed
--- the pole by the wall and the arm over the lane toward the sidewalk,
--- seen as an arch over the coping on the one nearer the camera]. No
--- offsetOrth puts eu_c's pole on a right-hand sidewalk with its arm over
--- the lane; eu_a is a post with its lamp on top over its origin [source:
--- its mesh], so it stands where offsetOrth says on either side. It stands
--- 0.6m in from the curb (town_old: 2.4 from the outer edge of a 3m
--- sidewalk), spaced as on town_old (offset 6, distance 12: it is the
--- shorter lamp); the fireplug and the bin at the outer edge, as on
--- town_new. The sidewalk spans 0 to 1.75m from the left edge (the band
--- on the wall side is on the right here), so the light stands at 1.15
--- (2.9 on the 3.5m sidewalk before 2026-12-12).
+-- The fireplug and the bin stand at the outer edge, as on town_new.
+-- The sidewalk spans 0 to 1.75m from the left edge (the band on the wall
+-- side is on the right here).
 function data()
 return {
 	roadType = "STREET",
@@ -121,18 +111,6 @@ return {
 		},	
 	},
 	assets = {
-		["street_light"] = {
-			name = "::/assets/streets/street_light_eu_a.mdl",
-			offset = 6.0,
-			distance = 12.0,
-			prob = 1.0,
-			offsetOrth = 1.15,
-			randRot = false,
-			oneSideOnly = true,
-			alignToElevation = false,
-			avoidFaceEdges = false,
-			placeOnBridge = true,
-		}, 
 		["fireplug"] = {
 			name = "::/assets/streets/fireplug_c.mdl",
 			offset = 10.0,
