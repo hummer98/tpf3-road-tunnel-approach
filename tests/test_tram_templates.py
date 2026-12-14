@@ -63,10 +63,13 @@ class SideCopiesTest(unittest.TestCase):
 
     def test_files_match_the_tool(self):
         out = mtt.side_outputs()
-        # four side streets, plain and electrified
+        # eight side streets (the town ones and, since 1.5.0, the
+        # country-look ones), plain and electrified
         self.assertEqual(sorted(out), sorted(
             "%s_%s.street_template.lua" % (s, p)
-            for s in ("median_side_r", "median_side_l", "median_c_side_r", "median_c_side_l")
+            for s in ("median_side_r", "median_side_l", "median_c_side_r", "median_c_side_l",
+                      "median_country_side_r", "median_country_side_l",
+                      "median_c_country_side_r", "median_c_country_side_l")
             for p in ("tram", "tram_electrified")))
         for name, text in out.items():
             with open(os.path.join(mtt.STREETS, name), encoding="utf-8") as f:

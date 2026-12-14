@@ -136,6 +136,24 @@ class StringsTest(unittest.TestCase):
             self.assertIn(name, s[lang]["rtr_median_description"], lang)
         self.assertIn("建物が建ちません", s["ja"]["rtr_median_side_desc"])
 
+    def test_median_country_side_street_menu_name(self):
+        # 1.5.0: the country-look side street, in the build menu's Country
+        # roads, named as the town one with the country road's word, so the
+        # two are told apart in the menu (PLAN.md of rta150_country_side, P4)
+        s = load_strings()
+        self.assertEqual(s["ja"]["rtr_median_side_country_name"], "側道（田舎道・片側歩道の一方通行）")
+        self.assertEqual(s["en"]["rtr_median_side_country_name"],
+                         "Side street (country, one-way, one sidewalk)")
+        for lang in LANGS:
+            name = s[lang]["rtr_median_side_country_name"]
+            for word in ("左", "右", "Left", "Right", "left", "right", "Median", "median"):
+                self.assertNotIn(word, name, lang)
+            self.assertLessEqual(len(name), 50, lang)
+            self.assertNotEqual(name, s[lang]["rtr_median_side_name"], lang)
+            self.assertTrue(s[lang]["rtr_median_side_country_desc"], lang)
+        self.assertIn("建物が建ちません", s["ja"]["rtr_median_side_country_desc"])
+        self.assertIn("田舎道", s["ja"]["rtr_median_side_country_desc"])
+
     def test_median_rebuilt_options_are_described_and_the_old_ones_gone(self):
         # 2026-11-24, the median rebuilt on the full-width ramp's body: a
         # centre street picked from the ramp's two-lane streets (cars-only

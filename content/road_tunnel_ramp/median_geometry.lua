@@ -66,6 +66,10 @@ M.CENTRE_DEFAULT = 8
 --      two 4m lanes, a 1.75m sidewalk outside)
 -- street: the town street the entry stands for (its width is the median's
 -- across with the initial settings, tests).
+-- country: the same side street in the base country road's look
+-- (median_country_side_*, median_c_country_side_*: the same widths and
+-- lanes, white edge lines, a flat sidewalk, country = true), laid beside
+-- the centres in COUNTRY_CENTRES.
 -- Side templates are named by where the sidewalk is seen along the edge:
 -- right with right-hand traffic, left with left-hand, so it lies outside.
 local function side(stem, width, lanes)
@@ -73,11 +77,22 @@ local function side(stem, width, lanes)
 	         width = width, lanes = lanes }
 end
 M.ENTRIES = {
-	[2] = { side = side("median_side", 6.5, 1), street = { ref = TOWN .. "town_new_small.street_template", width = 16 } },
-	[4] = { side = side("median_side", 6.5, 1), street = { ref = TOWN .. "town_new_medium.street_template", width = 24 } },
-	[6] = { side = side("median_c_side", 11.5, 2), street = { ref = TOWN .. "town_new_large.street_template", width = 32 } },
+	[2] = { side = side("median_side", 6.5, 1), country = side("median_country_side", 6.5, 1),
+	        street = { ref = TOWN .. "town_new_small.street_template", width = 16 } },
+	[4] = { side = side("median_side", 6.5, 1), country = side("median_country_side", 6.5, 1),
+	        street = { ref = TOWN .. "town_new_medium.street_template", width = 24 } },
+	[6] = { side = side("median_c_side", 11.5, 2), country = side("median_c_country_side", 11.5, 2),
+	        street = { ref = TOWN .. "town_new_large.street_template", width = 32 } },
 }
 M.ENTRY_DEFAULT = 4
+
+-- The centres (CENTRES' numbers) whose side streets take the country look:
+-- the highway, the country road and the cars-only street. The user,
+-- 2026-12-14/15: 「中央ランプの道路が田舎道(or自作の自動車専用道路)の場合は
+-- 白線の側道」; the town street (3) keeps the town side street. Read from
+-- the centre the sides were laid beside (layout is given spec.laid), so a
+-- placed build changing its centre keeps the sides it has.
+M.COUNTRY_CENTRES = { [1] = true, [2] = true, [8] = true }
 
 -- Where the side streets lie. Their centre line is Y from the centre's:
 -- the coping's (and lid's) outer edge, half the side street, and GAP, so the
@@ -242,15 +257,16 @@ function M.layout(spec, p)
 	local g = geometry.layout(spec)
 	local entry = entryOf(p)
 	local E = M.ENTRIES[entry]
+	local S = M.COUNTRY_CENTRES[spec.centre] and E.country or E.side
 	local sideSide = spec.side == 2 and "left" or "right"
-	local y = g.copingOut + E.side.width * 0.5 + M.GAP
+	local y = g.copingOut + S.width * 0.5 + M.GAP
 	return {
 		g = g,
 		-- The spec the approach street was laid with (sideGround's x < 0).
 		approachSpec = spec,
 		entry = entry,
 		street = E.street,
-		side = { ref = E.side[sideSide], width = E.side.width, lanes = E.side.lanes },
+		side = { ref = S[sideSide], width = S.width, lanes = S.lanes },
 		y = y,
 		-- (x0 < 0 with the extension, sideExtendOf)
 		-- 0 - e, not -e: no extension gives +0 as before, not -0.

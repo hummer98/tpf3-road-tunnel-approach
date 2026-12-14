@@ -9,6 +9,7 @@ local rampGeo, medianGeo, medianCap = h.rampGeo, h.medianGeo, h.medianCap
 local script, median, defaultCap = h.script, h.median, h.defaultCap
 local sameValue, copy, with = h.sameValue, h.copy, h.with
 local SIDE_REFS = h.SIDE_REFS
+local townSides = h.townSides
 
 -- 90c8a94's geometry, frozen before the removal (tests/fixtures/), run
 -- with the ground at 0% / 0%: the shape every build is held to, to the bit.
@@ -152,7 +153,9 @@ test("ground removal U1: the median builds what 90c8a94 built at 0% / 0%, to the
 			local p = with(base, gp)
 			local r = median.updateFn(medianCap, copy(p))
 			local rest, hold, cut = withoutHold(r)
-			local ok, why = sameValue(rest, old, name)
+			-- (the country-look side streets put back to the town ones
+			-- 90c8a94 laid, tests/run.lua's townSides)
+			local ok, why = sameValue((townSides(rest)), old, name)
 			assert(ok, why)
 			-- the body's lists, the hold, the approach cut, then the side
 			-- streets' ground

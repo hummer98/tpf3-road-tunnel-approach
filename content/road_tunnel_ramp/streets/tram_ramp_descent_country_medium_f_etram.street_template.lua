@@ -22,6 +22,12 @@ return {
 		initiallyLocked = true,
 		borderGroundTex = "::/infrastructure/street/shared/town_street_border.gtex",
 		cost = 360,
+		-- country = true as the base country roads and highways it meets have
+		-- [source: street.zip 40461], and as the country-look side streets
+		-- beside it: the user, 2026-12-14/15, 「ランプと側道のフラグを合わせるのが
+		-- 正しいのでしょう。」 (a street with the flag meeting one without
+		-- shifts the edge line at the joint [guess, the user's]).
+		country = true,
 		description = {
 			description = _("rtr_descent_desc"),
 			icon = "::/infrastructure/street/country/country_new_medium.tga",

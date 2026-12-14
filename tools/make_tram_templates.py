@@ -220,6 +220,10 @@ SIDE_SOURCES = [
     ("median_side_l", "k"),
     ("median_c_side_r", "f"),
     ("median_c_side_l", "k"),
+    ("median_country_side_r", "f"),
+    ("median_country_side_l", "k"),
+    ("median_c_country_side_r", "f"),
+    ("median_c_country_side_l", "k"),
 ]
 SIDE_POWERS = (("tram", ("TRAM",)),
                ("tram_electrified", ("TRAM", "ELECTRIC_TRAM")))

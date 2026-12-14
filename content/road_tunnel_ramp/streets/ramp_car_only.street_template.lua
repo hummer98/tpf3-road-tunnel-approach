@@ -29,11 +29,17 @@ return {
 		-- back from tools/make_tram_templates.py, as the descents have it.
 		borderGroundTex = "::/infrastructure/street/shared/town_street_border.gtex",
 		cost = 180,
+		-- country = true as the base country roads and highways it meets have
+		-- [source: street.zip 40461], and as the country-look side streets
+		-- beside it: the user, 2026-12-14/15, 「ランプと側道のフラグを合わせるのが
+		-- 正しいのでしょう。」 (a street with the flag meeting one without
+		-- shifts the edge line at the joint [guess, the user's]).
+		country = true,
 		description = {
 			description = _("rtr_ramp_car_only_desc"),
-			icon = "::/infrastructure/street/town/town_new_small.tga",
+			icon = "::/infrastructure/street/country/country_new_small.tga",
 			name = _("rtr_ramp_car_only_name"),
-			previewIcon = "::/infrastructure/street/town/town_new_small_preview.tga",
+			previewIcon = "::/infrastructure/street/country/country_new_small_preview.tga",
 		},
 		emissions = { noise = 0, pollution = 0, pollutionRadius = 0, radius = 0, },
 		fillGroundTex = "::/infrastructure/street/shared/town_street_fill.gtex",
@@ -46,13 +52,16 @@ return {
 		maintenanceCost = 30,
 		-- In the build menu as the street the player lays on from the
 		-- approach's centre (the user, 2026-12-12: 「中央のランプ部分の道路の
-		-- 話です」, asked whether to put it in the menu: 「はい」): with the
-		-- small streets, next to the side street (145) and before the base
-		-- extra-small ones (150). Its tram copies, bare and town_style stay
-		-- hidden.
+		-- 話です」, asked whether to put it in the menu: 「はい」). Since 1.5.0
+		-- with the country roads, as a country road with the country icon,
+		-- after the base small country road (440), before the country-look
+		-- side street (446) and the small ones with barriers (450, 460)
+		-- (the user, 2026-12-14/15: 「自作の自動車専用道路のアイコンが街路なの
+		-- は違和感があるので田舎道にしてください(そもそも片側一車線のタブから移動
+		-- すべき？）」). Its tram copies, bare and town_style stay hidden.
 		menuCategory = {
 			categories = {
-				{ category = "roads_small", filterCategories = { }, order = 147, },
+				{ category = "roads_country", filterCategories = { }, order = 445, },
 			},
 		},
 		modifiers = { maxSpeedModifier = 0, noiseModifier = 0, pollutionModifier = 0, },

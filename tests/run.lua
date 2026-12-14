@@ -322,6 +322,23 @@ local function asBefore(r, old)
 	return oldId(oneBox(withoutHold(r), old))
 end
 
+-- Since 1.5.0 the side streets beside a highway, country or cars-only
+-- centre are the country-look ones (median_geometry.COUNTRY_CENTRES),
+-- which the frozen builds before it did not have; they lie where the town
+-- ones lay, with the same width and lanes (tested where they are chosen).
+-- townSides(r) is a copy of r with their refs put back to the town ones,
+-- so those builds still compare to the bit, and the number put back.
+local function townSides(r)
+	if type(r) ~= "table" or type(r.edgeLists) ~= "table" then return r, 0 end
+	local out, n = copyTable(r), 0
+	for _, list in ipairs(out.edgeLists) do
+		local t = list.params and list.params.type
+		local town = type(t) == "string" and t:gsub("/(median_c?_?)country_(side_[rl]%.street_template)$", "/%1%2")
+		if town and town ~= t then list.params.type, n = town, n + 1 end
+	end
+	return out, n
+end
+
 -- The frozen builds (tests/fixtures/) read length and depth under the keys of
 -- their day (before 1.4: rtr_length, rtr_depth), so they get the params that
 -- way; the new keys stay too, as those builds ignore them. The ground
@@ -2270,8 +2287,10 @@ end
 -- side one) and the rest.
 local SIDE_REFS = {}
 for _, e in pairs(medianGeo.ENTRIES) do
-	SIDE_REFS[e.side.right] = true
-	SIDE_REFS[e.side.left] = true
+	for _, s in ipairs({ e.side, e.country }) do
+		SIDE_REFS[s.right] = true
+		SIDE_REFS[s.left] = true
+	end
 end
 -- The median's result split into the body, its side streets and the
 -- ground held under them (the last terrain list, median_geometry.build
@@ -2473,6 +2492,95 @@ test("median: entry table: 2 and 4 get the one-lane side street (6.5m), 6 the tw
 	end
 end)
 
+-- 1.5.0 (the user, 2026-12-14/15: 「ランプが街路に関しては現行通りの側道で
+-- 変更なし - ランプが田舎道/高速道路の場合は側道はcountry=trueの新規作成する
+-- 側道」, and the cars-only one with the country ones): which side street
+-- each centre gets, by entry and traffic side, as laid out and as built.
+test("median: side street by centre: town (3) keeps median_side_* / median_c_side_*, highway, country and cars-only (1, 2, 8) get the country-look ones, same widths and lanes", function()
+	local stems = { [2] = { "median_side", "median_country_side" }, [4] = { "median_side", "median_country_side" },
+		[6] = { "median_c_side", "median_c_country_side" } }
+	local width = { [2] = 6.5, [4] = 6.5, [6] = 11.5 }
+	local lanes = { [2] = 1, [4] = 1, [6] = 2 }
+	local seen = 0
+	for _, centre in ipairs({ 1, 2, 3, 8 }) do
+		for _, entry in ipairs({ 2, 4, 6 }) do
+			for _, trafficSide in ipairs({ 1, 2 }) do
+				local p = { rtr_street = centre, rtr_median_entry = entry, rtr_side = trafficSide }
+				local tag = string.format("centre %d entry %d side %d", centre, entry, trafficSide)
+				local stem = stems[entry][centre == 3 and 1 or 2]
+				local ref = "road_tunnel_ramp::/road_tunnel_ramp/streets/" .. stem .. (trafficSide == 2 and "_l" or "_r") .. ".street_template"
+				local spec = medianGeo.spec(medianCap, copy(p))
+				eq(spec.centre, centre, tag .. ": spec.centre")
+				local lay = medianGeo.layout(spec, copy(p))
+				eq(lay.side.ref, ref, tag .. ": layout ref")
+				eq(lay.side.width, width[entry], tag .. ": width")
+				eq(lay.side.lanes, lanes[entry], tag .. ": lanes")
+				-- as built (the construction script): both side streets
+				-- of that type, nothing else of a side type
+				local _, sides = splitSides(median.updateFn(medianCap, copy(p)))
+				eq(#sides, 2, tag .. ": two side streets")
+				for _, e in ipairs(sides) do eq(e.params.type, ref, tag .. ": built type") end
+				seen = seen + 1
+			end
+		end
+	end
+	eq(seen, 24, "every centre x entry x traffic side")
+end)
+
+test("median: the country-look side streets: ENTRIES.country beside ENTRIES.side, the same width and lanes; COUNTRY_CENTRES is 1, 2 and 8", function()
+	local want = { [2] = "median_country_side", [4] = "median_country_side", [6] = "median_c_country_side" }
+	for entry, stem in pairs(want) do
+		local E = medianGeo.ENTRIES[entry]
+		eq(E.country.right, "road_tunnel_ramp::/road_tunnel_ramp/streets/" .. stem .. "_r.street_template", entry .. " right")
+		eq(E.country.left, "road_tunnel_ramp::/road_tunnel_ramp/streets/" .. stem .. "_l.street_template", entry .. " left")
+		eq(E.country.width, E.side.width, entry .. " width as the town one")
+		eq(E.country.lanes, E.side.lanes, entry .. " lanes as the town one")
+		for _, which in ipairs({ "right", "left" }) do
+			local t, town = templateOf(E.country[which]), templateOf(E.side[which])
+			eq(#t.laneConfigs, #town.laneConfigs, entry .. " " .. which .. ": as many lanes")
+			for i, lane in ipairs(t.laneConfigs) do
+				eq(lane.width, town.laneConfigs[i].width, entry .. " " .. which .. ": lane " .. i .. " width")
+				eq(lane.forward, town.laneConfigs[i].forward, entry .. " " .. which .. ": lane " .. i .. " forward")
+				deepEq(lane.transportModes, town.laneConfigs[i].transportModes, entry .. " " .. which .. ": lane " .. i .. " modes")
+			end
+		end
+	end
+	local n = 0
+	for centre in pairs(medianGeo.COUNTRY_CENTRES) do
+		assert(medianGeo.CENTRES[centre], "a centre: " .. tostring(centre))
+		n = n + 1
+	end
+	eq(n, 3, "three country centres")
+	for _, c in ipairs({ 1, 2, 8 }) do eq(medianGeo.COUNTRY_CENTRES[c], true, "country centre " .. c) end
+	eq(medianGeo.COUNTRY_CENTRES[3], nil, "the town street is not")
+end)
+
+-- P5/P7: the first build's centre picks the side streets; a placed ramp's
+-- rebuild lays none (they are the player's streets by then), whatever the
+-- centre is changed to.
+test("median: side street type: a placed rebuild lays no side street of either type; a centre changed past the laid one lays out the laid centre's type", function()
+	for _, c in ipairs({
+		{ p = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 8 }, stem = "median_side" },
+		{ p = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 2 }, stem = "median_side" },
+		{ p = { rtr_placed = 1, rtr_placed_street = 8, rtr_street = 3 }, stem = "median_country_side" },
+		{ p = { rtr_placed = 1, rtr_placed_street = 2, rtr_street = 3 }, stem = "median_country_side" },
+		{ p = { rtr_placed = 1, rtr_placed_street = 3, rtr_street = 3 }, stem = "median_side" },
+		{ p = { rtr_placed = 1, rtr_placed_street = 1, rtr_street = 1, rtr_median_entry = 6 }, stem = "median_c_country_side" },
+	}) do
+		local tag = string.format("placed %d -> %d", c.p.rtr_placed_street, c.p.rtr_street)
+		local r = median.updateFn(medianCap, copy(c.p))
+		for _, e in ipairs(r.edgeLists) do
+			local t = tostring(e.params and e.params.type)
+			assert(not t:find("median_[%w_]*side_[rl]%.street_template$"), tag .. ": no side street laid: " .. t)
+		end
+		-- the ground under them follows the layout of the centre the
+		-- side streets were laid beside, whose type it names
+		local spec = medianGeo.spec(medianCap, copy(c.p))
+		local lay = medianGeo.layout(spec.laid or spec, copy(c.p))
+		eq(lay.side.ref, "road_tunnel_ramp::/road_tunnel_ramp/streets/" .. c.stem .. "_r.street_template", tag .. ": laid centre's type")
+	end
+end)
+
 -- The walls' and the lid's run along x as built: from the first wall
 -- model's start to the portal cover slab's far end (its origin + its x
 -- column), read off the models, not off the layout, so the side streets
@@ -2504,6 +2612,14 @@ local function sideRun(sides, ySign)
 	return lo, hi, ends
 end
 
+-- The side street kind the layout lays beside a centre (1.5.0: the
+-- country-look one beside the highway, country and cars-only centres),
+-- for the tests that follow ENTRIES.
+local function sideKindOf(centre, entry)
+	local E = medianGeo.ENTRIES[entry]
+	return medianGeo.COUNTRY_CENTRES[centre] and E.country or E.side
+end
+
 test("median: the side streets lie straight at +-Y (coping's edge + half the side street), beside the walls and the lid (trench start to the lid's end)", function()
 	for _, c in ipairs(medianGeo.CENTRE_ORDER) do
 		for _, entry in ipairs({ 2, 4, 6 }) do
@@ -2515,13 +2631,13 @@ test("median: the side streets lie straight at +-Y (coping's edge + half the sid
 					local _, sides = splitSides(median.updateFn(medianCap, p))
 					local g = medianGeo.layout(medianGeo.spec(medianCap, p), p).g
 					local y = Y[c][entry][wall]
-					local E = medianGeo.ENTRIES[entry]
-					near(y, g.copingOut + E.side.width * 0.5, 1e-9, tag .. ": Y formula")
-					near(y - E.side.width * 0.5 - g.copingOut, 0, 1e-9, tag .. ": inner edge on the coping's and lid's outer edge")
+					local S = sideKindOf(c, entry)
+					near(y, g.copingOut + S.width * 0.5, 1e-9, tag .. ": Y formula")
+					near(y - S.width * 0.5 - g.copingOut, 0, 1e-9, tag .. ": inner edge on the coping's and lid's outer edge")
 					local L = p.constructOpt56 or 100
 					for _, ySign in ipairs({ -1, 1 }) do
 						local e = assert(sideAt(sides, ySign), tag .. ": side " .. ySign)
-						eq(e.params.type, E.side.right, tag .. ": right-hand template")
+						eq(e.params.type, S.right, tag .. ": right-hand template")
 						eq(e.type, "STREET", tag .. ": street")
 						eq(e.edgeType, nil, tag .. ": on the surface")
 						eq(e.alignTerrain, false, tag .. ": no own terrain")
@@ -2654,7 +2770,7 @@ test("median: the side streets start the extension (3m initially) in front of th
 			assert(-lay.x0 <= spec.approach + 1e-9, tag .. ": within the approach")
 			local r = median.updateFn(medianCap, p)
 			local _, sides, ground = splitSides(r)
-			local E = medianGeo.ENTRIES[entry]
+			local S = sideKindOf(spec.centre, entry)
 			for _, ySign in ipairs({ -1, 1 }) do
 				local lo, hi, ends = sideRun(sides, ySign)
 				near(lo, c.lo, 1e-9, tag .. ": near end, side " .. ySign)
@@ -2664,7 +2780,7 @@ test("median: the side streets start the extension (3m initially) in front of th
 				-- level ground: one straight edge, its template, at Y, z 0
 				local e = assert(sideAt(sides, ySign), tag)
 				eq(#sides, 2, tag .. ": one edge each side")
-				eq(e.params.type, E.side.right, tag .. ": same template")
+				eq(e.params.type, S.right, tag .. ": same template")
 				for _, n in ipairs(e.edges) do
 					near(n[1][2], ySign * lay.y, 1e-9, tag .. ": at Y")
 					eq(n[1][3], 0, tag .. ": same height")
@@ -2804,13 +2920,14 @@ end)
 test("median: right-hand traffic runs the -Y side toward the tunnel and +Y away, sidewalk outside; left-hand mirrors it with the _l templates", function()
 	for _, entry in ipairs({ 2, 4, 6 }) do
 		for _, sideOpt in ipairs({ 1, 2 }) do
-			local _, sides = splitSides(median.updateFn(medianCap, { rtr_median_entry = entry, rtr_side = sideOpt }))
-			local E = medianGeo.ENTRIES[entry]
+			local q = { rtr_median_entry = entry, rtr_side = sideOpt }
+			local _, sides = splitSides(median.updateFn(medianCap, q))
+			local S = sideKindOf(medianGeo.spec(medianCap, q).centre, entry)
 			for _, ySign in ipairs({ -1, 1 }) do
 				local e = sideAt(sides, ySign)
 				local towardTunnel = e.edges[2][1][1] > e.edges[1][1][1]
 				eq(towardTunnel, (ySign == -1) == (sideOpt == 1), string.format("entry %d side %d y %d direction", entry, sideOpt, ySign))
-				eq(e.params.type, sideOpt == 1 and E.side.right or E.side.left, "template")
+				eq(e.params.type, sideOpt == 1 and S.right or S.left, "template")
 				-- the tangent points the way the edge runs
 				eq(e.edges[1][2][1] > 0, towardTunnel, "tangent a")
 				eq(e.edges[2][2][1] > 0, towardTunnel, "tangent b")
@@ -3129,7 +3246,9 @@ test("median: every _() key of the median's con and its side streets exists in a
 	local f = assert(io.open(root .. "/strings.json")); local s = f:read("*a"); f:close()
 	local c = ""
 	for _, path in ipairs({ "median.con.lua", "streets/median_side_r.street_template.lua", "streets/median_side_l.street_template.lua",
-		"streets/median_c_side_r.street_template.lua", "streets/median_c_side_l.street_template.lua", "streets/median_inner.edge.lua" }) do
+		"streets/median_c_side_r.street_template.lua", "streets/median_c_side_l.street_template.lua", "streets/median_inner.edge.lua",
+		"streets/median_country_side_r.street_template.lua", "streets/median_country_side_l.street_template.lua",
+		"streets/median_c_country_side_r.street_template.lua", "streets/median_c_country_side_l.street_template.lua" }) do
 		local cf = assert(io.open(root .. "/content/road_tunnel_ramp/" .. path)); c = c .. cf:read("*a"); cf:close()
 	end
 	local keys = {}
@@ -3149,18 +3268,23 @@ test("median: every _() key of the median's con and its side streets exists in a
 end)
 
 -- The approach's centre street in the build menu too (the user, 2026-12-12:
--- 「中央のランプ部分の道路の話です」, asked whether to put it there: 「はい」),
--- next to the side street; its e2e stand-ins and tram copies stay hidden.
-test("car only: ramp_car_only is in the street menu next to the side street; bare, town_style and the tram copies stay hidden", function()
+-- 「中央のランプ部分の道路の話です」, asked whether to put it there: 「はい」).
+-- Since 1.5.0 under Country roads with the country icon, next to the
+-- country-look side street (the user, 2026-12-14/15: 「自作の自動車専用道路の
+-- アイコンが街路なのは違和感があるので田舎道にしてください(そもそも片側一車線
+-- のタブから移動すべき？）」); its e2e stand-ins and tram copies stay hidden.
+test("car only: ramp_car_only is in the street menu's Country roads with the country icon, before the country side street; bare, town_style and the tram copies stay hidden", function()
 	local STREETS = "road_tunnel_ramp::/road_tunnel_ramp/streets/"
 	local t = templateOf(STREETS .. "ramp_car_only.street_template")
 	local cats = t.menuCategory and t.menuCategory.categories
 	assert(cats and #cats == 1, "one menu category")
-	eq(cats[1].category, "roads_small", "with the small streets, as the side street")
-	eq(cats[1].order, 147, "after the side street (145), before the base extra-small ones (150)")
-	local side = templateOf(STREETS .. "median_side_r.street_template").menuCategory.categories[1]
-	eq(side.category, cats[1].category, "the side street's category")
-	assert(side.order < cats[1].order and cats[1].order < 150, "between the side street and the extra-small ones")
+	eq(cats[1].category, "roads_country", "with the country roads")
+	eq(cats[1].order, 445, "after the base small country road (440), before the base ones with barriers (450)")
+	local side = templateOf(STREETS .. "median_country_side_r.street_template").menuCategory.categories[1]
+	eq(side.category, cats[1].category, "the country side street's category")
+	assert(cats[1].order < side.order and side.order < 450, "before the country side street, both before 450")
+	eq(t.description.icon, "::/infrastructure/street/country/country_new_small.tga", "the base small country road's icon")
+	eq(t.description.previewIcon, "::/infrastructure/street/country/country_new_small_preview.tga", "its preview")
 	eq(t.availability.yearFrom, 0, "yearFrom"); eq(t.availability.yearTo, 0, "yearTo")
 	-- not locked, as the side street: no base street in the menu from the
 	-- start has initiallyLocked, so it might keep the entry locked [guess]
@@ -3268,15 +3392,21 @@ end)
 test("median: every side street and its tram copies: lanes symmetric about the middle, the width kept, an empty band by the wall, the sidewalk outside", function()
 	local STREETS = "road_tunnel_ramp::/road_tunnel_ramp/streets/"
 	-- (stem, width, the lanes' widths left to right in the build direction)
+	-- (and the sidewalk's height: 0.15 on the town ones, flat on the
+	-- country-look ones of 1.5.0, as the base country roads' sidewalks)
 	local cases = {
-		{ "median_side_r", 6.5, { 1.5, 3.5, 1.5 } },
-		{ "median_side_l", 6.5, { 1.5, 3.5, 1.5 } },
-		{ "median_c_side_r", 11.5, { 1.75, 4, 4, 1.75 } },
-		{ "median_c_side_l", 11.5, { 1.75, 4, 4, 1.75 } },
+		{ "median_side_r", 6.5, { 1.5, 3.5, 1.5 }, 0.15 },
+		{ "median_side_l", 6.5, { 1.5, 3.5, 1.5 }, 0.15 },
+		{ "median_c_side_r", 11.5, { 1.75, 4, 4, 1.75 }, 0.15 },
+		{ "median_c_side_l", 11.5, { 1.75, 4, 4, 1.75 }, 0.15 },
+		{ "median_country_side_r", 6.5, { 1.5, 3.5, 1.5 }, 0 },
+		{ "median_country_side_l", 6.5, { 1.5, 3.5, 1.5 }, 0 },
+		{ "median_c_country_side_r", 11.5, { 1.75, 4, 4, 1.75 }, 0 },
+		{ "median_c_country_side_l", 11.5, { 1.75, 4, 4, 1.75 }, 0 },
 	}
 	local n = 0
 	for _, c in ipairs(cases) do
-		local stem, W, widths = c[1], c[2], c[3]
+		local stem, W, widths, kerb = c[1], c[2], c[3], c[4]
 		local right = stem:sub(-2) == "_r"
 		for _, suffix in ipairs({ "", "_tram", "_tram_electrified" }) do
 			local name = stem .. suffix
@@ -3313,8 +3443,8 @@ test("median: every side street and its tram copies: lanes symmetric about the m
 			eq(b.height, 0, name .. ": the band flat")
 			eq(b.offset, 0, name .. ": the band's offset 0")
 			assert(hasMode(L[sw], "PERSON"), name .. ": the sidewalk on the outer side")
-			eq(L[sw].height, 0.15, name .. ": the sidewalk's height as before")
-			eq(L[sw].offset, right and -0.15 or 0.15, name .. ": the sidewalk's offset as before")
+			eq(L[sw].height, kerb, name .. ": the sidewalk's height")
+			eq(L[sw].offset, kerb == 0 and 0 or (right and -kerb or kerb), name .. ": the sidewalk's offset")
 			for i = 1, #L do
 				if i ~= band and i ~= sw then
 					assert(hasMode(L[i], "CAR") and not hasMode(L[i], "PERSON"), name .. " lane " .. i .. ": a car lane inside")
@@ -3331,7 +3461,7 @@ test("median: every side street and its tram copies: lanes symmetric about the m
 			eq(t.defaultEdgeDecorations[1][2], right, name .. ": no-houses decoration on the band's side")
 		end
 	end
-	eq(n, 12, "four side streets, three kinds each")
+	eq(n, 24, "eight side streets, three kinds each")
 end)
 
 -- The side streets' tram copies (2026-12-08, 案 A: the game's Tram Track
@@ -3344,7 +3474,8 @@ test("median: each side street has a tram and an electrified tram copy: its styl
 	-- (stem, the 1-based lane with the track)
 	-- (since 2026-12-12 an empty band on the wall side comes before the
 	-- car lanes on _r and after them on _l)
-	local cases = { { "median_side_r", 2 }, { "median_side_l", 2 }, { "median_c_side_r", 3 }, { "median_c_side_l", 2 } }
+	local cases = { { "median_side_r", 2 }, { "median_side_l", 2 }, { "median_c_side_r", 3 }, { "median_c_side_l", 2 },
+		{ "median_country_side_r", 2 }, { "median_country_side_l", 2 }, { "median_c_country_side_r", 3 }, { "median_c_country_side_l", 2 } }
 	local n = 0
 	for _, c in ipairs(cases) do
 		local stem, track = c[1], c[2]
@@ -3354,7 +3485,10 @@ test("median: each side street has a tram and an electrified tram copy: its styl
 			local t = templateOf(STREETS .. name .. ".street_template")
 			n = n + 1
 			eq(t.streetStyle, src.streetStyle, name .. ": the side street's style")
-			eq(t.streetStyle, STREETS .. stem .. ".street", name .. ": the style is the side street's own")
+			-- the town side streets have a style file of their own, the
+			-- country-look ones the base country road's
+			eq(t.streetStyle, stem:find("country", 1, true) and "::/infrastructure/street/country/country_new_small.street"
+				or STREETS .. stem .. ".street", name .. ": the style")
 			eq(t.roadType, src.roadType, name .. ": roadType")
 			eq(#t.laneConfigs, #src.laneConfigs, name .. ": lane count")
 			near(laneWidth(t), laneWidth(src), 1e-9, name .. ": width")
@@ -3390,7 +3524,8 @@ test("median: each side street has a tram and an electrified tram copy: its styl
 			eq(t.availability.yearFrom, 0, name .. ": yearFrom"); eq(t.availability.yearTo, 0, name .. ": yearTo")
 			eq(t.initiallyLocked, nil, name .. ": not locked")
 			eq(t.simBuildable, nil, name .. ": towns do not build it")
-			for _, f in ipairs({ "cost", "maintenanceCost", "priority", "borderGroundTex", "fillGroundTex", "sidewalkFillGroundTex", "builderAudioRes" }) do
+			for _, f in ipairs({ "cost", "maintenanceCost", "priority", "borderGroundTex", "fillGroundTex", "sidewalkFillGroundTex", "builderAudioRes",
+				"country", "pedestrianWalkPenalty", "defaultWithCrosswalk" }) do
 				eq(t[f], src[f], name .. ": " .. f)
 			end
 			eq(t.description.name, src.description.name, name .. ": name key")
@@ -3402,7 +3537,162 @@ test("median: each side street has a tram and an electrified tram copy: its styl
 			assert(not hasMode(lane, "TRAM") and not hasMode(lane, "ELECTRIC_TRAM"), stem .. ": no track on the side street itself")
 		end
 	end
-	eq(n, 8, "eight copies")
+	eq(n, 16, "sixteen copies")
+end)
+
+-- 1.5.0, the country-look side streets (the user, 2026-12-14/15: 「中央
+-- ランプの道路が田舎道(or自作の自動車専用道路)の場合は白線の側道」「ランプと
+-- 側道のフラグを合わせるのが正しいのでしょう。」): the base small country
+-- road's style and fields (country_new_small.street_template, build 40461),
+-- the town side streets' lanes with a flat sidewalk, the trench side's
+-- decoration kept. Their tram copies come from the same templates (the
+-- test above compares every field), so they are checked here too.
+test("median: the country-look side streets and their tram copies: country = true, the base country road's style and ground, the walk penalty, no crosswalk, a flat sidewalk", function()
+	local STREETS = "road_tunnel_ramp::/road_tunnel_ramp/streets/"
+	local n = 0
+	for _, pair in ipairs({ { "median_country_side_r", "median_side_r" }, { "median_country_side_l", "median_side_l" },
+		{ "median_c_country_side_r", "median_c_side_r" }, { "median_c_country_side_l", "median_c_side_l" } }) do
+		local town = templateOf(STREETS .. pair[2] .. ".street_template")
+		for _, suffix in ipairs({ "", "_tram", "_tram_electrified" }) do
+			local name = pair[1] .. suffix
+			local t = templateOf(STREETS .. name .. ".street_template")
+			n = n + 1
+			eq(t.country, true, name .. ": country")
+			eq(t.streetStyle, "::/infrastructure/street/country/country_new_small.street", name .. ": the base country road's style")
+			eq(t.pedestrianWalkPenalty, true, name .. ": walk penalty")
+			eq(t.fillGroundTex, "::/infrastructure/street/shared/street_fill.gtex", name .. ": fill ground")
+			eq(t.sidewalkFillGroundTex, "::/infrastructure/shared/none.gtex", name .. ": sidewalk ground")
+			eq(t.borderGroundTex, nil, name .. ": no border ground")
+			eq(t.defaultWithCrosswalk, false, name .. ": no crosswalk")
+			eq(t.roadType, "STREET", name .. ": a street")
+			eq(t.description.name, "rtr_median_side_country_name", name .. ": name key")
+			eq(t.description.description, "rtr_median_side_country_desc", name .. ": description key")
+			-- the same decoration as the town side street of that hand
+			deepEq(t.defaultEdgeDecorations, town.defaultEdgeDecorations, name .. ": decoration as " .. pair[2])
+			for i, lane in ipairs(t.laneConfigs) do
+				eq(lane.height, 0, name .. " lane " .. i .. ": flat")
+				eq(lane.offset, 0, name .. " lane " .. i .. ": offset 0")
+				eq(lane.speed, town.laneConfigs[i].speed, name .. " lane " .. i .. ": speed as " .. pair[2])
+			end
+			eq(t.simBuildable, nil, name .. ": towns do not build it")
+		end
+	end
+	eq(n, 12, "four country side streets, three kinds each")
+	-- the base road they copy says the same (vanilla part)
+	local zip = os.getenv("HOME") .. "/.local/share/Steam/steamapps/common/Transport Fever 3/base/content/infrastructure/street.zip"
+	local p = io.popen(string.format("unzip -p %q street/country/country_new_small.street_template.lua 2>/dev/null", zip))
+	local src = p and p:read("*a"); if p then p:close() end
+	if not src or src == "" then print("     (vanilla part skipped: street.zip not found)") return end
+	local env = setmetatable({ _ = function(x) return x end }, { __index = _G })
+	local chunk = assert(loadstring(src, "country_new_small")); setfenv(chunk, env); chunk()
+	local b = env.data()
+	local t = templateOf(STREETS .. "median_country_side_r.street_template")
+	for _, f in ipairs({ "country", "pedestrianWalkPenalty", "fillGroundTex", "sidewalkFillGroundTex", "borderGroundTex", "defaultWithCrosswalk", "streetStyle", "roadType" }) do
+		eq(t[f], b[f], "as country_new_small: " .. f)
+	end
+	eq(b.laneConfigs[1].height, 0, "the base country road's sidewalk is flat too")
+end)
+
+-- 1.5.0: the country flag on every street of the ramps whose centre is a
+-- highway, a country road or the cars-only street, and their tram copies,
+-- so the ramp, its side streets and the base country roads and highways
+-- they meet agree (the user, 2026-12-14/15: 「たぶんcountryがtrue/falseの道を
+-- つなぐと、路側側の線がズレるだけな気がしますね」); the town ones keep none.
+test("streets: country = true on the cars-only, country and highway ramp streets and all their tram copies; not on the town ones, the town-style stand-in or the town side streets", function()
+	local dir = root .. "/content/road_tunnel_ramp/streets/"
+	local lp = assert(io.popen(string.format("ls %q", dir)))
+	local country, town = 0, 0
+	for name in lp:lines() do
+		local stem = name:match("^(.+)%.street_template%.lua$")
+		if stem then
+			local t = templateOf("road_tunnel_ramp::/road_tunnel_ramp/streets/" .. stem .. ".street_template")
+			-- the source a tram copy is made from: tram_<source>_<lanes>_<power>
+			-- or <side stem>_tram[_electrified]
+			local src = stem:match("^tram_(.+)_[bfk]_e?tram$") or stem:match("^(.+)_tram_electrified$") or stem:match("^(.+)_tram$") or stem
+			local want
+			if src == "ramp_car_only" or src == "ramp_car_only_bare" or src:match("^ramp_descent_country_") or src:match("^ramp_descent_highway_")
+				or src:match("^median_c?_?country_side_[rl]$") then
+				want = true
+			elseif src == "ramp_car_only_town_style" or src:match("^ramp_descent_town_") or src:match("^median_c?_?side_[rl]$") then
+				want = nil
+			end
+			if want ~= nil or src:match("^ramp_") or src:match("^median_") then
+				eq(t.country, want, stem .. ": country")
+				if want then country = country + 1 else town = town + 1 end
+			end
+		end
+	end
+	lp:close()
+	-- car_only 2 + its 6 copies, country small/medium 2 x 7, highway
+	-- small/medium 2 x 5, the country side streets 4 x 3
+	eq(country, 2 + 6 + 14 + 10 + 12, "templates with the country flag")
+	assert(town >= 4 * 3 + 2, "town templates checked: " .. town)
+end)
+
+-- The country-look side street in the build menu, the right-hand 6.5m one
+-- only, as median_side_r is for the town ones: under Country roads, after
+-- the cars-only street (445), with the side street's one-way icon.
+test("median: median_country_side_r is in the street menu's Country roads (446); the other country side streets stay hidden; median_side_r stays in roads_small (145)", function()
+	local STREETS = "road_tunnel_ramp::/road_tunnel_ramp/streets/"
+	local t = templateOf(STREETS .. "median_country_side_r.street_template")
+	local cats = t.menuCategory and t.menuCategory.categories
+	assert(cats and #cats == 1, "one menu category")
+	eq(cats[1].category, "roads_country", "with the country roads")
+	eq(cats[1].order, 446, "after the cars-only street (445)")
+	eq(t.availability.yearFrom, 0, "yearFrom"); eq(t.availability.yearTo, 0, "yearTo")
+	assert(not t.initiallyLocked, "not locked")
+	eq(t.description.icon, "::/infrastructure/street/highway/highway_new_small.tga", "the side street's icon")
+	eq(t.description.previewIcon, "::/infrastructure/street/highway/highway_new_small_preview.tga", "its preview")
+	for _, stem in ipairs({ "median_country_side_l", "median_c_country_side_r", "median_c_country_side_l" }) do
+		eq(templateOf(STREETS .. stem .. ".street_template").menuCategory, nil, stem .. " hidden")
+	end
+	local town = templateOf(STREETS .. "median_side_r.street_template").menuCategory.categories[1]
+	eq(town.category, "roads_small", "median_side_r: roads_small")
+	eq(town.order, 145, "median_side_r: 145")
+	-- 445 and 446 are no base country road's order
+	local zip = os.getenv("HOME") .. "/.local/share/Steam/steamapps/common/Transport Fever 3/base/content/infrastructure/street.zip"
+	local fh = io.open(zip, "rb")
+	if not fh then print("     (base part skipped: street.zip not found)") return end
+	fh:close()
+	local lp = assert(io.popen(string.format("unzip -Z1 %q 2>/dev/null", zip)))
+	local n = 0
+	for member in lp:lines() do
+		if member:match("%.street_template%.lua$") then
+			local p = assert(io.popen(string.format("unzip -p %q %q 2>/dev/null", zip, member)))
+			local src = p:read("*a"); p:close()
+			local env = setmetatable({ _ = function(x) return x end }, { __index = _G })
+			local chunk = assert(loadstring(src, member)); setfenv(chunk, env); chunk()
+			local b = env.data()
+			for _, c in ipairs(b.menuCategory and b.menuCategory.categories or {}) do
+				if c.category == "roads_country" then
+					n = n + 1
+					assert(c.order ~= 445 and c.order ~= 446, member .. " has order " .. c.order .. " too")
+				end
+			end
+		end
+	end
+	lp:close()
+	assert(n >= 10, "base country roads seen: " .. n)
+end)
+
+-- The country side street's name in every language: the town one's with
+-- the country road's word, in the same form (P4 of the 1.5.0 plan).
+-- characters, not bytes (the names are UTF-8)
+local function utf8len(x) local _, n = x:gsub("[^\128-\191]", "") return n end
+test("median: the country side street's name and description in all 13 languages; ja and en as decided", function()
+	local f = assert(io.open(root .. "/strings.json")); local s = f:read("*a"); f:close()
+	for _, lang in ipairs(LANGS) do
+		local block = assert(s:match('\n\t"' .. lang .. '": (%b{})'), lang)
+		local name = block:match('"rtr_median_side_country_name"%s*:%s*"([^"]*)"')
+		local desc = block:match('"rtr_median_side_country_desc"%s*:%s*"([^"]*)"')
+		assert(name and name ~= "", lang .. ": name")
+		assert(desc and desc ~= "", lang .. ": description")
+		local townName = block:match('"rtr_median_side_name"%s*:%s*"([^"]*)"')
+		assert(name ~= townName, lang .. ": not the town side street's name")
+		assert(utf8len(name) <= 50, lang .. ": 50 characters at most")
+	end
+	eq(s:match('\n\t"ja": (%b{})'):match('"rtr_median_side_country_name"%s*:%s*"([^"]*)"'), "側道（田舎道・片側歩道の一方通行）", "ja")
+	eq(s:match('\n\t"en": (%b{})'):match('"rtr_median_side_country_name"%s*:%s*"([^"]*)"'), "Side street (country, one-way, one sidewalk)", "en")
 end)
 
 -- 2026-11-24: 「プリセット設置が不可能ならスクリプト接続は無し。」 The game
@@ -3981,7 +4271,10 @@ do
 		assert(s:find("town_new_street_paving.mtl", 1, true), "town_new's paving")
 		assert(t.borderGroundTex:find("town_street_border", 1, true), "town border ground")
 		assert(t.fillGroundTex:find("town_street_fill", 1, true), "town fill ground")
-		eq(t.country, nil, "not a country road")
+		-- 1.5.0: a country road (the base country roads, the highways and
+		-- the country-look side streets it meets carry the same flag; the
+		-- user, 2026-12-15: 「ランプと側道のフラグを合わせるのが正しいのでしょう。」)
+		eq(t.country, true, "a country road")
 	end)
 
 	-- The e2e's stand-ins for entry 8 (rtr_car_only_variant, not in the menu).
@@ -4051,7 +4344,13 @@ do
 			q.pedestrianWalkPenalty = nil
 			-- entry 8's own template is in the build menu (2026-12-12), its stand-ins are not
 			q.menuCategory = nil
-			if not keepStyle then q.streetStyle = nil end
+			if not keepStyle then
+				q.streetStyle = nil
+				-- the town-style stand-in stays a town street (1.5.0): no
+				-- country flag, the town icon
+				q.country = nil
+				q.description = { name = t.description.name, description = t.description.description }
+			end
 			local lanes = {}
 			for i, l in ipairs(t.laneConfigs) do
 				local m = {}
@@ -4068,6 +4367,8 @@ do
 		eq(bare.streetStyle, fixed.streetStyle, "bare: the same style")
 		deepEq(strip(town, false), strip(fixed, false), "town style")
 		eq(town.streetStyle, "::/infrastructure/street/town/town_new.street", "town style: the base town style")
+		eq(town.country, nil, "town style: not a country road")
+		eq(town.description.icon, "::/infrastructure/street/town/town_new_small.tga", "town style: the town icon")
 		eq(#town.laneConfigs[1].transportModes, 0, "town style: bare shoulders")
 		-- not menu entries: no category, the same name and description keys
 		for _, t in ipairs({ bare, town }) do
@@ -4730,7 +5031,7 @@ end
 -- tried in the game on 2026-11-24 (test_*, "(test)" names) were removed
 -- before release, with their strings.
 ------------------------------------------------------------------------
-test("street menu: only median_side_r and ramp_car_only are in the build menu, no test streets are left", function()
+test("street menu: only median_country_side_r, median_side_r and ramp_car_only are in the build menu, no test streets are left", function()
 	local p = assert(io.popen(string.format("cd %q && find content -name '*.street_template.lua' | sort", root)))
 	local inMenu, n = {}, 0
 	for path in p:lines() do
@@ -4745,7 +5046,7 @@ test("street menu: only median_side_r and ramp_car_only are in the build menu, n
 	p:close()
 	assert(n >= 7, "found only " .. n .. " templates")
 	table.sort(inMenu)
-	eq(table.concat(inMenu, ", "), "median_side_r, ramp_car_only", "templates in the menu")
+	eq(table.concat(inMenu, ", "), "median_country_side_r, median_side_r, ramp_car_only", "templates in the menu")
 	local t = templateOf("road_tunnel_ramp::/road_tunnel_ramp/streets/median_side_r.street_template")
 	eq(t.menuCategory.categories[1].category, "roads_small", "with the small streets")
 	eq(t.description.name, "rtr_median_side_name", "name key")
@@ -7470,7 +7771,11 @@ end)
 
 test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; the full-width ramp always does (walls to portalX)", ringToPortal(function()
 	for ci, p in ipairs(NOT_NARROWED) do
-		local ok, why = sameValue(withoutHold(median.updateFn(medianCap, copy(p))), gapOld(p), "median case " .. ci)
+		local q = copy(p)
+		local r, n = townSides(withoutHold(median.updateFn(medianCap, q)))
+		local s = medianGeo.spec(medianCap, copy(p))
+		eq(n > 0, not s.placed and medianGeo.COUNTRY_CENTRES[(s.laid or s).centre] == true, "country sides, case " .. ci)
+		local ok, why = sameValue(r, gapOld(p), "median case " .. ci)
 		assert(ok, why)
 	end
 	local all = {}
@@ -9591,6 +9896,7 @@ assert(loadfile(root .. "/tests/ground_removal_tests.lua"))(test, eq, near, root
 	rampGeo = rampGeo, medianGeo = medianGeo, medianCap = medianCap,
 	script = script, median = median, defaultCap = defaultCap,
 	sameValue = sameValue, copy = copy, with = with, SIDE_REFS = SIDE_REFS,
+	townSides = townSides,
 })
 
 ------------------------------------------------------------------------

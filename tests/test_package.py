@@ -40,6 +40,7 @@ class PackageTest(unittest.TestCase):
                 # model table names it)
                 "content/road_tunnel_ramp/walls/concrete.mdl",
                 "content/road_tunnel_ramp/streets/median_side_r.street_template.lua",
+                "content/road_tunnel_ramp/streets/median_country_side_r.street_template.lua",
                 "content/gui/rtr_grade.script.lua",
                 # the lines, and the script build 40456 calls for them
                 "content/gui/rtr_proposal.script.lua",

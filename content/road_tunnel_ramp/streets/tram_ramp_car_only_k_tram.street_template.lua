@@ -25,11 +25,17 @@ return {
 		initiallyLocked = true,
 		borderGroundTex = "::/infrastructure/street/shared/town_street_border.gtex",
 		cost = 180,
+		-- country = true as the base country roads and highways it meets have
+		-- [source: street.zip 40461], and as the country-look side streets
+		-- beside it: the user, 2026-12-14/15, 「ランプと側道のフラグを合わせるのが
+		-- 正しいのでしょう。」 (a street with the flag meeting one without
+		-- shifts the edge line at the joint [guess, the user's]).
+		country = true,
 		description = {
 			description = _("rtr_ramp_car_only_desc"),
-			icon = "::/infrastructure/street/town/town_new_small.tga",
+			icon = "::/infrastructure/street/country/country_new_small.tga",
 			name = _("rtr_ramp_car_only_name"),
-			previewIcon = "::/infrastructure/street/town/town_new_small_preview.tga",
+			previewIcon = "::/infrastructure/street/country/country_new_small_preview.tga",
 		},
 		emissions = { noise = 0, pollution = 0, pollutionRadius = 0, radius = 0, },
 		fillGroundTex = "::/infrastructure/street/shared/town_street_fill.gtex",
