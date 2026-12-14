@@ -34,18 +34,25 @@ end
 -- Goal 8's list: GREATER under the tunnel past the cover, the only list
 -- with slopeLow 0.45 of that type (the lid support's is 100). Taken out
 -- of a copy of r; returned beside it.
+-- The approach cut (ramp_geometry APPROACH_CUT, 2026-12-14) is new the
+-- same way: the only LESS list with slopeLow 0.45 (the cover's is 100),
+-- taken out too and returned third (checked in approach_cut_tests.lua).
 local function isHold(l) return l.type == "GREATER" and l.slopeLow == 0.45 end
+local function isCut(l) return l.type == "LESS" and l.slopeLow == 0.45 end
 local function withoutHold(r)
 	local q = copy(r)
 	local lists = q.subconstructions[1].terrainAlignmentLists
-	local hold
+	local hold, cut
 	for i = #lists, 1, -1 do
 		if isHold(lists[i]) then
 			assert(hold == nil, "one hold list")
 			hold = table.remove(lists, i)
+		elseif isCut(lists[i]) then
+			assert(cut == nil, "one approach cut list")
+			cut = table.remove(lists, i)
 		end
 	end
-	return q, hold
+	return q, hold, cut
 end
 
 -- The ground params the shape must ignore: none, 0, either end of the old
@@ -120,12 +127,15 @@ test("ground removal U1: the full-width ramp builds what 90c8a94 built at 0% / 0
 			local name = string.format("ramp case %d ground %d", bi, gi)
 			local p = with(base, gp)
 			local r = script.updateFn(defaultCap(), copy(p))
-			local rest, hold = withoutHold(r)
+			local rest, hold, cut = withoutHold(r)
 			local ok, why = sameValue(rest, old, name)
 			assert(ok, why)
-			-- the hold list last, after the four the build had
-			eq(#r.subconstructions[1].terrainAlignmentLists, hold and 5 or 4, name .. " lists")
-			if hold then assert(isHold(r.subconstructions[1].terrainAlignmentLists[5]), name .. " hold last") end
+			-- the hold list after the four the build had, then the approach cut
+			local lists = r.subconstructions[1].terrainAlignmentLists
+			assert(cut, name .. " approach cut")
+			eq(#lists, hold and 6 or 5, name .. " lists")
+			if hold then assert(isHold(lists[5]), name .. " hold fifth") end
+			assert(isCut(lists[#lists]), name .. " approach cut last")
 			checkHold(hold, rampGeo.layout(rampGeo.spec(defaultCap(), copy(p))), name)
 			n = n + 1
 		end
@@ -141,13 +151,15 @@ test("ground removal U1: the median builds what 90c8a94 built at 0% / 0%, to the
 			local name = string.format("median case %d ground %d", bi, gi)
 			local p = with(base, gp)
 			local r = median.updateFn(medianCap, copy(p))
-			local rest, hold = withoutHold(r)
+			local rest, hold, cut = withoutHold(r)
 			local ok, why = sameValue(rest, old, name)
 			assert(ok, why)
-			-- the body's lists, the hold, then the side streets' ground
+			-- the body's lists, the hold, the approach cut, then the side
+			-- streets' ground
 			local lists = r.subconstructions[1].terrainAlignmentLists
+			assert(cut and isCut(lists[#lists - 1]), name .. " approach cut before the side streets' ground")
 			if hold then
-				assert(isHold(lists[#lists - 1]), name .. " hold before the side streets' ground")
+				assert(isHold(lists[#lists - 2]), name .. " hold before the approach cut")
 			end
 			eq(lists[#lists].type, "EQUAL", name .. " side streets' ground last")
 			checkHold(hold, rampGeo.layout(medianGeo.spec(medianCap, copy(p))), name)
@@ -257,10 +269,17 @@ test("ground removal U3: no approach_wall_, approach_coping_ or approach_parapet
 				and not m.tag:find("^approach_parapet_"), name .. ": " .. m.tag)
 		end
 		-- the body's own lists (not the median's side streets' ground):
-		-- nothing in front of the trench start
+		-- nothing in front of the trench start, but the approach cut, which
+		-- lies on the approach street, not beside it (approach_cut_tests.lua)
 		local lists = r.subconstructions[1].terrainAlignmentLists
 		for li, l in ipairs(lists) do
-			if not (xFrom and li == #lists) then
+			if isCut(l) then
+				for _, f in ipairs(l.faces) do
+					for _, v in ipairs(f) do
+						assert(v[1] <= 1e-9, name .. ": approach cut past x 0")
+					end
+				end
+			elseif not (xFrom and li == #lists) then
 				for _, f in ipairs(l.faces) do
 					for _, v in ipairs(f) do
 						assert(v[1] >= -1e-9, name .. ": list " .. li .. " face at x " .. v[1])

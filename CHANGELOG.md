@@ -132,6 +132,12 @@ The first public release is 1.0.0 (`revision` 10000).
   concrete panel of the cover's material now stands on the frame's top,
   just behind its front, from wall to wall, up into the cover (Rock and
   Concrete tunnels, both constructions).
+- **No ridge of earth across the approach street at the trench start**: on
+  ground rising toward the ramp a ridge stood across the street just in
+  front of the trench (about 1 m on a 5% slope, 4 m on 20%). The last 8 m
+  of the approach street (all of a shorter one) are now cut down to the
+  street, across its width only; level and falling ground stay as they
+  were (both constructions).
 
 ## [1.4.1] - 2026-12-11
 
