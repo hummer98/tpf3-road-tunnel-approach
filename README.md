@@ -45,7 +45,7 @@ Start a new game with this mod.
   3.5 m lane each way, 8 m), with a 0.5 m shoulder each side and no
   sidewalks. Pedestrians cannot use it. The same street is in the street
   menu as **Motor vehicle street (two lanes, no sidewalk, 8m)** (with the
-  small streets, after the side street), to go on with it from the ramp or
+  country roads, after the small country road), to go on with it from the ramp or
   from the centre of the median approach.
 - Up to three streets side by side. With the one-way highways this builds a
   divided road (2 streets) or a 2+1 layout (3 streets), each direction on the
@@ -242,7 +242,11 @@ yourself, with ordinary streets (see below).
   free at both ends, and the town builds houses on their outer side; the
   wall side carries an invisible decoration that keeps house plots off it.
   They have no street lights; fireplugs and bins stand on the sidewalk's
-  side only. Traffic side sets which way each one runs.
+  side only. Traffic side sets which way each one runs. With a highway, a
+  country road or the cars-only street in the centre they are country
+  roads in look (white edge lines, no curb, a flat sidewalk), as the
+  centre is; with the Small Street in the centre, town streets with a
+  curb.
 - Entry street: the town street the approach stands for, by its lanes.
   **2** (Small Street, 16 m) and **4** (Medium Street, 24 m, initial
   setting): one lane in each side street (6.5 m: 1.5 m empty strip by the
@@ -265,7 +269,9 @@ yourself, with ordinary streets (see below).
   the side streets have two lanes; the menu's side street has one, so join
   them with an ordinary street.
   The one-lane side street is in the street menu as **Side street (one-way,
-  one sidewalk)** (with the small streets, after the base one-way ones): laid in
+  one sidewalk)** (with the small streets, after the base one-way ones), and
+  in the country look as **Side street (country, one-way, one sidewalk)**
+  (with the country roads, after the cars-only street): laid in
   the direction its traffic runs, its sidewalk is on the right, which is the
   outside on both sides of the trench with right-hand traffic. Like the
   side streets, it gets no houses on its left (the side without a
@@ -459,7 +465,7 @@ revision is what lets `stage.py` accept the update. The tests fail when
 - 道路とトンネルはバニラのもの（トンネルはバニラの自動車用トンネル）なので、車両はふつうの道路と同じように通ります。下り坂の道路（次の項）、トラムの線路付きの道路（ほかの道路の写し）、下の車専用の道路だけは、この MOD のものです。
 - 選んだ道路の歩道が残るのは、手前の平らな道路だけです。下り坂の始まりからトンネルまでは、同じ車線に両側 0.5 m の路肩が付いた、歩道のない道路になります（高速道路の広い路肩も 0.5 m になります）。道路トンネルに歩いて入る人はいないためです。線は手前の道路と同じです（街道は、縁石と歩道の舗装を描かない街道の線）。外した幅は擁壁にあてて、擁壁がその分だけ内側まで来るので、ランプの幅は広がりません。掘割の底から地面までの地形の段差は、擁壁とその上の帯の下に隠れます（擁壁 1.5 m では、上の帯に沿って細い溝が見えていました）。底のトンネルは選んだ道路に戻るので、そこから延ばすトンネルを同じ種類にできます（トラムの線路を付けたときは、底のトンネルは下り坂の道路のトラムの写しになるので、延ばすトンネルは別の種類になります）。2車線の車専用の道路には外す歩道がないので、擁壁 1.5 m では、上の帯に沿う細い溝が残ることがあります。
 - 道路の種類は7つ。1車線高速道路（9 m）から街道（大）（32 m）まで。幅の広い道路を選ぶと、溝・擁壁・ポータル天蓋も広がります。
-- 一覧の最後に8つ目として、2車線の車専用の道路（各方向 3.5 m の1車線、8 m）があります。両側に 0.5 m の路肩があり、歩道はなく、歩行者は通れません。同じ道路が、道路のメニューにも **車専用道路（2車線 歩道なし 幅8m）** としてあります（「街道（小）」の並び、側道の後）。ランプや道路中央の地下進入路の中央の道から、同じ道路で延長できます。
+- 一覧の最後に8つ目として、2車線の車専用の道路（各方向 3.5 m の1車線、8 m）があります。両側に 0.5 m の路肩があり、歩道はなく、歩行者は通れません。同じ道路が、道路のメニューにも **車専用道路（2車線 歩道なし 幅8m）** としてあります（「田舎道」の並び、田舎道（小）の後）。ランプや道路中央の地下進入路の中央の道から、同じ道路で延長できます。
 - 3本まで並べて敷けます。一方通行の高速道路では、上下線のそろった道路（2本）や 2+1（3本）になり、選んだ通行区分に合わせて各方向を正しい側に設置します。
 - 下り坂の急さ（最大勾配。非常にゆるい 10% から非常に急まで5段階）と深さを、下のバーで選びます。ランプの長さはそれに合わせて自動で決まります。最大勾配と長さを配置カーソルの下に出します（「最大勾配: 19.9%（自動: 136m）」）。短く深いランプの急さが、建てる前にわかります。
 - 配置カーソルの下に、地下のトンネルの終わりの底の高さと深さも出します（「トンネル底: 標高 34.0 m（深さ 18 m）」）。自分で延ばすトンネルの高さを合わせるのに使えます。
@@ -526,10 +532,10 @@ MOD の設定（新しいゲームを始めるときの MOD の設定）：**ポ
 
 - 中央の道：全幅のランプの2車線の道から選びます。「街道（小）」、「田舎道（小）」、1車線高速道路（一方通行。「進行方向」を見てください）、「2車線 車専用 歩道なし」（初期設定、8 m）。手前の平らな道路は、全幅のランプと同じく、ふつうの道路として手放します（両端とも、つなげる端です）。下り坂・トンネル・底のトンネルは建設物に残り、擁壁の脇には何も建ちません。全幅のランプと同じく、「街道（小）」「田舎道（小）」と高速道路の中央の下り坂は歩道のない道路になり、その幅は擁壁にあてます。側道の位置は変わりません（4車線の道に設置したときの全体の幅は 24 m のままです）。
 - 擁壁：1.5 m（初期設定）か 3.4 m。全幅のランプと同じです。側道は擁壁の上の外の縁に合わせて外へずれます。
-- 側道：両側に1本ずつ。一方通行で、歩道は外側だけです。笠石とポータル天蓋にぴったり付けて（その下の地面は側道と同じ高さに保ちます）、擁壁とポータル天蓋の脇を、その長さだけまっすぐに延びます。下り坂の始まり（x = 0）から天蓋の終わり（坑口の 6 m 手前 ＋ ポータル天蓋の長さ。長さ 100 m で 77 m、長さ 40 m で 38 m）までで、ランプの長さ・深さ・天蓋の長さに合わせて長さが変わります。**側道の延長**（0〜50 m、初期設定 3 m）の分だけ、x = 0 より手前にも手前の道路の脇を延びます（接続点は越えません）。建設が終わると、ふつうの道路として手放され（両端とも、つなげる端です）、町は側道の外側に建物を建てます。擁壁の側には、区画ができないようにする見えない飾りが付いています。街灯はありません。消火栓・ごみ箱は歩道の側だけに立ちます。各側道の向きは「通行区分」で決まります。
+- 側道：両側に1本ずつ。一方通行で、歩道は外側だけです。笠石とポータル天蓋にぴったり付けて（その下の地面は側道と同じ高さに保ちます）、擁壁とポータル天蓋の脇を、その長さだけまっすぐに延びます。下り坂の始まり（x = 0）から天蓋の終わり（坑口の 6 m 手前 ＋ ポータル天蓋の長さ。長さ 100 m で 77 m、長さ 40 m で 38 m）までで、ランプの長さ・深さ・天蓋の長さに合わせて長さが変わります。**側道の延長**（0〜50 m、初期設定 3 m）の分だけ、x = 0 より手前にも手前の道路の脇を延びます（接続点は越えません）。建設が終わると、ふつうの道路として手放され（両端とも、つなげる端です）、町は側道の外側に建物を建てます。擁壁の側には、区画ができないようにする見えない飾りが付いています。街灯はありません。消火栓・ごみ箱は歩道の側だけに立ちます。各側道の向きは「通行区分」で決まります。中央が高速道路・田舎道・車専用の道路のときは、中央と同じ田舎道の見た目（白い路肩の線、縁石なし、平らな歩道）、中央が街道（小）のときは縁石のある街道の側道になります。
 - 入口の道：進入路が受け持つ町の道を、車線の数で選びます。**2**（「街道（小）」16 m）と **4**（「街道（中）」24 m、初期設定）は、側道が各1車線（6.5 m：壁側の空き 1.5 m、車線 3.5 m、歩道 1.5 m。入口 4 では全体が「街道（中）」と同じ 24 m）。**6**（「街道（大）」32 m）は、側道が各2車線（11.5 m：壁側の空き 1.75 m、4 m × 2、歩道 1.75 m）。中央はどれも各方向1車線です（高速道路では一方通行）。
 - 分かれ目と合流：自分で引きます。本当は、4車線の道の前後にそのままきれいにつながる、ひとまとまりの形にしたかったのですが、どうやってもできませんでした。すみませんが、ここは自分で引いてください。道路の端に接続して設置したときは、手前の道路がそこから始まり、側道の手前の端はそこから「手前の道路の長さ」（30〜50 m）から「側道の延長」を引いた長さだけ先にあるので、その端から各側道へ S 字の道路を引く余地があります。空き地に設置したときは、手前の道路の始まりと側道の両端が、どれもつなげる端です。手前の道路はふつうの道路なので、撤去して別の形の分かれ目を引くこともできます。
-  - 1車線の側道は、道路のメニューにも **側道（片側歩道の一方通行）** としてあります（「街道（小）」の並び、バニラの一方通行の後）。交通の向きに引くと歩道は右になり、右側通行では掘割のどちら側でも外側になります。側道と同じく、左側（歩道の無い側）には建物が建ちません。
+  - 1車線の側道は、道路のメニューにも **側道（片側歩道の一方通行）** としてあります（「街道（小）」の並び、バニラの一方通行の後）。田舎道の見た目のものは **側道（田舎道・片側歩道の一方通行）** です（「田舎道」の並び、車専用道路の後）。交通の向きに引くと歩道は右になり、右側通行では掘割のどちら側でも外側になります。側道と同じく、左側（歩道の無い側）には建物が建ちません。
   - 入口 6 の側道は 2 車線です。メニューの側道は 1 車線なので、ふつうの道路でつないでください。
 - 傾斜地：全幅のランプと同じく、接続点の高さから形を敷き、地面をそこまで削るか盛ります。側道は地面によらず、両側に1本ずつ、接続点と同じ高さのまっすぐな道路です。
 - 配置カーソルの下に、全幅のランプと同じく最大勾配とトンネル底を出します。

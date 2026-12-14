@@ -7774,7 +7774,9 @@ test("mouth's gap: not narrowed, the median builds as at bcd04df, to the bit; th
 		local q = copy(p)
 		local r, n = townSides(withoutHold(median.updateFn(medianCap, q)))
 		local s = medianGeo.spec(medianCap, copy(p))
-		eq(n > 0, not s.placed and medianGeo.COUNTRY_CENTRES[(s.laid or s).centre] == true, "country sides, case " .. ci)
+		-- a literal set, not COUNTRY_CENTRES: emptying that table must fail here too
+		local cc = ({ [1] = true, [2] = true, [8] = true })[(s.laid or s).centre] == true
+		eq(n > 0, not s.placed and cc, "country sides, case " .. ci)
 		local ok, why = sameValue(r, gapOld(p), "median case " .. ci)
 		assert(ok, why)
 	end

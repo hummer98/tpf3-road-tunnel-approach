@@ -23,8 +23,9 @@ return {
 		fillGroundTex = "::/infrastructure/street/shared/street_fill.gtex",
 		-- Band 1.5 | lane 3.5 | sidewalk 1.5, the same width either side of
 		-- the middle (median_side_r says why). The sidewalk is flat (height
-		-- 0, offset 0) as on the base country roads: their style has no curb
-		-- to face a raised one with.
+		-- 0) as on the base country roads: their style has no curb to face a
+		-- raised one with. Offset 0 (the base road's is 1) keeps the lanes
+		-- where median_side_r has them, so the side streets lie as before.
 		laneConfigs = {
 			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { }, width = 1.5, },
 			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { "CAR", "BUS", "TRUCK", "TRAM", "ELECTRIC_TRAM", }, width = 3.5, },

@@ -8,9 +8,10 @@
 -- の場合は白線の側道」「たぶんcountryがtrue/falseの道をつなぐと、路側側の線が
 -- ズレるだけな気がしますね」「なので、ランプと側道のフラグを合わせるのが
 -- 正しいのでしょう。」; so it carries country = true as the ramp's country
--- streets and the base country roads do. The fields besides the lanes and
--- the trench side's decoration are country_new_small.street_template's
--- (build 40461), so the side street and the roads it meets agree.
+-- streets and the base country roads do. Its look (the style, the edge
+-- lines, no crosswalks) is country_new_small.street_template's (build
+-- 40461), so the side street and the roads it meets agree; the cost,
+-- upkeep, priority and speed stay median_side_r's, as a side street's.
 -- In the build menu too, under Country roads, as the street the player
 -- joins these side streets with (median_side_r says why only the
 -- right-hand one).
@@ -37,8 +38,9 @@ return {
 		fillGroundTex = "::/infrastructure/street/shared/street_fill.gtex",
 		-- Band 1.5 | lane 3.5 | sidewalk 1.5, the same width either side of
 		-- the middle (median_side_r says why). The sidewalk is flat (height
-		-- 0, offset 0) as on the base country roads: their style has no curb
-		-- to face a raised one with.
+		-- 0) as on the base country roads: their style has no curb to face a
+		-- raised one with. Offset 0 (the base road's is 1) keeps the lanes
+		-- where median_side_r has them, so the side streets lie as before.
 		laneConfigs = {
 			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { }, width = 1.5, },
 			{ forward = true, height = 0, offset = 0, speed = 13.89, transportModes = { "CAR", "BUS", "TRUCK", }, width = 3.5, },
