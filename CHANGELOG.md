@@ -9,6 +9,8 @@ The first public release is 1.0.0 (`revision` 10000).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-17
+
 ### Added
 - **Side street extension** (Median Tunnel Approach, settings window):
   how far the two side streets run on in front of the trench start, beside
