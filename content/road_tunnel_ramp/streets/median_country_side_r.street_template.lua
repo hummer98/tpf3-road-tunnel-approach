@@ -59,7 +59,7 @@ return {
 		priority = 400,
 		roadType = "STREET",
 		sidewalkFillGroundTex = "::/infrastructure/shared/none.gtex",
-		-- the base country road's look as it is (white edge lines, no
+		-- the base country road's new look as it is (no white lines, no
 		-- lights or props), as ramp_car_only
 		streetStyle = "::/infrastructure/street/country/country_new_small.street",
 		builderAudioRes = "::/gui/construction/sound/buildoze_street.builder_audio",

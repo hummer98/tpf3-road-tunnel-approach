@@ -68,7 +68,7 @@ M.CENTRE_DEFAULT = 8
 -- across with the initial settings, tests).
 -- country: the same side street in the base country road's look
 -- (median_country_side_*, median_c_country_side_*: the same widths and
--- lanes, white edge lines, a flat sidewalk, country = true), laid beside
+-- lanes, no curb, a flat sidewalk, country = true), laid beside
 -- the centres in COUNTRY_CENTRES.
 -- Side templates are named by where the sidewalk is seen along the edge:
 -- right with right-hand traffic, left with left-hand, so it lies outside.
@@ -89,7 +89,8 @@ M.ENTRY_DEFAULT = 4
 -- The centres (CENTRES' numbers) whose side streets take the country look:
 -- the highway, the country road and the cars-only street. The user,
 -- 2026-12-14/15: 「中央ランプの道路が田舎道(or自作の自動車専用道路)の場合は
--- 白線の側道」; the town street (3) keeps the town side street. Read from
+-- 白線の側道」 (the look was then kept without white lines, as the
+-- centre's); the town street (3) keeps the town side street. Read from
 -- the centre the sides were laid beside (layout is given spec.laid), so a
 -- placed build changing its centre keeps the sides it has.
 M.COUNTRY_CENTRES = { [1] = true, [2] = true, [8] = true }
