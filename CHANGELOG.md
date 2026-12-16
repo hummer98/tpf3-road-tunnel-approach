@@ -45,7 +45,7 @@ The first public release is 1.0.0 (`revision` 10000).
   tunnel approach.
 - **Country-look side streets**: a Median Tunnel Approach whose centre is
   a highway, a country road or the cars-only street lays side streets in
-  the country road's look (white edge lines, no curb, a flat sidewalk),
+  the country road's look (no curb, a flat sidewalk),
   the same width and lanes as the town ones; a town street centre keeps
   the town side streets. The right-hand one is in the street menu with
   the country roads as **Side street (country, one-way, one sidewalk)**,
